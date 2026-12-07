@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, getExplore, getMe, getFolderContent } from '../services/api.js'
+import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
 import { appStorage } from '../services/storage.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
@@ -68,6 +68,12 @@ export const useImmichStore = defineStore('immich', {
 		placeAssets: [],
 		currentPlaceField: null,
 		currentPlaceValue: null,
+		// Smart (free-text) search — full asset objects, ranked by similarity
+		searchAssets: [],
+		searchQuery: '',
+		searchNextPage: null,
+		searchLoadingMore: false,
+		searchRequestGeneration: 0,
 		// Explore
 		exploreData: [],
 		// Folders
@@ -602,6 +608,55 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
+		// ---- Smart search ----
+
+		async fetchSearchAssets(query) {
+			const generation = ++this.searchRequestGeneration
+			this.searchQuery = query
+			this.searchAssets = []
+			this.searchNextPage = null
+			this.searchLoadingMore = false
+			if (!query) {
+				this.loading = false
+				return
+			}
+			this.loading = true
+			this.error = null
+			try {
+				const response = await searchSmart(query, 1)
+				if (generation !== this.searchRequestGeneration) return
+				this.searchAssets = Array.isArray(response.data?.items) ? response.data.items : []
+				this.searchNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.searchRequestGeneration) return
+				const isTimeout = e.code === 'ECONNABORTED' || e.message?.includes('timeout')
+				this.error = isTimeout
+					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
+					: (e.response?.data?.error || e.message)
+			} finally {
+				if (generation === this.searchRequestGeneration) this.loading = false
+			}
+		},
+
+		async fetchMoreSearchAssets() {
+			if (!this.searchNextPage || this.searchLoadingMore) return
+			const generation = this.searchRequestGeneration
+			this.searchLoadingMore = true
+			try {
+				const response = await searchSmart(this.searchQuery, this.searchNextPage)
+				if (generation !== this.searchRequestGeneration) return
+				const known = new Set(this.searchAssets.map(a => a.id))
+				const items = Array.isArray(response.data?.items) ? response.data.items : []
+				this.searchAssets = this.searchAssets.concat(items.filter(a => !known.has(a.id)))
+				this.searchNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.searchRequestGeneration) return
+				this.error = e.response?.data?.error || e.message
+			} finally {
+				if (generation === this.searchRequestGeneration) this.searchLoadingMore = false
+			}
+		},
+
 		// ---- Explore ----
 
 		async fetchExplore() {
@@ -732,6 +787,9 @@ export const useImmichStore = defineStore('immich', {
 			// Remove from place assets
 			this.placeAssets = this.placeAssets.filter(a => a.id !== assetId)
 
+			// Remove from search results
+			this.searchAssets = this.searchAssets.filter(a => a.id !== assetId)
+
 			// Remove from explore data
 			this.exploreData.forEach(group => {
 				if (group.assets) {
@@ -827,6 +885,8 @@ export const useImmichStore = defineStore('immich', {
 			}
 			// Place detail
 			patchList(this.placeAssets)
+			// Search results
+			patchList(this.searchAssets)
 			// Lightbox assets
 			patchList(this.lightbox.assets)
 		},
@@ -882,6 +942,8 @@ export const useImmichStore = defineStore('immich', {
 			}
 			// Place detail
 			for (const a of state.placeAssets) map[a.id] = a
+			// Search results
+			for (const a of state.searchAssets) map[a.id] = a
 			// Partner buckets may omit ownerId; retain their known ownership even
 			// when another cache also contains the asset without that metadata.
 			for (const [partnerId, buckets] of Object.entries(state.partnerAssets)) {

@@ -366,6 +366,33 @@ class AssetsController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
+    public function searchSmart(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+
+        $query = trim((string)$this->request->getParam('query', ''));
+        if ($query === '') {
+            return new JSONResponse(['error' => 'query is required'], Http::STATUS_BAD_REQUEST);
+        }
+        if (mb_strlen($query) > 500) {
+            return new JSONResponse(['error' => 'query is too long'], Http::STATUS_BAD_REQUEST);
+        }
+        $page = max(1, (int)$this->request->getParam('page', '1'));
+
+        try {
+            $data = $this->immichService->searchSmart($query, $page);
+            return new JSONResponse($data);
+        } catch (\Exception $e) {
+            return $this->errorResponse('search smart', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function explore(): JSONResponse {
         if (!$this->immichService->isConfigured()) {
             return new JSONResponse(

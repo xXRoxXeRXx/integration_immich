@@ -10,6 +10,7 @@ import PeopleView from '../components/PeopleView.vue'
 import PersonDetailView from '../components/PersonDetailView.vue'
 import MapView from '../components/MapView.vue'
 import ExploreView from '../components/ExploreView.vue'
+import SearchView from '../components/SearchView.vue'
 import PlaceDetailView from '../components/PlaceDetailView.vue'
 import FoldersView from '../components/FoldersView.vue'
 import PartnersView from '../components/PartnersView.vue'
@@ -27,6 +28,7 @@ const routes = [
 	{ path: '/people', name: 'people', component: PeopleView },
 	{ path: '/people/:id', name: 'person-detail', component: PersonDetailView, props: true },
 	{ path: '/map', name: 'map', component: MapView },
+	{ path: '/search', name: 'search', component: SearchView, props: route => ({ query: typeof route.query.q === 'string' ? route.query.q : '' }) },
 	{ path: '/explore', name: 'explore', component: ExploreView },
 	{ path: '/explore/:field/:value', name: 'place-detail', component: PlaceDetailView, props: true },
 	{ path: '/folders', name: 'folders', component: FoldersView },

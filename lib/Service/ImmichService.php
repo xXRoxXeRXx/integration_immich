@@ -37,6 +37,9 @@ class ImmichService {
     /** Max monthly buckets fetched in a single bulk person-assets request (~2 years). */
     private const MAX_PERSON_BUCKETS = 24;
 
+    /** Results per page for the free-text (smart) search. */
+    public const SMART_SEARCH_PAGE_SIZE = 100;
+
     /** Shown in Immich's list of the person's devices for the Locked Folder's session. */
     private const SESSION_DEVICE = ['devicemodel' => 'Nextcloud', 'devicetype' => 'integration_immich', 'User-Agent' => 'Nextcloud integration_immich'];
 
@@ -684,6 +687,30 @@ class ImmichService {
 
         $result = $this->request('POST', '/search/metadata', ['body' => $body]);
         return $result['assets']['items'] ?? [];
+    }
+
+    /**
+     * Search assets by a free-text description ("smart search", CLIP) via
+     * Immich's POST /search/smart. Results are ranked by similarity, so there
+     * is always a "next page"; the frontend loads further pages on demand.
+     *
+     * @return array{items: array, nextPage: ?string}
+     */
+    public function searchSmart(string $query, int $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE): array {
+        $body = [
+            'query'      => $query,
+            'page'       => max(1, $page),
+            'size'       => $size,
+            // Same reasoning as searchByLocation(): exclude archived/locked assets on v2 and v3.
+            'visibility' => 'timeline',
+        ];
+
+        $result = $this->request('POST', '/search/smart', ['body' => $body]);
+        $nextPage = $result['assets']['nextPage'] ?? null;
+        return [
+            'items'    => $result['assets']['items'] ?? [],
+            'nextPage' => $nextPage === null ? null : (string)$nextPage,
+        ];
     }
 
     // ---- Explore ----

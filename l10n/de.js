@@ -205,7 +205,14 @@ OC.L10N.register(
     "Sign in once with your Immich account. Nextcloud keeps the sign-in (encrypted), never your password; Immich lists it among your devices.": "Melden Sie sich einmal mit Ihrem Immich-Konto an. Nextcloud speichert die Anmeldung (verschlüsselt), nie Ihr Passwort; Immich führt sie unter Ihren Geräten auf.",
     "Open the settings": "Einstellungen öffnen",
     "Your Immich account was signed out in Immich. Sign in again in the settings, then enter your PIN here.": "Ihr Immich-Konto wurde in Immich abgemeldet. Melden Sie sich in den Einstellungen erneut an und geben Sie dann hier Ihre PIN ein.",
-    "Signed in to Immich. You can close this window.": "Bei Immich angemeldet. Sie können dieses Fenster schließen."
+    "Signed in to Immich. You can close this window.": "Bei Immich angemeldet. Sie können dieses Fenster schließen.",
+    "Search": "Suche",
+    "Search by description": "Nach Beschreibung suchen",
+    "e.g. children playing in the snow": "z. B. Kinder spielen im Schnee",
+    "Best matches first": "Beste Treffer zuerst",
+    "Describe what is in the photo, in your own words. Immich finds matching photos by their content.": "Beschreiben Sie in eigenen Worten, was auf dem Foto zu sehen ist. Immich findet passende Fotos anhand ihres Inhalts.",
+    "No photos found for this search.": "Keine Fotos zu dieser Suche gefunden.",
+    "Show more": "Mehr anzeigen"
   },
   "nplurals=2; plural=(n != 1);"
 );
