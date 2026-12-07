@@ -104,8 +104,10 @@ export function searchByLocation(field, value) {
 	return axios.get(`${baseUrl}/search/location`, { params: { field, value } })
 }
 
-export function searchSmart(query, page = 1) {
-	return axios.get(`${baseUrl}/search/smart`, { params: { query, page } })
+export function searchSmart(query, page = 1, personIds = []) {
+	const params = { query, page }
+	if (personIds.length > 0) params.personIds = personIds.join(',')
+	return axios.get(`${baseUrl}/search/smart`, { params })
 }
 
 export function getExplore() {

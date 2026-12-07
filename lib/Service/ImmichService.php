@@ -40,6 +40,9 @@ class ImmichService {
     /** Results per page for the free-text (smart) search. */
     public const SMART_SEARCH_PAGE_SIZE = 100;
 
+    /** Max people that can be combined in one search. */
+    public const SMART_SEARCH_MAX_PEOPLE = 10;
+
     /** Shown in Immich's list of the person's devices for the Locked Folder's session. */
     private const SESSION_DEVICE = ['devicemodel' => 'Nextcloud', 'devicetype' => 'integration_immich', 'User-Agent' => 'Nextcloud integration_immich'];
 
@@ -691,21 +694,34 @@ class ImmichService {
 
     /**
      * Search assets by a free-text description ("smart search", CLIP) via
-     * Immich's POST /search/smart. Results are ranked by similarity, so there
-     * is always a "next page"; the frontend loads further pages on demand.
+     * Immich's POST /search/smart, optionally limited to photos that show all
+     * of the given people. Results are ranked by similarity, so there is
+     * always a "next page"; the frontend loads further pages on demand.
+     * With people but no text, POST /search/metadata is used instead
+     * (newest first), because smart search needs a text to compare against.
+     * Both include partner-shared assets that are shown in the timeline.
      *
+     * @param string[] $personIds
      * @return array{items: array, nextPage: ?string}
      */
-    public function searchSmart(string $query, int $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE): array {
+    public function searchSmart(string $query, int $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE, array $personIds = []): array {
         $body = [
-            'query'      => $query,
             'page'       => max(1, $page),
             'size'       => $size,
             // Same reasoning as searchByLocation(): exclude archived/locked assets on v2 and v3.
             'visibility' => 'timeline',
         ];
+        if ($personIds !== []) {
+            $body['personIds'] = array_values($personIds);
+        }
 
-        $result = $this->request('POST', '/search/smart', ['body' => $body]);
+        if ($query !== '') {
+            $body['query'] = $query;
+            $result = $this->request('POST', '/search/smart', ['body' => $body]);
+        } else {
+            $body['order'] = 'desc';
+            $result = $this->request('POST', '/search/metadata', ['body' => $body]);
+        }
         $nextPage = $result['assets']['nextPage'] ?? null;
         return [
             'items'    => $result['assets']['items'] ?? [],

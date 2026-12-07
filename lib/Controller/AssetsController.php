@@ -375,16 +375,30 @@ class AssetsController extends Controller {
         }
 
         $query = trim((string)$this->request->getParam('query', ''));
-        if ($query === '') {
-            return new JSONResponse(['error' => 'query is required'], Http::STATUS_BAD_REQUEST);
-        }
         if (mb_strlen($query) > 500) {
             return new JSONResponse(['error' => 'query is too long'], Http::STATUS_BAD_REQUEST);
+        }
+        // Optional people filter: comma-separated Immich person IDs. A photo must show all of them.
+        $personIds = [];
+        $personParam = trim((string)$this->request->getParam('personIds', ''));
+        if ($personParam !== '') {
+            $personIds = array_values(array_unique(array_filter(array_map('trim', explode(',', $personParam)))));
+            if (count($personIds) > ImmichService::SMART_SEARCH_MAX_PEOPLE) {
+                return new JSONResponse(['error' => 'too many people'], Http::STATUS_BAD_REQUEST);
+            }
+            foreach ($personIds as $personId) {
+                if (!preg_match(ImmichService::UUID_PATTERN, $personId)) {
+                    return new JSONResponse(['error' => 'Invalid person ID format'], Http::STATUS_BAD_REQUEST);
+                }
+            }
+        }
+        if ($query === '' && $personIds === []) {
+            return new JSONResponse(['error' => 'query or personIds is required'], Http::STATUS_BAD_REQUEST);
         }
         $page = max(1, (int)$this->request->getParam('page', '1'));
 
         try {
-            $data = $this->immichService->searchSmart($query, $page);
+            $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $personIds);
             return new JSONResponse($data);
         } catch (\Exception $e) {
             return $this->errorResponse('search smart', $e);

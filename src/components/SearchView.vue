@@ -15,16 +15,41 @@
 					@trailing-button-click="clear" />
 				<NcButton type="submit"
 					variant="primary"
-					:disabled="input.trim() === ''"
+					:disabled="input.trim() === '' && selectedPeople.length === 0"
 					:aria-label="t('integration_immich', 'Search')">
 					<template #icon>
 						<MagnifyIcon :size="20" />
 					</template>
 				</NcButton>
 			</form>
-			<div v-if="props.query && store.searchAssets.length > 0" class="search-view__meta-row">
+			<div class="search-view__people">
+				<NcSelect v-model="selectedPeople"
+					:options="peopleOptions"
+					:multiple="true"
+					:close-on-select="true"
+					:loading="peopleLoading"
+					:limit="20"
+					label="name"
+					:input-label="t('integration_immich', 'Only photos with')"
+					:placeholder="t('integration_immich', 'Add a person')"
+					@update:model-value="onPeopleChanged">
+					<template #option="option">
+						<span class="search-view__person">
+							<img :src="getPersonThumbnailUrl(option.id)" alt="" class="search-view__person-thumb" loading="lazy">
+							<span>{{ option.name }}</span>
+						</span>
+					</template>
+					<template #selected-option="option">
+						<span class="search-view__person">
+							<img :src="getPersonThumbnailUrl(option.id)" alt="" class="search-view__person-thumb search-view__person-thumb--small">
+							<span>{{ option.name }}</span>
+						</span>
+					</template>
+				</NcSelect>
+			</div>
+			<div v-if="hasSearch && store.searchAssets.length > 0" class="search-view__meta-row">
 				<span class="search-view__count">
-					{{ t('integration_immich', 'Best matches first') }}
+					{{ props.query ? t('integration_immich', 'Best matches first') : t('integration_immich', 'Newest first') }}
 				</span>
 				<button class="search-view__select-all"
 					:title="t('integration_immich', 'Select all photos')"
@@ -51,16 +76,17 @@
 					</button>
 				</div>
 			</div>
-			<div v-else-if="!props.query" class="search-view__hint">
+			<div v-else-if="!hasSearch" class="search-view__hint">
 				{{ t('integration_immich', 'Describe what is in the photo, in your own words. Immich finds matching photos by their content.') }}
+				{{ t('integration_immich', 'Add people to see only photos that show all of them.') }}
 			</div>
 		</div>
 
-		<NcLoadingIcon v-if="store.loading && store.searchAssets.length === 0 && props.query"
+		<NcLoadingIcon v-if="store.loading && store.searchAssets.length === 0 && hasSearch"
 			:size="64"
 			class="search-view__loading" />
 
-		<NcEmptyContent v-else-if="store.error && props.query"
+		<NcEmptyContent v-else-if="store.error && hasSearch"
 			:name="t('integration_immich', 'Error')"
 			:description="store.error">
 			<template #icon>
@@ -68,7 +94,7 @@
 			</template>
 		</NcEmptyContent>
 
-		<NcEmptyContent v-else-if="props.query && store.searchAssets.length === 0 && !store.loading"
+		<NcEmptyContent v-else-if="hasSearch && store.searchAssets.length === 0 && !store.loading"
 			:name="t('integration_immich', 'No photos')"
 			:description="t('integration_immich', 'No photos found for this search.')">
 			<template #icon>
@@ -76,7 +102,7 @@
 			</template>
 		</NcEmptyContent>
 
-		<div v-else-if="props.query"
+		<div v-else-if="hasSearch"
 			ref="scroller"
 			class="search-view__scroll"
 			@scroll.passive="onScroll">
@@ -96,11 +122,12 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { NcButton, NcEmptyContent, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcEmptyContent, NcLoadingIcon, NcSelect, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
+import { getPeople, getPersonThumbnailUrl } from '../services/api.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
@@ -110,38 +137,100 @@ import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMulti
 
 const props = defineProps({
 	query: { type: String, default: '' }, // from the route: #/search?q=...
+	people: { type: Array, default: () => [] }, // from the route: #/search?p=<personId>,<personId>
 })
+
+const MAX_PEOPLE = 10 // same limit as the backend
 
 const store = useImmichStore()
 const router = useRouter()
 const input = ref(props.query)
 const scroller = ref(null)
 
-function load() {
-	input.value = props.query
-	// Keep the previous results when coming back to the same search (e.g. from the lightbox).
-	if (props.query === store.searchQuery && (store.searchAssets.length > 0 || store.loading)) {
-		return
+// Named, visible people for the picker. Loaded directly (not via the store)
+// so it does not toggle the shared loading flag of the result list.
+const people = ref([])
+const peopleLoading = ref(false)
+const selectedPeople = ref([])
+
+const peopleById = computed(() => Object.fromEntries(people.value.map(p => [p.id, p])))
+const peopleOptions = computed(() => {
+	if (selectedPeople.value.length >= MAX_PEOPLE) return []
+	const chosen = new Set(selectedPeople.value.map(p => p.id))
+	return people.value.filter(p => !chosen.has(p.id))
+})
+const hasSearch = computed(() => props.query !== '' || props.people.length > 0)
+
+async function loadPeople() {
+	peopleLoading.value = true
+	try {
+		const response = await getPeople()
+		const list = Array.isArray(response.data) ? response.data : []
+		people.value = list
+			.filter(p => p.name && !p.isHidden)
+			.map(p => ({ id: p.id, name: p.name }))
+			.sort((a, b) => a.name.localeCompare(b.name))
+	} catch (e) {
+		people.value = []
+	} finally {
+		peopleLoading.value = false
+		syncSelectedPeople()
 	}
-	store.fetchSearchAssets(props.query.trim())
 }
 
-onMounted(load)
-watch(() => props.query, load)
+// Picker state follows the route (people may be unnamed or not yet loaded).
+function syncSelectedPeople() {
+	selectedPeople.value = props.people.map(id => peopleById.value[id] ?? { id, name: '?' })
+}
+
+function sameIds(a, b) {
+	return a.length === b.length && a.every((id, i) => id === b[i])
+}
+
+function load() {
+	input.value = props.query
+	syncSelectedPeople()
+	// Keep the previous results when coming back to the same search (e.g. from the lightbox).
+	if (props.query === store.searchQuery && sameIds(props.people, store.searchPersonIds)
+		&& (store.searchAssets.length > 0 || store.loading)) {
+		return
+	}
+	store.fetchSearchAssets(props.query.trim(), props.people)
+}
+
+onMounted(() => {
+	load()
+	loadPeople()
+})
+watch(() => [props.query, props.people.join(',')], load)
+
+function go(q, personIds) {
+	const query = {}
+	if (q !== '') query.q = q
+	if (personIds.length > 0) query.p = personIds.join(',')
+	if (q === props.query && sameIds(personIds, props.people)) {
+		if (q !== '' || personIds.length > 0) store.fetchSearchAssets(q, personIds)
+	} else {
+		router.push({ name: 'search', query })
+	}
+}
 
 function submit() {
 	const q = input.value.trim()
-	if (q === '') return
-	if (q === props.query) {
-		store.fetchSearchAssets(q)
-	} else {
-		router.push({ name: 'search', query: { q } })
-	}
+	const personIds = selectedPeople.value.map(p => p.id)
+	if (q === '' && personIds.length === 0) return
+	go(q, personIds)
+}
+
+// Adding or removing a person searches right away (with the text as currently typed).
+function onPeopleChanged(value) {
+	selectedPeople.value = Array.isArray(value) ? value.slice(0, MAX_PEOPLE) : []
+	go(input.value.trim(), selectedPeople.value.map(p => p.id))
 }
 
 function clear() {
 	input.value = ''
-	router.push({ name: 'search' })
+	go('', selectedPeople.value.map(p => p.id))
 }
 
 function onScroll() {
@@ -265,6 +354,35 @@ function onScroll() {
 
 .search-view__form :deep(.input-field) {
 	flex: 1;
+}
+
+.search-view__people {
+	max-width: 640px;
+	margin-top: 4px;
+}
+
+.search-view__people :deep(.v-select) {
+	width: 100%;
+}
+
+.search-view__person {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.search-view__person-thumb {
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	object-fit: cover;
+	flex-shrink: 0;
+}
+
+.search-view__person-thumb--small {
+	width: 20px;
+	height: 20px;
 }
 
 .search-view__hint {
