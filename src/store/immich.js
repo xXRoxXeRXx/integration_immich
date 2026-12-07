@@ -71,7 +71,7 @@ export const useImmichStore = defineStore('immich', {
 		// Smart (free-text) search — full asset objects, ranked by similarity
 		searchAssets: [],
 		searchQuery: '',
-		searchPersonIds: [],
+		searchFilters: {},
 		searchNextPage: null,
 		searchLoadingMore: false,
 		searchRequestGeneration: 0,
@@ -611,21 +611,26 @@ export const useImmichStore = defineStore('immich', {
 
 		// ---- Smart search ----
 
-		async fetchSearchAssets(query, personIds = []) {
+		/**
+		 * @param {string} query free-text description
+		 * @param {object} filters { personIds, takenFrom, takenTo, albumId, folder, ocr, make, model, type }
+		 */
+		async fetchSearchAssets(query, filters = {}) {
 			const generation = ++this.searchRequestGeneration
 			this.searchQuery = query
-			this.searchPersonIds = [...personIds]
+			this.searchFilters = { ...filters, personIds: [...(filters.personIds ?? [])] }
 			this.searchAssets = []
 			this.searchNextPage = null
 			this.searchLoadingMore = false
-			if (!query && personIds.length === 0) {
+			const hasFilter = Object.values(this.searchFilters).some(v => Array.isArray(v) ? v.length > 0 : !!v)
+			if (!query && !hasFilter) {
 				this.loading = false
 				return
 			}
 			this.loading = true
 			this.error = null
 			try {
-				const response = await searchSmart(query, 1, personIds)
+				const response = await searchSmart(query, 1, this.searchFilters)
 				if (generation !== this.searchRequestGeneration) return
 				this.searchAssets = Array.isArray(response.data?.items) ? response.data.items : []
 				this.searchNextPage = response.data?.nextPage ?? null
@@ -645,7 +650,7 @@ export const useImmichStore = defineStore('immich', {
 			const generation = this.searchRequestGeneration
 			this.searchLoadingMore = true
 			try {
-				const response = await searchSmart(this.searchQuery, this.searchNextPage, this.searchPersonIds)
+				const response = await searchSmart(this.searchQuery, this.searchNextPage, this.searchFilters)
 				if (generation !== this.searchRequestGeneration) return
 				const known = new Set(this.searchAssets.map(a => a.id))
 				const items = Array.isArray(response.data?.items) ? response.data.items : []

@@ -39,6 +39,7 @@ return [
         ['name' => 'assets#mapMarkers',      'url' => '/api/v1/map/markers',                 'verb' => 'GET'],
         ['name' => 'assets#searchLocation',  'url' => '/api/v1/search/location',             'verb' => 'GET'],
         ['name' => 'assets#searchSmart',     'url' => '/api/v1/search/smart',                'verb' => 'GET'],
+        ['name' => 'assets#searchCameras',   'url' => '/api/v1/search/cameras',              'verb' => 'GET'],
         ['name' => 'assets#explore',         'url' => '/api/v1/explore',                     'verb' => 'GET'],
 
         // Albums

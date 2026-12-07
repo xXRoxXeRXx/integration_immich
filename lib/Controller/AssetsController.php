@@ -392,16 +392,77 @@ class AssetsController extends Controller {
                 }
             }
         }
-        if ($query === '' && $personIds === []) {
-            return new JSONResponse(['error' => 'query or personIds is required'], Http::STATUS_BAD_REQUEST);
+        $filters = ['personIds' => $personIds];
+
+        // Year range (inclusive), e.g. takenFrom=2018&takenTo=2020.
+        foreach (['takenFrom', 'takenTo'] as $key) {
+            $value = trim((string)$this->request->getParam($key, ''));
+            if ($value === '') {
+                continue;
+            }
+            if (!preg_match('/^\d{4}$/', $value) || (int)$value < 1800 || (int)$value > 2200) {
+                return new JSONResponse(['error' => 'Invalid year'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters[$key] = (int)$value;
+        }
+        if (isset($filters['takenFrom'], $filters['takenTo']) && $filters['takenFrom'] > $filters['takenTo']) {
+            [$filters['takenFrom'], $filters['takenTo']] = [$filters['takenTo'], $filters['takenFrom']];
+        }
+
+        $albumId = trim((string)$this->request->getParam('albumId', ''));
+        if ($albumId !== '') {
+            if (!preg_match(ImmichService::UUID_PATTERN, $albumId)) {
+                return new JSONResponse(['error' => 'Invalid album ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['albumId'] = $albumId;
+        }
+
+        // Free-text filters: folder (part of the file path), text in the photo (OCR), camera.
+        foreach (['folder' => 200, 'ocr' => 200, 'make' => 100, 'model' => 100] as $key => $maxLength) {
+            $value = trim((string)$this->request->getParam($key, ''));
+            if ($value === '') {
+                continue;
+            }
+            if (mb_strlen($value) > $maxLength) {
+                return new JSONResponse(['error' => $key . ' is too long'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters[$key] = $value;
+        }
+
+        $type = (string)$this->request->getParam('type', '');
+        if ($type !== '') {
+            if (!in_array($type, ['IMAGE', 'VIDEO'], true)) {
+                return new JSONResponse(['error' => 'Invalid type'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['type'] = $type;
+        }
+
+        if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
+            return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
         }
         $page = max(1, (int)$this->request->getParam('page', '1'));
 
         try {
-            $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $personIds);
+            $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $filters);
             return new JSONResponse($data);
         } catch (\Exception $e) {
             return $this->errorResponse('search smart', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function searchCameras(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+        try {
+            return new JSONResponse($this->immichService->getCameras());
+        } catch (\Exception $e) {
+            return $this->errorResponse('search cameras', $e);
         }
     }
 

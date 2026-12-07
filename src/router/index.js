@@ -31,6 +31,10 @@ const routes = [
 	{ path: '/search', name: 'search', component: SearchView, props: route => ({
 		query: typeof route.query.q === 'string' ? route.query.q : '',
 		people: typeof route.query.p === 'string' ? route.query.p.split(',').filter(Boolean) : [],
+		// Further filters: from, to (years), album, folder, ocr, make, model, type
+		filters: Object.fromEntries(['from', 'to', 'album', 'folder', 'ocr', 'make', 'model', 'type']
+			.filter(key => typeof route.query[key] === 'string' && route.query[key] !== '')
+			.map(key => [key, route.query[key]])),
 	}) },
 	{ path: '/explore', name: 'explore', component: ExploreView },
 	{ path: '/explore/:field/:value', name: 'place-detail', component: PlaceDetailView, props: true },

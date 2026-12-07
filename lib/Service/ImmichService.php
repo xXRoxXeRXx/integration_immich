@@ -692,28 +692,43 @@ class ImmichService {
         return $result['assets']['items'] ?? [];
     }
 
+    /** Max results for a description search combined with a folder filter (no paging there). */
+    public const SMART_SEARCH_FILTERED_SIZE = 500;
+
     /**
      * Search assets by a free-text description ("smart search", CLIP) via
-     * Immich's POST /search/smart, optionally limited to photos that show all
-     * of the given people. Results are ranked by similarity, so there is
-     * always a "next page"; the frontend loads further pages on demand.
-     * With people but no text, POST /search/metadata is used instead
-     * (newest first), because smart search needs a text to compare against.
+     * Immich's POST /search/smart, optionally narrowed by filters. Results are
+     * ranked by similarity, so there is always a "next page"; the frontend
+     * loads further pages on demand. Without text, POST /search/metadata is
+     * used instead (newest first), because smart search needs a text.
      * Both include partner-shared assets that are shown in the timeline.
      *
-     * @param string[] $personIds
+     * Filters (all optional): personIds (photo shows all of them), takenFrom /
+     * takenTo (years, inclusive), albumId, folder (part of the file path), ocr
+     * (text in the photo), make, model (camera), type (IMAGE|VIDEO).
+     *
+     * A folder filter together with a description needs Immich's newer
+     * request shape (v3.2+: `filter`), which has no paging: up to
+     * SMART_SEARCH_FILTERED_SIZE best matches are returned in one go.
+     *
      * @return array{items: array, nextPage: ?string}
      */
-    public function searchSmart(string $query, int $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE, array $personIds = []): array {
+    public function searchSmart(string $query, int $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE, array $filters = []): array {
+        if ($query !== '' && ($filters['folder'] ?? '') !== '') {
+            $result = $this->request('POST', '/search/smart', ['body' => [
+                'query'  => $query,
+                'size'   => self::SMART_SEARCH_FILTERED_SIZE,
+                'filter' => $this->buildSearchFilter($filters),
+            ]]);
+            return ['items' => $result['assets']['items'] ?? [], 'nextPage' => null];
+        }
+
         $body = [
             'page'       => max(1, $page),
             'size'       => $size,
             // Same reasoning as searchByLocation(): exclude archived/locked assets on v2 and v3.
             'visibility' => 'timeline',
-        ];
-        if ($personIds !== []) {
-            $body['personIds'] = array_values($personIds);
-        }
+        ] + $this->buildFlatSearchFilters($filters);
 
         if ($query !== '') {
             $body['query'] = $query;
@@ -727,6 +742,84 @@ class ImmichService {
             'items'    => $result['assets']['items'] ?? [],
             'nextPage' => $nextPage === null ? null : (string)$nextPage,
         ];
+    }
+
+    /** Filters in the classic (flat) request shape, understood by Immich v2 and v3. */
+    private function buildFlatSearchFilters(array $f): array {
+        $body = [];
+        if (!empty($f['personIds'])) {
+            $body['personIds'] = array_values($f['personIds']);
+        }
+        if (isset($f['takenFrom'])) {
+            $body['takenAfter'] = sprintf('%04d-01-01T00:00:00.000Z', $f['takenFrom']);
+        }
+        if (isset($f['takenTo'])) {
+            $body['takenBefore'] = sprintf('%04d-01-01T00:00:00.000Z', $f['takenTo'] + 1);
+        }
+        if (!empty($f['albumId'])) {
+            $body['albumIds'] = [$f['albumId']];
+        }
+        if (!empty($f['folder'])) {
+            $body['originalPath'] = $f['folder']; // only /search/metadata knows this flat field
+        }
+        foreach (['ocr', 'make', 'model', 'type'] as $key) {
+            if (!empty($f[$key])) {
+                $body[$key] = $f[$key];
+            }
+        }
+        return $body;
+    }
+
+    /** Filters in Immich's newer `filter` request shape (v3.2+). */
+    private function buildSearchFilter(array $f): array {
+        $filter = ['visibility' => ['eq' => 'timeline']];
+        if (!empty($f['personIds'])) {
+            $filter['personIds'] = ['all' => array_values($f['personIds'])];
+        }
+        $takenAt = [];
+        if (isset($f['takenFrom'])) {
+            $takenAt['gte'] = sprintf('%04d-01-01T00:00:00.000Z', $f['takenFrom']);
+        }
+        if (isset($f['takenTo'])) {
+            $takenAt['lt'] = sprintf('%04d-01-01T00:00:00.000Z', $f['takenTo'] + 1);
+        }
+        if ($takenAt !== []) {
+            $filter['takenAt'] = $takenAt;
+        }
+        if (!empty($f['albumId'])) {
+            $filter['albumIds'] = ['any' => [$f['albumId']]];
+        }
+        if (!empty($f['folder'])) {
+            $filter['originalPath'] = ['like' => $f['folder']];
+        }
+        if (!empty($f['ocr'])) {
+            $filter['ocr'] = ['matches' => $f['ocr']];
+        }
+        foreach (['make', 'model', 'type'] as $key) {
+            if (!empty($f[$key])) {
+                $filter[$key] = ['eq' => $f[$key]];
+            }
+        }
+        return $filter;
+    }
+
+    /**
+     * Camera make/model pairs of the photos the user can see (own and partner-shared),
+     * for the camera filter of the search.
+     *
+     * @return list<array{make: string, model: string}>
+     */
+    public function getCameras(): array {
+        $cameras = [];
+        $makes = $this->request('GET', '/search/suggestions', ['query' => ['type' => 'camera-make']]);
+        foreach (array_filter((array)$makes, 'is_string') as $make) {
+            $models = $this->request('GET', '/search/suggestions', ['query' => ['type' => 'camera-model', 'make' => $make]]);
+            foreach (array_filter((array)$models, 'is_string') as $model) {
+                $cameras[] = ['make' => $make, 'model' => $model];
+            }
+        }
+        usort($cameras, static fn(array $a, array $b): int => strcasecmp($a['make'] . ' ' . $a['model'], $b['make'] . ' ' . $b['model']));
+        return $cameras;
     }
 
     // ---- Explore ----
