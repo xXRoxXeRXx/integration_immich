@@ -637,6 +637,10 @@ export const useImmichStore = defineStore('immich', {
 			} catch (e) {
 				if (generation !== this.searchRequestGeneration) return
 				const isTimeout = e.code === 'ECONNABORTED' || e.message?.includes('timeout')
+				if (e.response?.status === 409 && e.response?.data?.error === 'not_indexed') {
+					this.error = t('integration_immich', 'This photo is not ready for "Find similar" yet. Try again once Immich has finished processing it.')
+					return
+				}
 				this.error = isTimeout
 					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
 					: (e.response?.data?.error || e.message)

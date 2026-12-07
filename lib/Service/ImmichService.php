@@ -705,7 +705,8 @@ class ImmichService {
      *
      * Filters (all optional): personIds (photo shows all of them), takenFrom /
      * takenTo (years, inclusive), albumId, folder (part of the file path), ocr
-     * (text in the photo), make, model (camera), type (IMAGE|VIDEO).
+     * (text in the photo), make, model (camera), type (IMAGE|VIDEO),
+     * similarAssetId ("find similar": ranks by that photo's embedding instead of a text).
      *
      * A folder filter together with a description needs Immich's newer
      * request shape (v3.2+: `filter`), which has no paging: up to
@@ -714,9 +715,12 @@ class ImmichService {
      * @return array{items: array, nextPage: ?string}
      */
     public function searchSmart(string $query, int $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE, array $filters = []): array {
-        if ($query !== '' && ($filters['folder'] ?? '') !== '') {
-            $result = $this->request('POST', '/search/smart', ['body' => [
-                'query'  => $query,
+        $similar = (string)($filters['similarAssetId'] ?? '');
+        // What the results are ranked by: a photo ("find similar") or the text.
+        $ranking = $similar !== '' ? ['queryAssetId' => $similar] : ($query !== '' ? ['query' => $query] : []);
+
+        if ($ranking !== [] && ($filters['folder'] ?? '') !== '') {
+            $result = $this->request('POST', '/search/smart', ['body' => $ranking + [
                 'size'   => self::SMART_SEARCH_FILTERED_SIZE,
                 'filter' => $this->buildSearchFilter($filters),
             ]]);
@@ -730,9 +734,8 @@ class ImmichService {
             'visibility' => 'timeline',
         ] + $this->buildFlatSearchFilters($filters);
 
-        if ($query !== '') {
-            $body['query'] = $query;
-            $result = $this->request('POST', '/search/smart', ['body' => $body]);
+        if ($ranking !== []) {
+            $result = $this->request('POST', '/search/smart', ['body' => $ranking + $body]);
         } else {
             $body['order'] = 'desc';
             $result = $this->request('POST', '/search/metadata', ['body' => $body]);

@@ -31,8 +31,8 @@ const routes = [
 	{ path: '/search', name: 'search', component: SearchView, props: route => ({
 		query: typeof route.query.q === 'string' ? route.query.q : '',
 		people: typeof route.query.p === 'string' ? route.query.p.split(',').filter(Boolean) : [],
-		// Further filters: from, to (years), album, folder, ocr, make, model, type
-		filters: Object.fromEntries(['from', 'to', 'album', 'folder', 'ocr', 'make', 'model', 'type']
+		// Further filters: from, to (years), album, folder, ocr, make, model, type; similar = "find similar" asset id
+		filters: Object.fromEntries(['from', 'to', 'album', 'folder', 'ocr', 'make', 'model', 'type', 'similar']
 			.filter(key => typeof route.query[key] === 'string' && route.query[key] !== '')
 			.map(key => [key, route.query[key]])),
 	}) },

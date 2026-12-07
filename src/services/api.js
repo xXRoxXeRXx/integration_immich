@@ -115,6 +115,7 @@ export function searchSmart(query, page = 1, filters = {}) {
 	for (const key of ['takenFrom', 'takenTo', 'albumId', 'folder', 'ocr', 'make', 'model', 'type']) {
 		if (filters[key]) params[key] = filters[key]
 	}
+	if (filters.similarAssetId) params.similar = filters.similarAssetId
 	return axios.get(`${baseUrl}/search/smart`, { params })
 }
 

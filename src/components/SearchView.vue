@@ -6,6 +6,18 @@
 	<div class="search-view">
 		<!-- Sticky header with the search field -->
 		<div class="search-view__header">
+			<div v-if="props.filters.similar" class="search-view__similar">
+				<img :src="getThumbnailUrl(props.filters.similar)" alt="" class="search-view__similar-thumb">
+				<span>{{ t('integration_immich', 'Photos similar to this one') }}</span>
+				<NcButton variant="tertiary"
+					:aria-label="t('integration_immich', 'Stop searching for similar photos')"
+					:title="t('integration_immich', 'Stop searching for similar photos')"
+					@click="clearSimilar">
+					<template #icon>
+						<CloseIcon :size="20" />
+					</template>
+				</NcButton>
+			</div>
 			<form class="search-view__form" role="search" @submit.prevent="submit">
 				<NcTextField v-model="input"
 					:label="t('integration_immich', 'Search by description')"
@@ -112,7 +124,9 @@
 			</form>
 			<div v-if="hasSearch && store.searchAssets.length > 0" class="search-view__meta-row">
 				<span class="search-view__count">
-					{{ !props.query
+					{{ props.filters.similar
+						? (props.filters.folder ? t('integration_immich', 'Most similar first (up to 500)') : t('integration_immich', 'Most similar first'))
+						: !props.query
 						? t('integration_immich', 'Newest first')
 						: (props.filters.folder ? t('integration_immich', 'Best matches first (up to 500)') : t('integration_immich', 'Best matches first')) }}
 				</span>
@@ -193,10 +207,11 @@ import { useRouter } from 'vue-router'
 import { NcButton, NcEmptyContent, NcLoadingIcon, NcSelect, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
-import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras } from '../services/api.js'
+import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getThumbnailUrl } from '../services/api.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
 import ChevronUpIcon from 'vue-material-design-icons/ChevronUp.vue'
 import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
 import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
@@ -206,7 +221,7 @@ import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMulti
 const props = defineProps({
 	query: { type: String, default: '' }, // from the route: #/search?q=...
 	people: { type: Array, default: () => [] }, // from the route: #/search?p=<personId>,<personId>
-	// from the route: from, to (years), album, folder, ocr, make, model, type
+	// from the route: from, to (years), album, folder, ocr, make, model, type, similar (asset id)
 	filters: { type: Object, default: () => ({}) },
 })
 
@@ -250,7 +265,7 @@ const activeExtraFilterCount = computed(() => {
 	const f = props.filters
 	return ['from', 'to', 'album', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0)
 })
-const hasSearch = computed(() => props.query !== '' || props.people.length > 0 || activeExtraFilterCount.value > 0)
+const hasSearch = computed(() => props.query !== '' || !!props.filters.similar || props.people.length > 0 || activeExtraFilterCount.value > 0)
 const hasDraftFilter = computed(() => selectedPeople.value.length > 0
 	|| !!(String(draft.from).trim() || String(draft.to).trim() || draft.album || draft.folder.trim()
 		|| draft.ocr.trim() || draft.camera || draft.type))
@@ -332,6 +347,7 @@ function storeFilters() {
 		make: f.make ?? '',
 		model: f.model ?? '',
 		type: f.type ?? '',
+		similarAssetId: f.similar ?? '',
 	}
 }
 
@@ -372,6 +388,8 @@ function currentRouteQuery() {
 	const query = {}
 	const q = input.value.trim()
 	if (q !== '') query.q = q
+	// "Find similar" stays until a text is searched instead (or it is removed).
+	else if (props.filters.similar) query.similar = props.filters.similar
 	if (selectedPeople.value.length > 0) query.p = selectedPeople.value.map(p => p.id).join(',')
 	const from = validYear(draft.from)
 	const to = validYear(draft.to)
@@ -397,7 +415,7 @@ function go() {
 }
 
 function submit() {
-	if (input.value.trim() === '' && !hasDraftFilter.value) {
+	if (input.value.trim() === '' && !hasDraftFilter.value && !props.filters.similar) {
 		if (hasSearch.value) router.push({ name: 'search' })
 		return
 	}
@@ -413,6 +431,12 @@ function onPeopleChanged(value) {
 function clearFilters() {
 	Object.assign(draft, { from: '', to: '', album: null, folder: '', ocr: '', camera: null, type: null })
 	submit()
+}
+
+function clearSimilar() {
+	const query = { ...router.currentRoute.value.query }
+	delete query.similar
+	router.push({ name: 'search', query })
 }
 
 function clear() {
@@ -570,6 +594,21 @@ function onScroll() {
 .search-view__person-thumb--small {
 	width: 20px;
 	height: 20px;
+}
+
+.search-view__similar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 4px;
+	font-weight: bold;
+}
+
+.search-view__similar-thumb {
+	width: 48px;
+	height: 48px;
+	object-fit: cover;
+	border-radius: var(--border-radius-large, 8px);
 }
 
 .search-view__more-row {

@@ -75,6 +75,14 @@
 						<svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6z" /></svg>
 					</button>
 					<button
+						v-if="currentAsset && !isLocked"
+						class="ic-lb-btn"
+						:title="t('integration_immich', 'Find similar')"
+						@click.stop="findSimilar"
+					>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5,2C18,2 20,4 20,6.5C20,7.38 19.75,8.21 19.31,8.9L22.39,12L21,13.39L17.88,10.32C17.19,10.75 16.37,11 15.5,11C13,11 11,9 11,6.5C11,4 13,2 15.5,2M15.5,4A2.5,2.5 0 0,0 13,6.5A2.5,2.5 0 0,0 15.5,9A2.5,2.5 0 0,0 18,6.5A2.5,2.5 0 0,0 15.5,4M7.5,14.5L4,19H18L13.5,13L10,17.5L7.5,14.5M20,20A2,2 0 0,1 18,22H4A2,2 0 0,1 2,20V6A2,2 0 0,1 4,4H9.5C9.18,4.77 9,5.61 9,6.5A6.5,6.5 0 0,0 15.5,13C16.18,13 16.84,12.89 17.46,12.7L20,15.24V20Z" /></svg>
+					</button>
+					<button
 						class="ic-lb-btn"
 						:class="{ 'ic-lb-btn--active': showInfo }"
 						:title="t('integration_immich', 'Info')"
@@ -240,7 +248,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { useImmichStore } from '../store/immich.js'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getPreviewUrl, getVideoUrl, getAssetInfo, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, isLockedAsset } from '../services/api.js'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { translate as t, getCanonicalLocale } from '@nextcloud/l10n'
@@ -695,6 +703,15 @@ function close() {
 	showAlbumPanel.value = false
 	resetZoom()
 	store.closeLightbox()
+}
+
+// "Find similar": open the search with this photo as the query.
+const router = useRouter()
+function findSimilar() {
+	const id = currentAsset.value?.id
+	if (!id) return
+	close()
+	router.push({ name: 'search', query: { similar: id } })
 }
 
 // Keyboard navigation via NC useHotKey (respects accessibility opt-out)

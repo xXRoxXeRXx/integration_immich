@@ -437,6 +437,15 @@ class AssetsController extends Controller {
             $filters['type'] = $type;
         }
 
+        // "Find similar": use this photo's search embedding instead of a text.
+        $similar = trim((string)$this->request->getParam('similar', ''));
+        if ($similar !== '') {
+            if (!preg_match(ImmichService::UUID_PATTERN, $similar)) {
+                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['similarAssetId'] = $similar;
+        }
+
         if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
             return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
         }
@@ -445,6 +454,12 @@ class AssetsController extends Controller {
         try {
             $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $filters);
             return new JSONResponse($data);
+        } catch (ImmichHttpException $e) {
+            // Immich answers 400 "Asset … has no embedding" for photos it has not indexed yet.
+            if ($e->getStatus() === 400 && str_contains($e->getMessage(), 'embedding')) {
+                return new JSONResponse(['error' => 'not_indexed'], Http::STATUS_CONFLICT);
+            }
+            return $this->errorResponse('search smart', $e);
         } catch (\Exception $e) {
             return $this->errorResponse('search smart', $e);
         }
