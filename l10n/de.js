@@ -225,7 +225,7 @@ OC.L10N.register(
     "Album": "Album",
     "Any album": "Beliebiges Album",
     "Folder": "Ordner",
-    "Part of the folder or file name, e.g. vuosi 2018": "Teil des Ordner- oder Dateinamens, z. B. vuosi 2018",
+    "Part of the folder or file name, e.g. Holidays 2018": "Teil des Ordner- oder Dateinamens, z. B. Urlaub 2018",
     "Text in the photo": "Text im Foto",
     "e.g. a word on a sign": "z. B. ein Wort auf einem Schild",
     "Any camera": "Beliebige Kamera",

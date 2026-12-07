@@ -99,7 +99,7 @@
 					@update:model-value="submit" />
 				<NcTextField v-model="draft.folder"
 					:label="t('integration_immich', 'Folder')"
-					:placeholder="t('integration_immich', 'Part of the folder or file name, e.g. vuosi 2018')" />
+					:placeholder="t('integration_immich', 'Part of the folder or file name, e.g. Holidays 2018')" />
 				<NcTextField v-model="draft.ocr"
 					:label="t('integration_immich', 'Text in the photo')"
 					:placeholder="t('integration_immich', 'e.g. a word on a sign')" />
