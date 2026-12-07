@@ -354,6 +354,13 @@ class ImmichService {
         ];
         if ($personId !== null && $personId !== '') {
             $query['personId'] = $personId;
+            // Immich returns only the caller's own assets for a person unless
+            // withPartners is set, so photos shared by a partner (e.g. a family
+            // library) were missing from person pages. Immich rejects
+            // withPartners for favorites/archive/locked, so only add it here.
+            if (($albumId === null || $albumId === '') && !$isFavorite && $visibility === 'timeline') {
+                $withPartners = true;
+            }
         }
         if ($albumId !== null && $albumId !== '') {
             $query['albumId'] = $albumId;
@@ -384,6 +391,13 @@ class ImmichService {
         ];
         if ($personId !== null && $personId !== '') {
             $query['personId'] = $personId;
+            // Immich returns only the caller's own assets for a person unless
+            // withPartners is set, so photos shared by a partner (e.g. a family
+            // library) were missing from person pages. Immich rejects
+            // withPartners for favorites/archive/locked, so only add it here.
+            if (($albumId === null || $albumId === '') && !$isFavorite && $visibility === 'timeline') {
+                $withPartners = true;
+            }
         }
         if ($albumId !== null && $albumId !== '') {
             $query['albumId'] = $albumId;
@@ -571,7 +585,7 @@ class ImmichService {
         // Immich v2.x does not expose /people/{id}/assets.
         // Fetch all timeline buckets filtered by personId, then load each bucket.
         $buckets = $this->request('GET', '/timeline/buckets', [
-            'query' => ['size' => 'MONTH', 'personId' => $id],
+            'query' => ['personId' => $id, 'visibility' => 'timeline', 'withPartners' => 'true'],
         ]);
 
         if (!is_array($buckets)) {
@@ -589,8 +603,9 @@ class ImmichService {
             $raw = $this->request('GET', '/timeline/bucket', [
                 'query' => [
                     'timeBucket' => (strlen($timeBucket) === 10 ? $timeBucket . 'T00:00:00.000Z' : $timeBucket),
-                    'size' => 'MONTH',
                     'personId' => $id,
+                    'visibility' => 'timeline',
+                    'withPartners' => 'true',
                 ],
             ]);
             $assets = array_merge($assets, $this->transformBucketAssets($raw));
