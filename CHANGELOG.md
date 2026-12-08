@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Person pages showed only the user's own photos of that person; photos from partners who share their library with them (e.g. a family library) were missing. They are now included, as in Immich's own web app
+
 ## [1.7.0] - 2026-11-07
 
 ### Added

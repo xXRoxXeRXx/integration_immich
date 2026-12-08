@@ -251,6 +251,45 @@ class ImmichServiceTest extends TestCase {
 		return $response;
 	}
 
+	public function testPersonTimelineIncludesPartnerAssets(): void {
+		$personId = 'b2c3d4e5-f6a7-8901-bcde-f12345678901';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$urls = [];
+		$client->method('get')->willReturnCallback(function (string $url) use (&$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
+			return $this->okResponse('[]');
+		});
+		$service = $this->serviceWithClient($client);
+
+		$service->getTimelineBuckets(personId: $personId);
+		$service->getTimelineBucket('2026-10-01T00:00:00.000Z', personId: $personId);
+		// Immich refuses partner assets together with favorites, so those stay own-only.
+		$service->getTimelineBuckets(personId: $personId, isFavorite: true);
+		$service->getTimelineBuckets(personId: $personId, albumId: 'c3d4e5f6-a7b8-9012-cdef-123456789012');
+
+		$this->assertSame([
+			'https://photos.example.com/api/timeline/buckets?visibility=timeline&withStacked=true&personId=' . $personId . '&withPartners=true',
+			'https://photos.example.com/api/timeline/bucket?timeBucket=2026-10-01T00%3A00%3A00.000Z&visibility=timeline&withStacked=true&personId=' . $personId . '&withPartners=true',
+			'https://photos.example.com/api/timeline/buckets?visibility=timeline&withStacked=true&personId=' . $personId . '&isFavorite=true',
+			'https://photos.example.com/api/timeline/buckets?visibility=timeline&withStacked=true&personId=' . $personId . '&albumId=c3d4e5f6-a7b8-9012-cdef-123456789012',
+		], $urls);
+	}
+
+	public function testPersonAssetsIncludePartnerAssets(): void {
+		$personId = 'b2c3d4e5-f6a7-8901-bcde-f12345678901';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$urls = [];
+		$client->method('get')->willReturnCallback(function (string $url) use (&$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
+			return $this->okResponse(count($urls) === 1 ? '[{"timeBucket":"2026-10-01T00:00:00.000Z","count":1}]' : '{}');
+		});
+
+		$this->serviceWithClient($client)->getPersonAssets($personId);
+
+		$this->assertSame('https://photos.example.com/api/timeline/buckets?personId=' . $personId . '&visibility=timeline&withPartners=true', $urls[0]);
+		$this->assertSame('https://photos.example.com/api/timeline/bucket?timeBucket=2026-10-01T00%3A00%3A00.000Z&personId=' . $personId . '&visibility=timeline&withPartners=true', $urls[1]);
+	}
+
 	public function testArchiveTimelineRequestsArchiveVisibility(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->expects($this->once())
