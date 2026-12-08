@@ -263,15 +263,22 @@ class ImmichServiceTest extends TestCase {
 
 		$service->getTimelineBuckets(personId: $personId);
 		$service->getTimelineBucket('2026-10-01T00:00:00.000Z', personId: $personId);
-		// Immich refuses partner assets together with favorites, so those stay own-only.
+		// Immich refuses partner assets together with favorites/archive/locked,
+		// and albumId/userId narrow the scope, so those stay own-only.
 		$service->getTimelineBuckets(personId: $personId, isFavorite: true);
 		$service->getTimelineBuckets(personId: $personId, albumId: 'c3d4e5f6-a7b8-9012-cdef-123456789012');
+		$service->getTimelineBuckets(personId: $personId, visibility: 'archive');
+		$service->getTimelineBuckets(personId: $personId, userId: 'd4e5f6a7-b8c9-0123-def0-234567890123');
+		$service->getTimelineBucket('2026-10-01T00:00:00.000Z', personId: $personId, visibility: 'archive');
 
 		$this->assertSame([
 			'https://photos.example.com/api/timeline/buckets?visibility=timeline&withStacked=true&personId=' . $personId . '&withPartners=true',
 			'https://photos.example.com/api/timeline/bucket?timeBucket=2026-10-01T00%3A00%3A00.000Z&visibility=timeline&withStacked=true&personId=' . $personId . '&withPartners=true',
 			'https://photos.example.com/api/timeline/buckets?visibility=timeline&withStacked=true&personId=' . $personId . '&isFavorite=true',
 			'https://photos.example.com/api/timeline/buckets?visibility=timeline&withStacked=true&personId=' . $personId . '&albumId=c3d4e5f6-a7b8-9012-cdef-123456789012',
+			'https://photos.example.com/api/timeline/buckets?visibility=archive&withStacked=true&personId=' . $personId,
+			'https://photos.example.com/api/timeline/buckets?visibility=timeline&withStacked=true&personId=' . $personId . '&userId=d4e5f6a7-b8c9-0123-def0-234567890123',
+			'https://photos.example.com/api/timeline/bucket?timeBucket=2026-10-01T00%3A00%3A00.000Z&visibility=archive&withStacked=true&personId=' . $personId,
 		], $urls);
 	}
 

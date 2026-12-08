@@ -346,19 +346,28 @@ class ImmichService {
         return $this->request('GET', '/partners', ['query' => ['direction' => 'shared-with']]);
     }
 
-    public function getTimelineBuckets(string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline'): array {
+    private function buildTimelineQuery(?string $personId, ?string $albumId, bool $isFavorite, ?string $userId, bool $withPartners, string $visibility, ?string $timeBucket = null): array {
         // Immich's current timeline API infers bucket grouping and rejects the legacy `size` query parameter.
-        $query = [
-            'visibility' => $visibility,
-            'withStacked' => 'true',
-        ];
+        $query = [];
+        if ($timeBucket !== null) {
+            $query['timeBucket'] = $timeBucket;
+        }
+        $query['visibility'] = $visibility;
+        $query['withStacked'] = 'true';
+
         if ($personId !== null && $personId !== '') {
             $query['personId'] = $personId;
             // Immich returns only the caller's own assets for a person unless
             // withPartners is set, so photos shared by a partner (e.g. a family
             // library) were missing from person pages. Immich rejects
-            // withPartners for favorites/archive/locked, so only add it here.
-            if (($albumId === null || $albumId === '') && !$isFavorite && $visibility === 'timeline') {
+            // withPartners for favorites/archive/locked, and userId scopes to
+            // a single user, so only add it for unfiltered timeline queries.
+            if (
+                ($albumId === null || $albumId === '')
+                && ($userId === null || $userId === '')
+                && !$isFavorite
+                && $visibility === 'timeline'
+            ) {
                 $withPartners = true;
             }
         }
@@ -374,6 +383,11 @@ class ImmichService {
         if ($withPartners) {
             $query['withPartners'] = 'true';
         }
+        return $query;
+    }
+
+    public function getTimelineBuckets(string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline'): array {
+        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility);
         return $this->request('GET', '/timeline/buckets', ['query' => $query]);
     }
 
@@ -383,34 +397,7 @@ class ImmichService {
         if (strlen($timeBucket) === 10) {
             $timeBucket .= 'T00:00:00.000Z';
         }
-        // Immich's current timeline API infers bucket grouping and rejects the legacy `size` query parameter.
-        $query = [
-            'timeBucket' => $timeBucket,
-            'visibility' => $visibility,
-            'withStacked' => 'true',
-        ];
-        if ($personId !== null && $personId !== '') {
-            $query['personId'] = $personId;
-            // Immich returns only the caller's own assets for a person unless
-            // withPartners is set, so photos shared by a partner (e.g. a family
-            // library) were missing from person pages. Immich rejects
-            // withPartners for favorites/archive/locked, so only add it here.
-            if (($albumId === null || $albumId === '') && !$isFavorite && $visibility === 'timeline') {
-                $withPartners = true;
-            }
-        }
-        if ($albumId !== null && $albumId !== '') {
-            $query['albumId'] = $albumId;
-        }
-        if ($isFavorite) {
-            $query['isFavorite'] = 'true';
-        }
-        if ($userId !== null && $userId !== '') {
-            $query['userId'] = $userId;
-        }
-        if ($withPartners) {
-            $query['withPartners'] = 'true';
-        }
+        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility, $timeBucket);
         $raw = $this->request('GET', '/timeline/bucket', ['query' => $query]);
 
         // Debug: log the asset count returned by Immich so we can diagnose empty-bucket issues.
