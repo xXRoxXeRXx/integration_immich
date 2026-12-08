@@ -27,6 +27,10 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    ignore:
+      # Nextcloud's Test\TestCase and the PHP 8.2/8.3 CI matrix require PHPUnit 10.5.
+      - dependency-name: "phpunit/phpunit"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions (actions/checkout, setup-node, etc.)
   - package-ecosystem: "github-actions"
