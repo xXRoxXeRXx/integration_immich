@@ -524,4 +524,79 @@ class ImmichServiceTest extends TestCase {
 		$this->expectException(\InvalidArgumentException::class);
 		$this->service->withServerUrl('ftp://photos.example.com');
 	}
+
+	public function testGetDefaultServerUrlReturnsEmptyStringWhenNotSet(): void {
+		$this->config->method('getAppValue')
+			->with(Application::APP_ID, 'default_server_url', '')
+			->willReturn('');
+
+		$this->assertSame('', $this->service->getDefaultServerUrl());
+	}
+
+	public function testGetDefaultServerUrlStripsTrailingSlashAndWhitespace(): void {
+		$this->config->method('getAppValue')
+			->with(Application::APP_ID, 'default_server_url', '')
+			->willReturn(' https://photos.example.com/ ');
+
+		$this->assertSame('https://photos.example.com', $this->service->getDefaultServerUrl());
+	}
+
+	public function testGetDefaultServerUrlIgnoresAnAddressWithoutScheme(): void {
+		$this->config->method('getAppValue')->willReturn('photos.example.com');
+
+		$this->assertSame('', $this->service->getDefaultServerUrl());
+	}
+
+	public function testGetDefaultServerUrlLogsAnInvalidAddressOncePerRequest(): void {
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('warning');
+		$service = new ImmichService(
+			$this->createMock(IClientService::class),
+			$this->config,
+			$this->userSession,
+			$logger,
+			$this->crypto,
+			$this->createMock(ICacheFactory::class),
+		);
+		$this->config->method('getAppValue')->willReturn('photos.example.com');
+
+		$this->assertSame('', $service->getDefaultServerUrl());
+		$this->assertSame('', $service->getDefaultServerUrl());
+	}
+
+	public function testGetDefaultServerUrlIgnoresAnAddressThatIsNotHttp(): void {
+		$this->config->method('getAppValue')->willReturn('ftp://photos.example.com');
+
+		$this->assertSame('', $this->service->getDefaultServerUrl());
+	}
+
+	public function testDefaultServerUrlIsNotThePersonsConfiguration(): void {
+		$this->config->method('getUserValue')->willReturn('');
+		$this->config->method('getAppValue')->willReturn('https://photos.example.com');
+
+		$this->assertSame('', $this->service->getServerUrl());
+		$this->assertFalse($this->service->isConfigured());
+	}
+
+	public function testGetDefaultAuthMethodIsTheApiKeyWhenNotSet(): void {
+		$this->config->method('getAppValue')
+			->with(Application::APP_ID, 'default_auth_method', 'api_key')
+			->willReturn('api_key');
+
+		$this->assertSame('api_key', $this->service->getDefaultAuthMethod());
+	}
+
+	public function testGetDefaultAuthMethodCanBeTheAccount(): void {
+		$this->config->method('getAppValue')
+			->with(Application::APP_ID, 'default_auth_method', 'api_key')
+			->willReturn('account');
+
+		$this->assertSame('account', $this->service->getDefaultAuthMethod());
+	}
+
+	public function testGetDefaultAuthMethodIsTheApiKeyForAnUnknownValue(): void {
+		$this->config->method('getAppValue')->willReturn('oauth');
+
+		$this->assertSame('api_key', $this->service->getDefaultAuthMethod());
+	}
 }

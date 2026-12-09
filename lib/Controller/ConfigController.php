@@ -38,6 +38,8 @@ class ConfigController extends Controller {
             'account_email' => $this->immichService->getAccountEmail(),
             'uses_account' => $this->immichService->usesAccount(),
             'include_partner_assets' => $this->immichService->includePartnerAssetsInTimeline(),
+            'default_server_url' => $this->immichService->getDefaultServerUrl(),
+            'default_auth_method' => $this->immichService->getDefaultAuthMethod(),
         ]);
     }
 

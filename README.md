@@ -95,6 +95,23 @@ Timeline, albums, people, map, explore — all seamlessly integrated.
      **Test connection** to verify and **Save**
 4. The **Immich** entry now appears in the Nextcloud top navigation
 
+### 🏢 Defaults for an instance *(optional)*
+
+When most people on an instance use the same Immich server, an administrator can suggest it,
+and the sign-in with the Immich account, with `occ`:
+
+```bash
+occ config:app:set integration_immich default_server_url --value="https://photos.example.com"
+occ config:app:set integration_immich default_auth_method --value="account"
+```
+
+People who have saved no connection yet then find the server URL filled in and **Immich account**
+selected. They can change both, and each person still signs in to their own account: nothing is
+saved until they do. With `default_auth_method` set to `account`, opening the settings asks the
+default server which sign-ins it offers. Existing settings keep their values. `default_auth_method` is `account` or
+`api_key` (the default); `occ config:app:delete integration_immich default_server_url` removes a
+default.
+
 ### 👤 Sign-in with the Immich account
 
 Instead of an API key, the integration can use a sign-in to your Immich account:

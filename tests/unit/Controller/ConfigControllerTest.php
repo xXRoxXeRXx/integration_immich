@@ -192,4 +192,17 @@ class ConfigControllerTest extends TestCase {
 
 		$this->assertTrue($this->controller->setConfig()->getData()['success']);
 	}
+
+	public function testGetConfigIncludesTheAdministratorsDefaults(): void {
+		$this->immichService->method('getServerUrl')->willReturn('');
+		$this->immichService->method('getApiKey')->willReturn('');
+		$this->immichService->method('getDefaultServerUrl')->willReturn('https://photos.example.com');
+		$this->immichService->method('getDefaultAuthMethod')->willReturn('account');
+
+		$data = $this->controller->getConfig()->getData();
+
+		$this->assertSame('', $data['server_url']);
+		$this->assertSame('https://photos.example.com', $data['default_server_url']);
+		$this->assertSame('account', $data['default_auth_method']);
+	}
 }
