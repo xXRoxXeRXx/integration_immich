@@ -195,11 +195,13 @@ let oauthTimer = null
 let featuresTimer = null
 
 function applyConfig(config) {
-	serverUrl.value = config.server_url || ''
+	// Nothing saved yet: the form starts from the administrator's defaults, if there are any.
+	const nothingSaved = !config.server_url && !config.api_key_set && !config.uses_account
+	serverUrl.value = config.server_url || (nothingSaved && config.default_server_url) || ''
 	apiKeySet.value = config.api_key_set || false
 	accountEmail.value = config.uses_account ? (config.account_email || '') : ''
 	includePartnerAssets.value = config.include_partner_assets !== false
-	if (config.uses_account) authMethod.value = 'account'
+	if (config.uses_account || (nothingSaved && config.default_auth_method === 'account')) authMethod.value = 'account'
 }
 
 onMounted(() => {

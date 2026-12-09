@@ -24,6 +24,9 @@ class ImmichService {
     /** The account's sign-in: {server, email, token (encrypted)}, used instead of the API key. */
     private const CONFIG_ACCOUNT = 'account_session';
     private const CONFIG_INCLUDE_PARTNERS = 'include_partner_assets';
+    /** App values an administrator sets with occ: suggested to people who have saved no connection yet. */
+    private const CONFIG_DEFAULT_SERVER_URL = 'default_server_url';
+    private const CONFIG_DEFAULT_AUTH_METHOD = 'default_auth_method';
 
     /** Regex for a canonical UUID v4 string. */
     public const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
@@ -214,6 +217,36 @@ class ImmichService {
 
     public function isConfigured(): bool {
         return $this->getServerUrl() !== '' && ($this->getApiKey() !== '' || $this->usesAccount());
+    }
+
+    /**
+     * The server an administrator suggests to people who have saved none (the app value
+     * default_server_url), or '' when there is none or it is not a valid URL. It only fills the
+     * settings form: nothing is saved or requested until the person signs in or saves.
+     */
+    public function getDefaultServerUrl(): string {
+        $url = rtrim(trim($this->config->getAppValue(Application::APP_ID, self::CONFIG_DEFAULT_SERVER_URL, '')), '/');
+        if ($url === '') {
+            return '';
+        }
+        try {
+            $this->checkServerUrl($url);
+        } catch (\InvalidArgumentException $e) {
+            $this->logger->warning('Ignoring the app value default_server_url: ' . $e->getMessage(), [
+                'app' => Application::APP_ID,
+            ]);
+            return '';
+        }
+        return $url;
+    }
+
+    /**
+     * The sign-in the settings form starts with for people who have saved none: 'account' when an
+     * administrator set the app value default_auth_method to it, else 'api_key'.
+     */
+    public function getDefaultAuthMethod(): string {
+        $method = trim($this->config->getAppValue(Application::APP_ID, self::CONFIG_DEFAULT_AUTH_METHOD, 'api_key'));
+        return $method === 'account' ? 'account' : 'api_key';
     }
 
     public function includePartnerAssetsInTimeline(): bool {
