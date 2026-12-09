@@ -547,6 +547,23 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame('', $this->service->getDefaultServerUrl());
 	}
 
+	public function testGetDefaultServerUrlLogsAnInvalidAddressOncePerRequest(): void {
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('warning');
+		$service = new ImmichService(
+			$this->createMock(IClientService::class),
+			$this->config,
+			$this->userSession,
+			$logger,
+			$this->crypto,
+			$this->createMock(ICacheFactory::class),
+		);
+		$this->config->method('getAppValue')->willReturn('photos.example.com');
+
+		$this->assertSame('', $service->getDefaultServerUrl());
+		$this->assertSame('', $service->getDefaultServerUrl());
+	}
+
 	public function testGetDefaultServerUrlIgnoresAnAddressThatIsNotHttp(): void {
 		$this->config->method('getAppValue')->willReturn('ftp://photos.example.com');
 

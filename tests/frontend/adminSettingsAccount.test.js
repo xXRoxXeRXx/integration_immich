@@ -129,6 +129,24 @@ describe('Settings: defaults set by the administrator', () => {
 		expect(wrapper.find('input[aria-label="E-mail"]').exists()).toBe(false)
 	})
 
+	it('does not fall back to the defaults when the settings are loaded again', async () => {
+		initialState.value = { server_url: '', api_key_set: false, uses_account: false, ...defaults }
+		apiMocks.setConfig.mockResolvedValue({ data: {} })
+		apiMocks.getConfig.mockResolvedValue({ data: { server_url: '', api_key_set: false, uses_account: false, ...defaults } })
+		const wrapper = mount(AdminSettings)
+		await flushPromises()
+
+		await wrapper.findAll('.choice').find(choice => choice.text() === 'API key').trigger('click')
+		await wrapper.find('input[aria-label="Immich server URL"]').setValue('https://own.example.org')
+		const save = wrapper.findAll('button').find(button => button.text() === 'Save')
+		await save.trigger('click')
+		await flushPromises()
+
+		expect(apiMocks.getConfig).toHaveBeenCalled()
+		expect(serverUrl(wrapper)).not.toBe('https://photos.example.com')
+		expect(wrapper.find('input[aria-label="API key"]').exists()).toBe(true)
+	})
+
 	it('starts with the API key when no defaults are set', async () => {
 		initialState.value = { server_url: '', api_key_set: false, uses_account: false, default_server_url: '', default_auth_method: 'api_key' }
 		const wrapper = mount(AdminSettings)

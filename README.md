@@ -107,7 +107,8 @@ occ config:app:set integration_immich default_auth_method --value="account"
 
 People who have saved no connection yet then find the server URL filled in and **Immich account**
 selected. They can change both, and each person still signs in to their own account: nothing is
-saved until they do. Existing settings keep their values. `default_auth_method` is `account` or
+saved until they do. With `default_auth_method` set to `account`, opening the settings asks the
+default server which sign-ins it offers. Existing settings keep their values. `default_auth_method` is `account` or
 `api_key` (the default); `occ config:app:delete integration_immich default_server_url` removes a
 default.
 

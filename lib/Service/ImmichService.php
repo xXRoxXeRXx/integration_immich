@@ -46,6 +46,9 @@ class ImmichService {
     /** The server to talk to instead of the configured one (a sign-in before it is saved), or null. */
     private ?string $serverUrlOverride = null;
 
+    /** Whether an invalid default_server_url was already logged in this request. */
+    private bool $defaultServerUrlWarned = false;
+
     /** TTL (seconds) for caching /view/folder/unique-paths per user. */
     private const UNIQUE_PATHS_CACHE_TTL = 300;
 
@@ -222,7 +225,8 @@ class ImmichService {
     /**
      * The server an administrator suggests to people who have saved none (the app value
      * default_server_url), or '' when there is none or it is not a valid URL. It only fills the
-     * settings form: nothing is saved or requested until the person signs in or saves.
+     * settings form: nothing is saved until the person signs in or saves. With default_auth_method
+     * set to account, opening the form asks this server which sign-ins it offers.
      */
     public function getDefaultServerUrl(): string {
         $url = rtrim(trim($this->config->getAppValue(Application::APP_ID, self::CONFIG_DEFAULT_SERVER_URL, '')), '/');
@@ -232,9 +236,13 @@ class ImmichService {
         try {
             $this->checkServerUrl($url);
         } catch (\InvalidArgumentException $e) {
-            $this->logger->warning('Ignoring the app value default_server_url: ' . $e->getMessage(), [
-                'app' => Application::APP_ID,
-            ]);
+            // Read on every settings page and config request: logged once per request, not each time.
+            if (!$this->defaultServerUrlWarned) {
+                $this->defaultServerUrlWarned = true;
+                $this->logger->warning('Ignoring the app value default_server_url: ' . $e->getMessage(), [
+                    'app' => Application::APP_ID,
+                ]);
+            }
             return '';
         }
         return $url;

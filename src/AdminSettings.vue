@@ -194,9 +194,11 @@ const waitingForOAuth = ref(false)
 let oauthTimer = null
 let featuresTimer = null
 
-function applyConfig(config) {
+// withDefaults only when the form first loads: later (after a sign-out, a save) the form keeps
+// what the person entered instead of falling back to the administrator's defaults.
+function applyConfig(config, withDefaults = false) {
 	// Nothing saved yet: the form starts from the administrator's defaults, if there are any.
-	const nothingSaved = !config.server_url && !config.api_key_set && !config.uses_account
+	const nothingSaved = withDefaults && !config.server_url && !config.api_key_set && !config.uses_account
 	serverUrl.value = config.server_url || (nothingSaved && config.default_server_url) || ''
 	apiKeySet.value = config.api_key_set || false
 	accountEmail.value = config.uses_account ? (config.account_email || '') : ''
@@ -206,15 +208,15 @@ function applyConfig(config) {
 
 onMounted(() => {
 	try {
-		applyConfig(loadState('integration_immich', 'admin-config'))
+		applyConfig(loadState('integration_immich', 'admin-config'), true)
 	} catch (e) {
-		loadConfig()
+		loadConfig(true)
 	}
 })
 
-async function loadConfig() {
+async function loadConfig(withDefaults = false) {
 	try {
-		applyConfig((await getConfig()).data)
+		applyConfig((await getConfig()).data, withDefaults)
 	} catch (e) {
 		message.value = t('integration_immich', 'Error loading configuration')
 		messageType.value = 'error'
