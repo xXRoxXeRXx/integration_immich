@@ -161,7 +161,7 @@
 			</div>
 		</div>
 
-		<NcLoadingIcon v-if="store.loading && store.searchAssets.length === 0 && hasSearch"
+		<NcLoadingIcon v-if="store.searchLoading && store.searchAssets.length === 0 && hasSearch"
 			:size="64"
 			class="search-view__loading" />
 
@@ -173,7 +173,7 @@
 			</template>
 		</NcEmptyContent>
 
-		<NcEmptyContent v-else-if="hasSearch && store.searchAssets.length === 0 && !store.loading"
+		<NcEmptyContent v-else-if="hasSearch && store.searchAssets.length === 0 && !store.searchLoading"
 			:name="t('integration_immich', 'No photos')"
 			:description="t('integration_immich', 'No photos found for this search.')">
 			<template #icon>
@@ -399,8 +399,8 @@ function load() {
 	}
 	const filters = storeFilters()
 	// Keep the previous results when coming back to the same search (e.g. from the lightbox).
-	if (props.query === store.searchQuery && sameFilters(filters, store.searchFilters)
-		&& (store.searchAssets.length > 0 || store.loading)) {
+	if (props.query.trim() === store.searchQuery && sameFilters(filters, store.searchFilters)
+		&& (store.searchAssets.length > 0 || store.searchLoading)) {
 		return
 	}
 	store.fetchSearchAssets(props.query.trim(), filters)

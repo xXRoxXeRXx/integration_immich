@@ -65,3 +65,31 @@ describe('search errors', () => {
 		expect(store.error).toBe('error of another view')
 	})
 })
+
+describe('search loading', () => {
+	it('has its own loading flag and leaves the shared one to the other views', async () => {
+		const store = useImmichStore()
+		store.loading = true // another view is fetching
+		let resolve
+		apiMocks.searchSmart.mockReturnValueOnce(new Promise(r => { resolve = r }))
+
+		const pending = store.fetchSearchAssets('beach', {})
+		expect(store.searchLoading).toBe(true)
+		resolve({ data: { items: [{ id: 'a1' }], nextPage: null } })
+		await pending
+
+		expect(store.searchLoading).toBe(false)
+		expect(store.loading).toBe(true)
+	})
+
+	it('does not touch the shared flag for an empty search', async () => {
+		const store = useImmichStore()
+		store.loading = true
+
+		await store.fetchSearchAssets('', {})
+
+		expect(store.searchLoading).toBe(false)
+		expect(store.loading).toBe(true)
+		expect(apiMocks.searchSmart).not.toHaveBeenCalled()
+	})
+})

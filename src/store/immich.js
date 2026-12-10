@@ -73,6 +73,7 @@ export const useImmichStore = defineStore('immich', {
 		searchQuery: '',
 		searchFilters: {},
 		searchNextPage: null,
+		searchLoading: false,
 		searchLoadingMore: false,
 		searchRequestGeneration: 0,
 		// Errors of the search only, so they neither hide nor are hidden by other views
@@ -629,10 +630,11 @@ export const useImmichStore = defineStore('immich', {
 			this.searchMoreError = null
 			const hasFilter = Object.values(this.searchFilters).some(v => Array.isArray(v) ? v.length > 0 : !!v)
 			if (!query && !hasFilter) {
-				this.loading = false
+				this.searchLoading = false
 				return
 			}
-			this.loading = true
+			// Own flag: the shared `loading` belongs to whichever other view is fetching.
+			this.searchLoading = true
 			try {
 				const response = await searchSmart(query, 1, this.searchFilters)
 				if (generation !== this.searchRequestGeneration) return
@@ -649,7 +651,7 @@ export const useImmichStore = defineStore('immich', {
 					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
 					: (e.response?.data?.error || e.message)
 			} finally {
-				if (generation === this.searchRequestGeneration) this.loading = false
+				if (generation === this.searchRequestGeneration) this.searchLoading = false
 			}
 		},
 
