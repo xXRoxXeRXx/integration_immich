@@ -270,7 +270,6 @@ const draft = reactive({ ...EMPTY_DRAFT })
 const filtersOpen = ref(false)
 const albums = ref([])
 const cameras = ref([])
-const optionsLoaded = ref(false)
 const optionsLoading = ref(false)
 
 const dateLabels = {
@@ -313,25 +312,35 @@ async function loadPeople() {
 }
 
 // Albums and cameras are only needed once the filters are opened.
+// A list that failed to load is requested again the next time the filters are opened.
+const albumsLoaded = ref(false)
+const camerasLoaded = ref(false)
+
 async function loadFilterOptions() {
-	if (optionsLoaded.value || optionsLoading.value) return
+	if ((albumsLoaded.value && camerasLoaded.value) || optionsLoading.value) return
 	optionsLoading.value = true
 	try {
-		const [albumResponse, cameraResponse] = await Promise.allSettled([getAlbums(), getSearchCameras()])
-		if (albumResponse.status === 'fulfilled' && Array.isArray(albumResponse.value.data)) {
+		const [albumResponse, cameraResponse] = await Promise.allSettled([
+			albumsLoaded.value ? null : getAlbums(),
+			camerasLoaded.value ? null : getSearchCameras(),
+		])
+		if (!albumsLoaded.value && albumResponse.status === 'fulfilled' && Array.isArray(albumResponse.value?.data)) {
 			albums.value = albumResponse.value.data
 				.map(a => ({ id: a.id, name: a.albumName || '?' }))
 				.sort((a, b) => a.name.localeCompare(b.name))
+			albumsLoaded.value = true
 		}
-		if (cameraResponse.status === 'fulfilled' && Array.isArray(cameraResponse.value.data)) {
+		if (!camerasLoaded.value && cameraResponse.status === 'fulfilled' && Array.isArray(cameraResponse.value?.data)) {
 			cameras.value = cameraResponse.value.data.map(c => ({
 				id: `${c.make}|${c.model}`, make: c.make, model: c.model, label: `${c.make} ${c.model}`,
 			}))
+			camerasLoaded.value = true
 		}
-		optionsLoaded.value = true
 	} finally {
 		optionsLoading.value = false
-		syncDraft()
+		// Only swap the placeholders of the chosen album/camera for the loaded options;
+		// the other fields may hold edits that are not applied yet.
+		resolveDraftOptions()
 	}
 }
 
@@ -358,12 +367,22 @@ function syncDraft() {
 	draft.range = from && to ? [from, to] : null
 	draft.folder = f.folder ?? ''
 	draft.ocr = f.ocr ?? ''
-	draft.album = f.album ? (albums.value.find(a => a.id === f.album) ?? { id: f.album, name: '?' }) : null
+	draft.album = f.album ? { id: f.album, name: '?' } : null
 	draft.camera = (f.make || f.model)
-		? (cameras.value.find(c => c.make === (f.make ?? '') && c.model === (f.model ?? ''))
-			?? { id: `${f.make ?? ''}|${f.model ?? ''}`, make: f.make ?? '', model: f.model ?? '', label: `${f.make ?? ''} ${f.model ?? ''}`.trim() })
+		? { id: `${f.make ?? ''}|${f.model ?? ''}`, make: f.make ?? '', model: f.model ?? '', label: `${f.make ?? ''} ${f.model ?? ''}`.trim() }
 		: null
 	draft.type = f.type ? (typeOptions.find(o => o.id === f.type) ?? null) : null
+	resolveDraftOptions()
+}
+
+// The chosen album and camera as the loaded options, once they are there.
+function resolveDraftOptions() {
+	if (draft.album) {
+		draft.album = albums.value.find(a => a.id === draft.album.id) ?? draft.album
+	}
+	if (draft.camera) {
+		draft.camera = cameras.value.find(c => c.make === draft.camera.make && c.model === draft.camera.model) ?? draft.camera
+	}
 }
 
 // What the store/backend gets for the current route.
