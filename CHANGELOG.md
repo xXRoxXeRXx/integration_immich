@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Optional defaults for an instance, set by an administrator with `occ config:app:set integration_immich default_server_url` and `default_auth_method`: people who have saved no connection yet find the server URL filled in and the sign-in preselected in their settings, and can change both. Existing settings keep their values
 - Search view: find photos and videos by describing them in your own words (Immich's smart search), ranked by best match, with more results loading on scroll
-- Search by people: pick one or more people (named or not, most photographed first, as in Immich) to see only photos that show all of them, on their own or together with a description
+- Search by people: pick one or more people (most photographed first, as in Immich) to see only photos that show all of them, on their own or together with a description. Unnamed people are listed after the named ones; typing e.g. "unnamed" or "unknown" lists them
 - More search filters: date (this year, last year, last 30 days or a custom range, in your own time zone), album, folder (part of the file path), text in the photo, camera, and photos or videos; they combine with the description and people and are kept in the address, so a search can be bookmarked
 - *Find similar* in the lightbox: shows the photos most similar to the one being viewed, combinable with people and filters
 

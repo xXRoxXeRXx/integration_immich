@@ -249,7 +249,8 @@ OC.L10N.register(
     "Custom": "Aangepast",
     "Unnamed person": "Persoon zonder naam",
     "More photos could not be loaded: {error}": "Meer foto's konden niet worden geladen: {error}",
-    "Try again": "Opnieuw proberen"
+    "Try again": "Opnieuw proberen",
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "naamloos, onbekend, zonder naam, geen naam, anoniem, niet geïdentificeerd"
   },
   "nplurals=2; plural=(n != 1);"
 );

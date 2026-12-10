@@ -260,7 +260,8 @@ OC.L10N.register(
     "Custom": "Niestandardowy",
     "Unnamed person": "Osoba bez imienia",
     "More photos could not be loaded: {error}": "Nie udało się wczytać więcej zdjęć: {error}",
-    "Try again": "Spróbuj ponownie"
+    "Try again": "Spróbuj ponownie",
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "bez imienia, bez nazwy, nieznany, nieznana, anonimowy, niezidentyfikowany"
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );

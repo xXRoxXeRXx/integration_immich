@@ -40,7 +40,8 @@
 					:multiple="true"
 					:close-on-select="true"
 					:loading="peopleLoading"
-					:limit="20"
+					:limit="PEOPLE_LIMIT"
+					:filter="filterPeopleOptions"
 					label="label"
 					:input-label="t('integration_immich', 'Only photos with')"
 					:placeholder="t('integration_immich', 'Add a person')"
@@ -215,6 +216,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getThumbnailUrl } from '../services/api.js'
 import { DATE_PRESETS, dateRange, formatDay, parseDay } from '../services/searchDates.js'
+import { UNNAMED_TERMS, filterPeople, parseTerms } from '../services/searchPeople.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
@@ -233,6 +235,7 @@ const props = defineProps({
 })
 
 const MAX_PEOPLE = 10 // same limit as the backend
+const PEOPLE_LIMIT = 20 // options shown at once; unnamed people come after the named ones
 
 const store = useImmichStore()
 const router = useRouter()
@@ -251,6 +254,14 @@ const peopleOptions = computed(() => {
 	const chosen = new Set(selectedPeople.value.map(p => p.id))
 	return people.value.filter(p => !chosen.has(p.id))
 })
+
+// Unnamed people show up when the list is short, or when the typed text asks for
+// them: words like "unnamed" or "unknown", in English and the user's language.
+const unnamedTerms = [...UNNAMED_TERMS, ...parseTerms(t('integration_immich', 'unnamed, unknown, no name, nameless, unidentified, anonymous'))]
+
+function filterPeopleOptions(options, search) {
+	return filterPeople(options, search, unnamedTerms)
+}
 
 // ---- Further filters ("More filters") ----
 // `draft` is what the fields show; the route (props.filters) is what was searched.
@@ -289,6 +300,7 @@ async function loadPeople() {
 	try {
 		const response = await getPeople()
 		const list = Array.isArray(response.data) ? response.data : []
+		// Immich lists named people first, then by number of photos.
 		people.value = list
 			.filter(p => p.id && !p.isHidden)
 			.map(personOption)
