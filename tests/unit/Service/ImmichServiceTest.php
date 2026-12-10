@@ -774,6 +774,32 @@ class ImmichServiceTest extends TestCase {
 		$this->assertArrayHasKey('filter', $requests[1][1]);
 	}
 
+	public function testAnUnknownServerVersionIsCachedForAWhile(): void {
+		$stored = [];
+		$ttls = [];
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturnCallback(function (string $key) use (&$stored) {
+			return $stored[$key] ?? null;
+		});
+		$cache->method('set')->willReturnCallback(function (string $key, $value, int $ttl = 0) use (&$stored, &$ttls): bool {
+			$stored[$key] = $value;
+			$ttls[] = $ttl;
+			return true;
+		});
+		$requests = [];
+		$getUrls = [];
+		// The version request fails (404).
+		$client = $this->capturingPostClient(['{"assets":{"items":[]}}', '{"assets":{"items":[]}}'], $requests, null, $getUrls);
+		$service = $this->serviceWithClient($client, [], $cache);
+
+		$service->searchSmart('beach', 1, 100, ['folder' => 'Holidays']);
+		$service->searchSmart('forest', 1, 100, ['folder' => 'Holidays']);
+
+		$this->assertSame(['https://photos.example.com/api/server/version'], $getUrls);
+		$this->assertArrayNotHasKey('filter', $requests[1][1]);
+		$this->assertSame([300], $ttls);
+	}
+
 	public function testFindSimilarRanksByThePhotoInsteadOfText(): void {
 		$requests = [];
 		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[]}}'], $requests));
@@ -801,7 +827,7 @@ class ImmichServiceTest extends TestCase {
 		], $this->serviceWithClient($client)->getCameras());
 	}
 
-	public function testGetCamerasSkipsAMakeThatFailsAndDoesNotCacheTheGap(): void {
+	public function testGetCamerasSkipsAMakeThatFailsAndCachesTheGapBriefly(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->method('get')->willReturnCallback(function (string $url): \OCP\Http\Client\IResponse {
 			if ($url === 'https://photos.example.com/api/search/suggestions?type=camera-model&make=samsung') {
@@ -817,9 +843,30 @@ class ImmichServiceTest extends TestCase {
 		});
 		$cache = $this->createMock(\OCP\ICache::class);
 		$cache->method('get')->willReturn(null);
-		$cache->expects($this->never())->method('set');
+		// Not the full hour: the missing make is asked for again in a few minutes.
+		$cache->expects($this->once())->method('set')->with($this->anything(), [['make' => 'Canon', 'model' => 'EOS 5D']], 300);
 
 		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $this->serviceWithClient($client, [], $cache)->getCameras());
+	}
+
+	public function testGetCamerasAsksForAtMost100Makes(): void {
+		$makes = array_map(fn(int $i): string => 'Make' . $i, range(1, 105));
+		$modelUrls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use ($makes, &$modelUrls): \OCP\Http\Client\IResponse {
+			if ($url === 'https://photos.example.com/api/search/suggestions?type=camera-make') {
+				return $this->okResponse(json_encode($makes));
+			}
+			$modelUrls[] = $url;
+			$this->assertSame(10, $options['timeout']);
+			return $this->okResponse('["X"]');
+		});
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturn(null);
+		$cache->expects($this->once())->method('set')->with($this->anything(), $this->anything(), 300);
+
+		$this->assertCount(100, $this->serviceWithClient($client, [], $cache)->getCameras());
+		$this->assertCount(100, $modelUrls);
 	}
 
 	public function testGetCamerasComesFromTheCache(): void {

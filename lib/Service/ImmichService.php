@@ -698,6 +698,13 @@ class ImmichService {
     /** How long the Immich server version and the camera list are cached (seconds). */
     private const SERVER_VERSION_CACHE_TTL = 3600;
     private const CAMERAS_CACHE_TTL = 3600;
+    /** How long an unknown server version or an incomplete camera list is cached (seconds). */
+    private const INCOMPLETE_CACHE_TTL = 300;
+    /** Timeout of the small lookups for the search (version, camera models), in seconds. */
+    private const LOOKUP_TIMEOUT = 10;
+    /** The camera list asks for at most this many makes, and stops after this many seconds. */
+    private const MAX_CAMERA_MAKES = 100;
+    private const CAMERAS_TIME_BUDGET = 20;
 
     /**
      * Search assets by a free-text description ("smart search", CLIP) via
@@ -795,15 +802,22 @@ class ImmichService {
         $version = $cache->get($cacheKey);
         if (!is_array($version)) {
             try {
-                $version = $this->request('GET', '/server/version', ['anonymous' => true]);
+                $answer = $this->request('GET', '/server/version', ['anonymous' => true, 'timeout' => self::LOOKUP_TIMEOUT]);
             } catch (\Exception $e) {
-                return false;
+                $answer = [];
             }
-            if (!isset($version['major'], $version['minor'])) {
-                return false;
+            if (isset($answer['major'], $answer['minor'])) {
+                $version = ['major' => (int)$answer['major'], 'minor' => (int)$answer['minor']];
+                $cache->set($cacheKey, $version, self::SERVER_VERSION_CACHE_TTL);
+            } else {
+                // Unknown (blocked, failing or too old to say): remember that for a
+                // while, so each search does not wait for the version again.
+                $version = ['unknown' => true];
+                $cache->set($cacheKey, $version, self::INCOMPLETE_CACHE_TTL);
             }
-            $version = ['major' => (int)$version['major'], 'minor' => (int)$version['minor']];
-            $cache->set($cacheKey, $version, self::SERVER_VERSION_CACHE_TTL);
+        }
+        if (!isset($version['major'], $version['minor'])) {
+            return false;
         }
         return $version['major'] > 3 || ($version['major'] === 3 && $version['minor'] >= 2);
     }
@@ -885,6 +899,11 @@ class ImmichService {
      * for the camera filter of the search. Cached per user; a make whose models
      * cannot be loaded is skipped instead of failing the whole list.
      *
+     * Immich has one request per make, so the lookups are bounded: each has a short
+     * timeout, and after MAX_CAMERA_MAKES makes or CAMERAS_TIME_BUDGET seconds the
+     * rest is skipped. An incomplete list is cached for a few minutes, so opening
+     * the filters again does not repeat the whole chain.
+     *
      * @return list<array{make: string, model: string}>
      */
     public function getCameras(): array {
@@ -897,9 +916,22 @@ class ImmichService {
         $cameras = [];
         $complete = true;
         $makes = $this->request('GET', '/search/suggestions', ['query' => ['type' => 'camera-make']]);
-        foreach (array_filter((array)$makes, 'is_string') as $make) {
+        $makes = array_values(array_filter((array)$makes, 'is_string'));
+        if (count($makes) > self::MAX_CAMERA_MAKES) {
+            $makes = array_slice($makes, 0, self::MAX_CAMERA_MAKES);
+            $complete = false;
+        }
+        $deadline = microtime(true) + self::CAMERAS_TIME_BUDGET;
+        foreach ($makes as $make) {
+            if (microtime(true) > $deadline) {
+                $complete = false;
+                break;
+            }
             try {
-                $models = $this->request('GET', '/search/suggestions', ['query' => ['type' => 'camera-model', 'make' => $make]]);
+                $models = $this->request('GET', '/search/suggestions', [
+                    'query'   => ['type' => 'camera-model', 'make' => $make],
+                    'timeout' => self::LOOKUP_TIMEOUT,
+                ]);
             } catch (\Exception $e) {
                 $complete = false;
                 continue;
@@ -909,9 +941,7 @@ class ImmichService {
             }
         }
         usort($cameras, static fn(array $a, array $b): int => strcasecmp($a['make'] . ' ' . $a['model'], $b['make'] . ' ' . $b['model']));
-        if ($complete) {
-            $cache->set($cacheKey, $cameras, self::CAMERAS_CACHE_TTL);
-        }
+        $cache->set($cacheKey, $cameras, $complete ? self::CAMERAS_CACHE_TTL : self::INCOMPLETE_CACHE_TTL);
         return $cameras;
     }
 
@@ -1166,7 +1196,7 @@ class ImmichService {
             ],
             // Prevent the worker from hanging indefinitely if Immich is slow or
             // unresponsive. 60 s should be generous even for large timeline buckets.
-            'timeout' => 60,
+            'timeout' => (int)($options['timeout'] ?? 60),
             // Do not throw exceptions for 4xx/5xx — we handle status codes ourselves.
             'http_errors' => false,
         ];
