@@ -6,7 +6,7 @@ const terms = [...UNNAMED_TERMS, ...parseTerms('unbenannt, unbekannt, ohne Namen
 
 describe('asksForUnnamed', () => {
 	it('matches the start of a term, in English or the user\'s language', () => {
-		expect(asksForUnnamed('unn', terms)).toBe(true)
+		expect(asksForUnnamed('unna', terms)).toBe(true)
 		expect(asksForUnnamed('Unknown', terms)).toBe(true)
 		expect(asksForUnnamed('nameless', terms)).toBe(true)
 		expect(asksForUnnamed('unbek', terms)).toBe(true)
@@ -17,8 +17,12 @@ describe('asksForUnnamed', () => {
 		expect(asksForUnnamed('unknown person', terms)).toBe(true)
 	})
 
-	it('needs at least three letters and ignores other words', () => {
+	it('needs at least four letters and ignores other words', () => {
 		expect(asksForUnnamed('un', terms)).toBe(false)
+		// The start of ordinary names: Namika, Unity, Anouk
+		expect(asksForUnnamed('Nam', terms)).toBe(false)
+		expect(asksForUnnamed('uni', terms)).toBe(false)
+		expect(asksForUnnamed('ano', terms)).toBe(false)
 		expect(asksForUnnamed('anna', terms)).toBe(false)
 	})
 })

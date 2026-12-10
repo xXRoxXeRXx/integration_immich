@@ -14,8 +14,11 @@
 /** Words that ask for unnamed people, in English; translations are added by the view. */
 export const UNNAMED_TERMS = ['unnamed', 'unknown', 'no name', 'nameless', 'unidentified', 'anonymous', 'unlabeled', 'unlabelled']
 
-/** Typed text shorter than this never asks for unnamed people ("an" is part of many names). */
-const MIN_UNNAMED_QUERY = 3
+/**
+ * Typed text shorter than this never asks for unnamed people: the first three
+ * letters of the terms start many names ("Nam…", "Uni…", "Ano…").
+ */
+const MIN_UNNAMED_QUERY = 4
 
 /**
  * Lower case, without accents and surrounding spaces.
