@@ -661,7 +661,8 @@ class ImmichServiceTest extends TestCase {
 			'visibility' => 'timeline',
 			'personIds' => ['p1', 'p2'],
 			'takenAfter' => '2017-12-31T22:00:00.000Z',
-			'takenBefore' => '2020-12-31T22:00:00.000Z',
+			// the flat field is inclusive (<=), the range end is not
+			'takenBefore' => '2020-12-31T21:59:59.999Z',
 			'albumIds' => ['a1'],
 			'ocr' => 'Welcome',
 			'make' => 'Canon',

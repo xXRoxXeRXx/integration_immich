@@ -818,7 +818,9 @@ class ImmichService {
             $body['takenAfter'] = $f['takenAfter'];
         }
         if (!empty($f['takenBefore'])) {
-            $body['takenBefore'] = $f['takenBefore'];
+            // takenBefore is exclusive here, but Immich's flat field compares with <=,
+            // so a photo taken exactly at the end (e.g. a scan dated midnight) would match.
+            $body['takenBefore'] = self::oneMillisecondBefore((string)$f['takenBefore']);
         }
         if (!empty($f['albumId'])) {
             $body['albumIds'] = [$f['albumId']];
@@ -833,6 +835,16 @@ class ImmichService {
             }
         }
         return $body;
+    }
+
+    /** The instant 1 ms before an ISO-8601 instant, in UTC; unparsable values are kept. */
+    private static function oneMillisecondBefore(string $instant): string {
+        try {
+            $date = new \DateTimeImmutable($instant);
+        } catch (\Exception $e) {
+            return $instant;
+        }
+        return $date->setTimezone(new \DateTimeZone('UTC'))->modify('-1 millisecond')->format('Y-m-d\\TH:i:s.v\\Z');
     }
 
     /** Filters in Immich's newer `filter` request shape (v3.2+). */
