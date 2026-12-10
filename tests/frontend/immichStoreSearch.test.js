@@ -93,3 +93,17 @@ describe('search loading', () => {
 		expect(apiMocks.searchSmart).not.toHaveBeenCalled()
 	})
 })
+
+describe('search results', () => {
+	it('mark videos for the grid and the lightbox', async () => {
+		const store = useImmichStore()
+		apiMocks.searchSmart
+			.mockResolvedValueOnce({ data: { items: [{ id: 'p', type: 'IMAGE' }, { id: 'v', type: 'VIDEO' }], nextPage: '2' } })
+			.mockResolvedValueOnce({ data: { items: [{ id: 'v2', type: 'VIDEO' }], nextPage: null } })
+
+		await store.fetchSearchAssets('beach', {})
+		await store.fetchMoreSearchAssets()
+
+		expect(store.searchAssets.map(a => [a.id, a.isImage])).toEqual([['p', true], ['v', false], ['v2', false]])
+	})
+})

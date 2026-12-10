@@ -17,6 +17,17 @@ const visibilityParams = visibility => visibility === 'locked'
 	? { visibility, locked: '1' }
 	: { visibility }
 
+/**
+ * The grid and the lightbox tell videos by `isImage`, which only Immich's timeline
+ * buckets have. Search results are full assets with `type` ('IMAGE', 'VIDEO', …).
+ *
+ * @param {object} asset an asset from a search
+ * @return {object}
+ */
+const withIsImage = asset => (asset && typeof asset.isImage !== 'boolean' && asset.type)
+	? { ...asset, isImage: asset.type !== 'VIDEO' }
+	: asset
+
 export const useImmichStore = defineStore('immich', {
 	state: () => ({
 		// Timeline
@@ -638,7 +649,7 @@ export const useImmichStore = defineStore('immich', {
 			try {
 				const response = await searchSmart(query, 1, this.searchFilters)
 				if (generation !== this.searchRequestGeneration) return
-				this.searchAssets = Array.isArray(response.data?.items) ? response.data.items : []
+				this.searchAssets = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
 				this.searchNextPage = response.data?.nextPage ?? null
 			} catch (e) {
 				if (generation !== this.searchRequestGeneration) return
@@ -664,7 +675,7 @@ export const useImmichStore = defineStore('immich', {
 				const response = await searchSmart(this.searchQuery, this.searchNextPage, this.searchFilters)
 				if (generation !== this.searchRequestGeneration) return
 				const known = new Set(this.searchAssets.map(a => a.id))
-				const items = Array.isArray(response.data?.items) ? response.data.items : []
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
 				this.searchAssets = this.searchAssets.concat(items.filter(a => !known.has(a.id)))
 				this.searchNextPage = response.data?.nextPage ?? null
 			} catch (e) {
