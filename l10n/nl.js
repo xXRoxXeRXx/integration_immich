@@ -223,7 +223,6 @@ OC.L10N.register(
     "Album": "Album",
     "Any album": "Elk album",
     "Folder": "Map",
-    "Part of the folder or file name, e.g. Holidays 2018": "Deel van de map- of bestandsnaam, bijv. Vakantie 2018",
     "Text in the photo": "Tekst in de foto",
     "e.g. a word on a sign": "bijv. een woord op een bord",
     "Any camera": "Elke camera",
@@ -250,7 +249,12 @@ OC.L10N.register(
     "Unnamed person": "Persoon zonder naam",
     "More photos could not be loaded: {error}": "Meer foto's konden niet worden geladen: {error}",
     "Try again": "Opnieuw proberen",
-    "unnamed, unknown, no name, nameless, unidentified, anonymous": "naamloos, onbekend, zonder naam, geen naam, anoniem, niet geïdentificeerd"
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "naamloos, onbekend, zonder naam, geen naam, anoniem, niet geïdentificeerd",
+    "not in these photos": "niet in deze foto's",
+    "_in {count} photo_::_in {count} photos_": ["in {count} foto","in {count} foto's"],
+    "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personen gesorteerd op de nieuwste passende foto","Personen gesorteerd op de {count} nieuwste passende foto's"],
+    "Pick a folder or type part of its name, e.g. Holidays 2018": "Kies een map of typ een deel van de naam, bijv. Vakantie 2018",
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Suggesties gesorteerd op de nieuwste passende foto","Suggesties gesorteerd op de {count} nieuwste passende foto's"]
   },
   "nplurals=2; plural=(n != 1);"
 );

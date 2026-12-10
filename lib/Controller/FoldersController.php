@@ -129,33 +129,6 @@ class FoldersController extends Controller {
      *   → "/usr/src/app/upload/library/user1"
      */
     private function computeBasePath(array $paths): string {
-        $paths = array_values(array_filter($paths, fn($p) => is_string($p) && $p !== ''));
-        if (empty($paths)) {
-            return '/';
-        }
-
-        // Split every path into non-empty segments
-        $segmentArrays = array_map(function (string $p): array {
-            return array_values(array_filter(explode('/', $p), fn($s) => $s !== ''));
-        }, $paths);
-
-        $reference  = $segmentArrays[0];
-        $commonLen  = count($reference);
-
-        foreach ($segmentArrays as $segs) {
-            $commonLen = min($commonLen, count($segs));
-            for ($i = 0; $i < $commonLen; $i++) {
-                if ($reference[$i] !== $segs[$i]) {
-                    $commonLen = $i;
-                    break;
-                }
-            }
-        }
-
-        if ($commonLen === 0) {
-            return '/';
-        }
-
-        return '/' . implode('/', array_slice($reference, 0, $commonLen));
+        return ImmichService::commonBasePath($paths);
     }
 }

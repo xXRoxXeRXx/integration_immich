@@ -777,6 +777,269 @@ class ImmichService {
         ];
     }
 
+    /** Photos per request when counting the matches of a search, and how many requests at most. */
+    public const MATCHES_PAGE_SIZE = 1000;
+    public const MATCHES_MAX_PAGES = 5;
+    /** Albums counted at most (one count request each). */
+    public const FACET_MAX_ALBUMS = 50;
+
+    /** The lists of the search that can show what is in the matching photos. */
+    public const SEARCH_FACETS = ['people', 'cameras', 'folders', 'types', 'albums'];
+
+    /**
+     * The filters a list leaves out when it is counted ("which cameras would
+     * give results with the other filters"). People are counted with the
+     * chosen people included: picking more people narrows the photos down.
+     */
+    private const FACET_OWN_FILTERS = [
+        'people'  => [],
+        'cameras' => ['make', 'model'],
+        'folders' => ['folder'],
+        'types'   => ['type'],
+        'albums'  => ['albumId'],
+    ];
+
+    /**
+     * What is in the photos matching the filters, for the lists of the search:
+     * per list the values with the number of matching photos, most frequent first.
+     * The description and "find similar" are left out: they rank photos but do not
+     * limit them. A list is null if no other filter is set (then everything is
+     * possible). Lists without their own filter share one scan of the matches.
+     *
+     * - people:  [{id, name, count}] (hidden people left out)
+     * - cameras: [{make, model, count}]
+     * - folders: [{path, count}], the full folder path
+     * - types:   [{type, count}]
+     * - albums:  [{id, count}] (Immich 3.2+, up to FACET_MAX_ALBUMS albums)
+     *
+     * Each list also has `complete`: whether all matching photos were counted
+     * (scans stop after MATCHES_MAX_PAGES * MATCHES_PAGE_SIZE photos).
+     *
+     * @param list<string> $facets which lists (see SEARCH_FACETS)
+     * @return array<string, ?array{items: list<array>, complete: bool, photos?: int}>
+     */
+    public function getSearchFacets(array $filters, array $facets): array {
+        unset($filters['similarAssetId']);
+        $result = [];
+        $scans = [];
+        foreach (array_intersect(self::SEARCH_FACETS, $facets) as $facet) {
+            $own = array_diff_key($filters, array_flip(self::FACET_OWN_FILTERS[$facet]));
+            if (!self::hasSearchFilter($own)) {
+                $result[$facet] = null;
+                continue;
+            }
+            if ($facet === 'albums') {
+                $result[$facet] = $this->countAlbums($own);
+                continue;
+            }
+            $key = json_encode($own);
+            $scans[$key] ??= $this->scanMatches($own);
+            $scan = $scans[$key];
+            $result[$facet] = ['items' => $scan[$facet], 'complete' => $scan['complete'], 'photos' => $scan['photos']];
+        }
+        return $result;
+    }
+
+    private static function hasSearchFilter(array $filters): bool {
+        foreach ($filters as $value) {
+            if ($value !== [] && $value !== null && $value !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Goes through the photos matching the filters (newest first, with people and
+     * camera) and counts people, cameras, folders and types.
+     * Measured on a Raspberry Pi 5: about 50 ms per 1000 photos.
+     */
+    private function scanMatches(array $filters): array {
+        $people = $cameras = $folders = $types = [];
+        $photos = 0;
+        $complete = false;
+        for ($page = 1; $page <= self::MATCHES_MAX_PAGES; $page++) {
+            $result = $this->request('POST', '/search/metadata', ['body' => [
+                'page'       => $page,
+                'size'       => self::MATCHES_PAGE_SIZE,
+                'visibility' => 'timeline',
+                'order'      => 'desc',
+                'withPeople' => true,
+                'withExif'   => true,
+            ] + $this->buildFlatSearchFilters($filters)]);
+            if (!is_array($result['assets']['items'] ?? null)) {
+                break; // e.g. a 403, answered with []: counts so far, not complete
+            }
+            foreach ($result['assets']['items'] as $asset) {
+                if (!is_array($asset)) {
+                    continue;
+                }
+                $photos++;
+                $seen = [];
+                foreach ((array)($asset['people'] ?? []) as $person) {
+                    $id = is_array($person) ? ($person['id'] ?? null) : null;
+                    if (!is_string($id) || isset($seen[$id]) || !empty($person['isHidden'])) {
+                        continue;
+                    }
+                    $seen[$id] = true;
+                    $people[$id] ??= ['id' => $id, 'name' => (string)($person['name'] ?? ''), 'count' => 0];
+                    $people[$id]['count']++;
+                }
+                $make = (string)($asset['exifInfo']['make'] ?? '');
+                $model = (string)($asset['exifInfo']['model'] ?? '');
+                if ($make !== '' || $model !== '') {
+                    $cameras[$make . '|' . $model] ??= ['make' => $make, 'model' => $model, 'count' => 0];
+                    $cameras[$make . '|' . $model]['count']++;
+                }
+                $path = (string)($asset['originalPath'] ?? '');
+                if ($path !== '') {
+                    $folder = dirname($path);
+                    $folders[$folder] ??= ['path' => $folder, 'count' => 0];
+                    $folders[$folder]['count']++;
+                }
+                $type = (string)($asset['type'] ?? '');
+                if ($type !== '') {
+                    $types[$type] ??= ['type' => $type, 'count' => 0];
+                    $types[$type]['count']++;
+                }
+            }
+            if (($result['assets']['nextPage'] ?? null) === null) {
+                $complete = true;
+                break;
+            }
+        }
+        $byCount = static function (array $list): array {
+            $list = array_values($list);
+            usort($list, static fn(array $a, array $b): int => $b['count'] <=> $a['count']);
+            return $list;
+        };
+        return [
+            'people'   => $byCount($people),
+            'cameras'  => $byCount($cameras),
+            'folders'  => $byCount($folders),
+            'types'    => $byCount($types),
+            'complete' => $complete,
+            'photos'   => $photos,
+        ];
+    }
+
+    /**
+     * Matching photos per album: one count request (POST /search/statistics,
+     * `filter` shape, Immich 3.2+) per album. Null on older servers, with too
+     * many albums or if a count fails.
+     */
+    private function countAlbums(array $filters): ?array {
+        if (!$this->serverSupportsSearchFilter()) {
+            return null;
+        }
+        $albums = array_values(array_filter($this->getAlbums(), static fn($a): bool => is_array($a) && is_string($a['id'] ?? null)));
+        if (count($albums) > self::FACET_MAX_ALBUMS) {
+            return null;
+        }
+        $items = [];
+        try {
+            foreach ($albums as $album) {
+                $result = $this->request('POST', '/search/statistics', ['body' => [
+                    'filter' => $this->buildSearchFilter(['albumId' => $album['id']] + $filters),
+                ]]);
+                if (!isset($result['total'])) {
+                    return null;
+                }
+                if ((int)$result['total'] > 0) {
+                    $items[] = ['id' => $album['id'], 'count' => (int)$result['total']];
+                }
+            }
+        } catch (\Exception $e) {
+            return null;
+        }
+        usort($items, static fn(array $a, array $b): int => $b['count'] <=> $a['count']);
+        return ['items' => $items, 'complete' => true];
+    }
+
+    /** Requests at most when collecting the folders of all photos (1000 photos each). */
+    private const SEARCH_FOLDERS_MAX_PAGES = 300;
+
+    /**
+     * The folder list of the search: the given folders (of all timeline photos,
+     * see collectTimelineFolders(), kept by SearchFolderStore) plus the user's
+     * own folders, fresh from Immich, and the deepest folder all of them are in
+     * (`base`, for shorter labels).
+     *
+     * @param list<string> $timelineFolders
+     * @return array{base: string, folders: list<string>}
+     */
+    public function getFolderSuggestions(array $timelineFolders): array {
+        $all = array_values(array_filter($timelineFolders, 'is_string'));
+        foreach ($this->getUniqueFolderPaths() as $path) {
+            if (is_string($path) && trim($path, '/') !== '') {
+                $all[] = '/' . trim($path, '/');
+            }
+        }
+        $folders = array_values(array_unique($all));
+        sort($folders, SORT_NATURAL | SORT_FLAG_CASE);
+        return ['base' => self::commonBasePath($folders), 'folders' => $folders];
+    }
+
+    /**
+     * The folders of all photos the user sees in the timeline, own and shared by
+     * partners. Immich lists only the user's own folders (/view/folder/unique-paths),
+     * so this goes through all timeline photos: about 10 s for 87,000 photos on a
+     * Raspberry Pi 5.
+     *
+     * @return ?list<string> null if Immich refused
+     */
+    public function collectTimelineFolders(): ?array {
+        $folders = [];
+        for ($page = 1; $page <= self::SEARCH_FOLDERS_MAX_PAGES; $page++) {
+            $result = $this->request('POST', '/search/metadata', ['body' => [
+                'page'       => $page,
+                'size'       => self::MATCHES_PAGE_SIZE,
+                'visibility' => 'timeline',
+            ]]);
+            if (!is_array($result['assets']['items'] ?? null)) {
+                return null; // e.g. a 403, answered with []
+            }
+            foreach ($result['assets']['items'] as $asset) {
+                $path = is_array($asset) ? (string)($asset['originalPath'] ?? '') : '';
+                if ($path !== '') {
+                    $folders[dirname($path)] = true;
+                }
+            }
+            if (($result['assets']['nextPage'] ?? null) === null) {
+                break;
+            }
+        }
+        return array_keys($folders);
+    }
+
+    /**
+     * The deepest folder all paths are in, e.g. "/usr/src/app/upload/library/admin".
+     *
+     * @param list<string> $paths
+     */
+    public static function commonBasePath(array $paths): string {
+        $paths = array_values(array_filter($paths, fn($p) => is_string($p) && $p !== ''));
+        if (empty($paths)) {
+            return '/';
+        }
+        $segmentArrays = array_map(
+            static fn(string $p): array => array_values(array_filter(explode('/', $p), fn($s) => $s !== '')),
+            $paths
+        );
+        $reference = $segmentArrays[0];
+        $commonLen = count($reference);
+        foreach ($segmentArrays as $segs) {
+            $commonLen = min($commonLen, count($segs));
+            for ($i = 0; $i < $commonLen; $i++) {
+                if ($reference[$i] !== $segs[$i]) {
+                    $commonLen = $i;
+                    break;
+                }
+            }
+        }
+        return $commonLen === 0 ? '/' : '/' . implode('/', array_slice($reference, 0, $commonLen));
+    }
+
     /** Case-insensitive "path contains", like Immich's own originalPath match. */
     private static function pathContains(string $path, string $needle): bool {
         return mb_stripos($path, $needle) !== false;

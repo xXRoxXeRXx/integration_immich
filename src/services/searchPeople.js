@@ -69,3 +69,39 @@ export function filterPeople(options, search, terms) {
 	const unnamed = asksForUnnamed(q, terms)
 	return options.filter(option => option.name ? normalize(option.name).includes(q) : unnamed)
 }
+
+/**
+ * Orders the options of a list by what is in the photos matching the filters.
+ * Nobody is left out: first the values in those photos (most frequent first,
+ * with `count`), then everything else. If all matching photos were counted
+ * (`complete`), everything else is certainly not in them and gets
+ * `absent: true`; otherwise it is only further down.
+ *
+ * @param {Array<{id: string}>} options all options, in their usual order
+ * @param {Array<{id: string, count: number}>} present values in the matches, most frequent first
+ * @param {boolean} complete whether all matching photos were counted
+ * @return {Array}
+ */
+export function rankOptions(options, present, complete) {
+	const byId = new Map(options.map(option => [option.id, option]))
+	const ranked = present.map(item => ({ ...(byId.get(item.id) ?? item), count: item.count }))
+	const presentIds = new Set(ranked.map(item => item.id))
+	const rest = options
+		.filter(option => !presentIds.has(option.id))
+		.map(option => complete ? { ...option, absent: true } : option)
+	return [...ranked, ...rest]
+}
+
+/**
+ * Like rankOptions() for the people picker: in the matches, named people come
+ * before unnamed ones.
+ *
+ * @param {Array<{id: string, name: string}>} options all people, in Immich's order
+ * @param {Array<{id: string, name: string, count: number}>} present people in the matches, most frequent first
+ * @param {boolean} complete whether all matching photos were counted
+ * @return {Array}
+ */
+export function rankPeople(options, present, complete) {
+	const ordered = [...present.filter(p => p.name), ...present.filter(p => !p.name)]
+	return rankOptions(options, ordered, complete)
+}

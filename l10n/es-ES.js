@@ -223,7 +223,6 @@ OC.L10N.register(
     "Album": "Álbum",
     "Any album": "Cualquier álbum",
     "Folder": "Carpeta",
-    "Part of the folder or file name, e.g. Holidays 2018": "Parte del nombre de la carpeta o del archivo, p. ej. Vacaciones 2018",
     "Text in the photo": "Texto en la foto",
     "e.g. a word on a sign": "p. ej. una palabra en un cartel",
     "Any camera": "Cualquier cámara",
@@ -250,7 +249,12 @@ OC.L10N.register(
     "Unnamed person": "Persona sin nombre",
     "More photos could not be loaded: {error}": "No se pudieron cargar más fotos: {error}",
     "Try again": "Reintentar",
-    "unnamed, unknown, no name, nameless, unidentified, anonymous": "sin nombre, desconocido, desconocida, anónimo, anónima, no identificado"
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "sin nombre, desconocido, desconocida, anónimo, anónima, no identificado",
+    "not in these photos": "no está en estas fotos",
+    "_in {count} photo_::_in {count} photos_": ["en {count} foto","en {count} fotos"],
+    "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personas ordenadas según la foto coincidente más reciente","Personas ordenadas según las {count} fotos coincidentes más recientes"],
+    "Pick a folder or type part of its name, e.g. Holidays 2018": "Elija una carpeta o escriba parte de su nombre, p. ej. Vacaciones 2018",
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugerencias ordenadas según la foto coincidente más reciente","Sugerencias ordenadas según las {count} fotos coincidentes más recientes"]
   },
   "nplurals=2; plural=(n != 1);"
 );

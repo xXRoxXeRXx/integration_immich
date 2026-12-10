@@ -223,7 +223,6 @@ OC.L10N.register(
     "Album": "Album",
     "Any album": "Tous les albums",
     "Folder": "Dossier",
-    "Part of the folder or file name, e.g. Holidays 2018": "Partie du nom de dossier ou de fichier, p. ex. Vacances 2018",
     "Text in the photo": "Texte dans la photo",
     "e.g. a word on a sign": "p. ex. un mot sur un panneau",
     "Any camera": "Tous les appareils",
@@ -250,7 +249,12 @@ OC.L10N.register(
     "Unnamed person": "Personne sans nom",
     "More photos could not be loaded: {error}": "Impossible de charger plus de photos : {error}",
     "Try again": "Réessayer",
-    "unnamed, unknown, no name, nameless, unidentified, anonymous": "sans nom, inconnu, inconnue, anonyme, non identifié, non nommé"
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "sans nom, inconnu, inconnue, anonyme, non identifié, non nommé",
+    "not in these photos": "pas sur ces photos",
+    "_in {count} photo_::_in {count} photos_": ["sur {count} photo","sur {count} photos"],
+    "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personnes triées d'après la photo correspondante la plus récente","Personnes triées d'après les {count} photos correspondantes les plus récentes"],
+    "Pick a folder or type part of its name, e.g. Holidays 2018": "Choisissez un dossier ou tapez une partie de son nom, p. ex. Vacances 2018",
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Suggestions triées d'après la photo correspondante la plus récente","Suggestions triées d'après les {count} photos correspondantes les plus récentes"]
   },
   "nplurals=2; plural=(n > 1);"
 );

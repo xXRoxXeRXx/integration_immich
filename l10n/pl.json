@@ -253,7 +253,6 @@
     "Album": "Album",
     "Any album": "Dowolny album",
     "Folder": "Folder",
-    "Part of the folder or file name, e.g. Holidays 2018": "Część nazwy folderu lub pliku, np. Wakacje 2018",
     "Text in the photo": "Tekst na zdjęciu",
     "e.g. a word on a sign": "np. słowo na tablicy",
     "Any camera": "Dowolny aparat",
@@ -280,7 +279,27 @@
     "Unnamed person": "Osoba bez imienia",
     "More photos could not be loaded: {error}": "Nie udało się wczytać więcej zdjęć: {error}",
     "Try again": "Spróbuj ponownie",
-    "unnamed, unknown, no name, nameless, unidentified, anonymous": "bez imienia, bez nazwy, nieznany, nieznana, anonimowy, niezidentyfikowany"
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "bez imienia, bez nazwy, nieznany, nieznana, anonimowy, niezidentyfikowany",
+    "not in these photos": "nie ma na tych zdjęciach",
+    "_in {count} photo_::_in {count} photos_": [
+      "na {count} zdjęciu",
+      "na {count} zdjęciach",
+      "na {count} zdjęciach",
+      "na {count} zdjęcia"
+    ],
+    "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": [
+      "Osoby posortowane według najnowszego pasującego zdjęcia",
+      "Osoby posortowane według {count} najnowszych pasujących zdjęć",
+      "Osoby posortowane według {count} najnowszych pasujących zdjęć",
+      "Osoby posortowane według {count} najnowszych pasujących zdjęć"
+    ],
+    "Pick a folder or type part of its name, e.g. Holidays 2018": "Wybierz folder lub wpisz część nazwy, np. Wakacje 2018",
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": [
+      "Sugestie posortowane według najnowszego pasującego zdjęcia",
+      "Sugestie posortowane według {count} najnowszych pasujących zdjęć",
+      "Sugestie posortowane według {count} najnowszych pasujących zdjęć",
+      "Sugestie posortowane według {count} najnowszych pasujących zdjęć"
+    ]
   },
   "pluralForm": "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 }

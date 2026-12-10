@@ -119,6 +119,32 @@ export function searchSmart(query, page = 1, filters = {}) {
 	return axios.get(`${baseUrl}/search/smart`, { params })
 }
 
+/**
+ * What is in the photos matching the filters (not the description), with counts.
+ *
+ * @param {string[]} facets lists to count: people, cameras, folders, types, albums
+ * @param {object} filters same as for searchSmart (similarAssetId is ignored)
+ * @return {Promise} per list { items, complete, photos } or null
+ */
+export function searchFacets(facets, filters = {}) {
+	const params = { facets: facets.join(',') }
+	if (filters.personIds?.length > 0) params.personIds = filters.personIds.join(',')
+	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'folder', 'ocr', 'make', 'model', 'type']) {
+		if (filters[key]) params[key] = filters[key]
+	}
+	return axios.get(`${baseUrl}/search/facets`, { params })
+}
+
+/**
+ * All folders with photos the user sees (own and shared).
+ *
+ * @param {boolean} refresh collect the list anew (takes seconds)
+ * @return {Promise} { base, folders: full paths, stale: whether a refresh is due }
+ */
+export function getSearchFolders(refresh = false) {
+	return axios.get(`${baseUrl}/search/folders`, { params: refresh ? { refresh: 1 } : {} })
+}
+
 export function getSearchCameras() {
 	return axios.get(`${baseUrl}/search/cameras`)
 }
