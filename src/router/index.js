@@ -33,7 +33,7 @@ const routes = [
 		people: typeof route.query.p === 'string' ? route.query.p.split(',').filter(Boolean) : [],
 		// Further filters: date (this-year, last-year, last-30-days, custom), from, to (YYYY-MM-DD, custom range),
 		// album, folder, ocr, make, model, type; similar = "find similar" asset id
-		filters: Object.fromEntries(['date', 'from', 'to', 'album', 'tag', 'folder', 'ocr', 'make', 'model', 'type', 'similar']
+		filters: Object.fromEntries(['date', 'from', 'to', 'album', 'tag', 'country', 'state', 'city', 'folder', 'ocr', 'make', 'model', 'type', 'similar']
 			.filter(key => typeof route.query[key] === 'string' && route.query[key] !== '')
 			.map(key => [key, route.query[key]])),
 	}) },

@@ -43,6 +43,7 @@ return [
         ['name' => 'assets#searchFacets',    'url' => '/api/v1/search/facets',               'verb' => 'GET'],
         ['name' => 'assets#searchFolders',   'url' => '/api/v1/search/folders',              'verb' => 'GET'],
         ['name' => 'assets#searchTags',      'url' => '/api/v1/search/tags',                 'verb' => 'GET'],
+        ['name' => 'assets#searchPlaces',    'url' => '/api/v1/search/places',               'verb' => 'GET'],
         ['name' => 'assets#explore',         'url' => '/api/v1/explore',                     'verb' => 'GET'],
 
         // Albums

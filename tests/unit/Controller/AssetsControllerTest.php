@@ -653,6 +653,8 @@ class AssetsControllerTest extends TestCase {
 			'takenBefore' => '2018-01-01T00:00:00+02:00',
 			'albumId' => self::ALBUM,
 			'tagId' => self::ALBUM,
+			'country' => ' Finland ',
+			'city' => 'Salo',
 			'folder' => 'Holidays',
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
@@ -671,6 +673,8 @@ class AssetsControllerTest extends TestCase {
 				'ocr' => 'Welcome',
 				'make' => 'Canon',
 				'model' => 'EOS 5D',
+				'country' => 'Finland',
+				'city' => 'Salo',
 				'type' => 'VIDEO',
 			])
 			->willReturn(['items' => [['id' => self::ASSET]], 'nextPage' => '3']);
@@ -743,7 +747,7 @@ class AssetsControllerTest extends TestCase {
 	public static function invalidFacetParamsProvider(): array {
 		return [
 			'no lists' => [['make' => 'Google']],
-			'unknown list' => [['facets' => 'people,places', 'make' => 'Google']],
+			'unknown list' => [['facets' => 'people,weather', 'make' => 'Google']],
 			'invalid filter' => [['facets' => 'people', 'albumId' => 'x']],
 		];
 	}
@@ -831,6 +835,13 @@ class AssetsControllerTest extends TestCase {
 		$data = $this->controllerWithFolderStore($store, ['refresh' => '1'])->searchFolders()->getData();
 
 		$this->assertSame(['/mnt/photos/old'], $data['folders']);
+	}
+
+	public function testSearchPlacesReturnsTheList(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getPlaces')->willReturn([['country' => 'Finland', 'state' => '', 'city' => '']]);
+
+		$this->assertSame([['country' => 'Finland', 'state' => '', 'city' => '']], $this->controller->searchPlaces()->getData());
 	}
 
 	public function testSearchTagsReturnsTheList(): void {

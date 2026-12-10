@@ -473,8 +473,8 @@ class AssetsController extends Controller {
             $filters['tagId'] = $tagId;
         }
 
-        // Free-text filters: folder (part of the file path), text in the photo (OCR), camera.
-        foreach (['folder' => 200, 'ocr' => 200, 'make' => 100, 'model' => 100] as $key => $maxLength) {
+        // Free-text filters: folder (part of the file path), text in the photo (OCR), camera, place.
+        foreach (['folder' => 200, 'ocr' => 200, 'make' => 100, 'model' => 100, 'country' => 100, 'state' => 100, 'city' => 100] as $key => $maxLength) {
             $value = trim((string)$this->request->getParam($key, ''));
             if ($value === '') {
                 continue;
@@ -594,6 +594,23 @@ class AssetsController extends Controller {
             return new JSONResponse($this->immichService->getCameras());
         } catch (\Exception $e) {
             return $this->errorResponse('search cameras', $e);
+        }
+    }
+
+    /** The places of the photos the user sees, for the place filter of the search. */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function searchPlaces(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+        try {
+            return new JSONResponse($this->immichService->getPlaces());
+        } catch (\Exception $e) {
+            return $this->errorResponse('search places', $e);
         }
     }
 

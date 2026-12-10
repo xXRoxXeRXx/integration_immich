@@ -647,6 +647,9 @@ class ImmichServiceTest extends TestCase {
 			'takenBefore' => '2020-12-31T22:00:00.000Z',
 			'albumId' => 'a1',
 			'tagId' => 't1',
+			'country' => 'Finland',
+			'state' => 'Uusimaa',
+			'city' => 'Helsinki',
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
 			'model' => 'EOS 5D',
@@ -666,6 +669,9 @@ class ImmichServiceTest extends TestCase {
 			'takenBefore' => '2020-12-31T21:59:59.999Z',
 			'albumIds' => ['a1'],
 			'tagIds' => ['t1'],
+			'country' => 'Finland',
+			'state' => 'Uusimaa',
+			'city' => 'Helsinki',
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
 			'model' => 'EOS 5D',
@@ -908,6 +914,49 @@ class ImmichServiceTest extends TestCase {
 			'albumIds' => ['any' => ['a1']],
 			'tagIds' => ['any' => [$t1]],
 		]], $requests[0][1]);
+	}
+
+	public function testPlacesAreCountedPerCountryRegionAndTown(): void {
+		$requests = [];
+		$exif = fn(string $id, array $place): string => json_encode(['id' => $id, 'exifInfo' => $place]);
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[' . implode(',', [
+				$exif('1', ['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Helsinki']),
+				$exif('2', ['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Espoo']),
+				$exif('3', ['country' => 'Finland', 'state' => null, 'city' => 'Salo']),
+				$exif('4', ['country' => null]),
+			]) . '],"nextPage":null}}',
+		], $requests));
+
+		$result = $service->getSearchFacets(['country' => 'Estonia', 'make' => 'Google'], ['places']);
+
+		$this->assertEquals(['make' => 'Google'], array_diff_key($requests[0][1], array_flip(['page', 'size', 'visibility', 'order', 'withPeople', 'withExif'])));
+		$this->assertSame([
+			['country' => 'Finland', 'state' => '', 'city' => '', 'count' => 3],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => '', 'count' => 2],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Helsinki', 'count' => 1],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Espoo', 'count' => 1],
+			['country' => 'Finland', 'state' => '', 'city' => 'Salo', 'count' => 1],
+		], $result['places']['items']);
+		$this->assertTrue($result['places']['complete']);
+	}
+
+	public function testPlaceListHasCountriesRegionsAndTowns(): void {
+		$requests = [];
+		$api = 'https://photos.example.com/api/search/suggestions?';
+		$service = $this->serviceWithClient($this->facetClient([], $requests, [
+			$api . 'type=country' => '["Finland"]',
+			$api . 'type=state&country=Finland' => '["Uusimaa"]',
+			$api . 'type=city&country=Finland&state=Uusimaa' => '["Helsinki"]',
+			$api . 'type=city&country=Finland' => '["Helsinki","Salo"]',
+		]));
+
+		$this->assertSame([
+			['country' => 'Finland', 'state' => '', 'city' => ''],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => ''],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Helsinki'],
+			['country' => 'Finland', 'state' => '', 'city' => 'Salo'],
+		], $service->getPlaces());
 	}
 
 	public function testTagListHasIdAndFullName(): void {

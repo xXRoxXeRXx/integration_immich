@@ -719,7 +719,7 @@ class ImmichService {
      * takenBefore (ISO-8601 instants, after inclusive, before exclusive), albumId,
      * tagId (also finds the photos of its sub-tags),
      * folder (part of the file path), ocr (text in the photo), make, model (camera),
-     * type (IMAGE|VIDEO), similarAssetId ("find similar": ranks by that photo's
+     * type (IMAGE|VIDEO), country, state, city (place), similarAssetId ("find similar": ranks by that photo's
      * embedding instead of a text).
      *
      * A folder filter together with a description (or "find similar") is not part
@@ -787,7 +787,7 @@ class ImmichService {
     public const FACET_MAX_TAGS = 50;
 
     /** The lists of the search that can show what is in the matching photos. */
-    public const SEARCH_FACETS = ['people', 'cameras', 'folders', 'types', 'albums', 'tags'];
+    public const SEARCH_FACETS = ['people', 'cameras', 'folders', 'types', 'albums', 'tags', 'places'];
 
     /**
      * The filters a list leaves out when it is counted ("which cameras would
@@ -801,6 +801,7 @@ class ImmichService {
         'types'   => ['type'],
         'albums'  => ['albumId'],
         'tags'    => ['tagId'],
+        'places'  => ['country', 'state', 'city'],
     ];
 
     /**
@@ -815,6 +816,8 @@ class ImmichService {
      * - folders: [{path, count}], the full folder path
      * - types:   [{type, count}]
      * - albums:  [{id, count}] (Immich 3.2+, up to FACET_MAX_ALBUMS albums)
+     * - places:  [{country, state, city, count}], each photo counted for its country,
+     *            its region and its town ('' for the levels below)
      * - tags:    [{id, count}] (Immich 3.2+, up to FACET_MAX_TAGS tags; a tag counts its sub-tags)
      *
      * Each list also has `complete`: whether all matching photos were counted
@@ -860,11 +863,11 @@ class ImmichService {
 
     /**
      * Goes through the photos matching the filters (newest first, with people and
-     * camera) and counts people, cameras, folders and types.
+     * camera) and counts people, cameras, folders, types and places.
      * Measured on a Raspberry Pi 5: about 50 ms per 1000 photos.
      */
     private function scanMatches(array $filters): array {
-        $people = $cameras = $folders = $types = [];
+        $people = $cameras = $folders = $types = $places = [];
         $photos = 0;
         $complete = false;
         for ($page = 1; $page <= self::MATCHES_MAX_PAGES; $page++) {
@@ -906,6 +909,23 @@ class ImmichService {
                     $folders[$folder] ??= ['path' => $folder, 'count' => 0];
                     $folders[$folder]['count']++;
                 }
+                $country = (string)($asset['exifInfo']['country'] ?? '');
+                if ($country !== '') {
+                    $state = (string)($asset['exifInfo']['state'] ?? '');
+                    $city = (string)($asset['exifInfo']['city'] ?? '');
+                    $levels = [[$country, '', '']];
+                    if ($state !== '') {
+                        $levels[] = [$country, $state, ''];
+                    }
+                    if ($city !== '') {
+                        $levels[] = [$country, $state, $city];
+                    }
+                    foreach ($levels as [$c, $s, $t]) {
+                        $key = $c . '|' . $s . '|' . $t;
+                        $places[$key] ??= ['country' => $c, 'state' => $s, 'city' => $t, 'count' => 0];
+                        $places[$key]['count']++;
+                    }
+                }
                 $type = (string)($asset['type'] ?? '');
                 if ($type !== '') {
                     $types[$type] ??= ['type' => $type, 'count' => 0];
@@ -927,6 +947,7 @@ class ImmichService {
             'cameras'  => $byCount($cameras),
             'folders'  => $byCount($folders),
             'types'    => $byCount($types),
+            'places'   => $byCount($places),
             'complete' => $complete,
             'photos'   => $photos,
         ];
@@ -1138,7 +1159,7 @@ class ImmichService {
             // only /search/metadata knows this flat field
             $body['originalPath'] = self::escapeLike($f['folder']);
         }
-        foreach (['ocr', 'make', 'model', 'type'] as $key) {
+        foreach (['ocr', 'make', 'model', 'type', 'country', 'state', 'city'] as $key) {
             if (!empty($f[$key])) {
                 $body[$key] = $f[$key];
             }
@@ -1184,7 +1205,7 @@ class ImmichService {
         if (!empty($f['ocr'])) {
             $filter['ocr'] = ['matches' => $f['ocr']];
         }
-        foreach (['make', 'model', 'type'] as $key) {
+        foreach (['make', 'model', 'type', 'country', 'state', 'city'] as $key) {
             if (!empty($f[$key])) {
                 $filter[$key] = ['eq' => $f[$key]];
             }
@@ -1241,6 +1262,55 @@ class ImmichService {
         usort($cameras, static fn(array $a, array $b): int => strcasecmp($a['make'] . ' ' . $a['model'], $b['make'] . ' ' . $b['model']));
         $cache->set($cacheKey, $cameras, $complete ? self::CAMERAS_CACHE_TTL : self::INCOMPLETE_CACHE_TTL);
         return $cameras;
+    }
+
+    /**
+     * The places of the photos the user can see (own and partner-shared), for the
+     * place filter of the search: each country, each region in it and each town
+     * ({country, state, city}, '' for the levels below; a town without a region
+     * has state ''). Built from Immich's suggestions (one request per country and
+     * per region) and cached like the cameras.
+     *
+     * @return list<array{country: string, state: string, city: string}>
+     */
+    public function getPlaces(): array {
+        $cache = $this->cacheFactory->createLocal(Application::APP_ID);
+        $cacheKey = 'places_' . $this->getUserId() . '_' . md5($this->getServerUrl());
+        $cached = $cache->get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
+        $suggest = fn(array $query): array => array_values(array_filter(
+            (array)$this->request('GET', '/search/suggestions', ['query' => $query]),
+            static fn($v): bool => is_string($v) && $v !== ''
+        ));
+        $places = [];
+        $complete = true;
+        foreach ($suggest(['type' => 'country']) as $country) {
+            $places[] = ['country' => $country, 'state' => '', 'city' => ''];
+            try {
+                $inRegions = [];
+                foreach ($suggest(['type' => 'state', 'country' => $country]) as $state) {
+                    $places[] = ['country' => $country, 'state' => $state, 'city' => ''];
+                    foreach ($suggest(['type' => 'city', 'country' => $country, 'state' => $state]) as $city) {
+                        $places[] = ['country' => $country, 'state' => $state, 'city' => $city];
+                        $inRegions[$city] = true;
+                    }
+                }
+                // towns without a region
+                foreach ($suggest(['type' => 'city', 'country' => $country]) as $city) {
+                    if (!isset($inRegions[$city])) {
+                        $places[] = ['country' => $country, 'state' => '', 'city' => $city];
+                    }
+                }
+            } catch (\Exception $e) {
+                $complete = false;
+            }
+        }
+        if ($complete) {
+            $cache->set($cacheKey, $places, self::CAMERAS_CACHE_TTL);
+        }
+        return $places;
     }
 
     // ---- Explore ----
