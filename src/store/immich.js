@@ -628,7 +628,7 @@ export const useImmichStore = defineStore('immich', {
 
 		/**
 		 * @param {string} query free-text description
-		 * @param {object} filters { personIds, takenAfter, takenBefore, albumId, folder, ocr, make, model, type, similarAssetId }
+		 * @param {object} filters { personIds, takenAfter, takenBefore, albumId, tagId, folder, ocr, make, model, type, similarAssetId }
 		 */
 		async fetchSearchAssets(query, filters = {}) {
 			const generation = ++this.searchRequestGeneration

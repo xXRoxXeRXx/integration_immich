@@ -652,6 +652,7 @@ class AssetsControllerTest extends TestCase {
 			'takenAfter' => '2021-01-01T00:00:00.000+02:00',
 			'takenBefore' => '2018-01-01T00:00:00+02:00',
 			'albumId' => self::ALBUM,
+			'tagId' => self::ALBUM,
 			'folder' => 'Holidays',
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
@@ -665,6 +666,7 @@ class AssetsControllerTest extends TestCase {
 				'takenAfter' => '2017-12-31T22:00:00.000Z',
 				'takenBefore' => '2020-12-31T22:00:00.000Z',
 				'albumId' => self::ALBUM,
+				'tagId' => self::ALBUM,
 				'folder' => 'Holidays',
 				'ocr' => 'Welcome',
 				'make' => 'Canon',
@@ -697,6 +699,7 @@ class AssetsControllerTest extends TestCase {
 			'date without time zone' => [['takenAfter' => '2020-01-01T00:00:00']],
 			'date out of range' => [['takenBefore' => '1500-01-01T00:00:00Z']],
 			'album id' => [['albumId' => 'x']],
+			'tag id' => [['tagId' => 'x']],
 			'type' => [['type' => 'GIF']],
 			'similar' => [['similar' => '../etc']],
 			'text and similar' => [['query' => 'beach', 'similar' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890']],
@@ -740,7 +743,7 @@ class AssetsControllerTest extends TestCase {
 	public static function invalidFacetParamsProvider(): array {
 		return [
 			'no lists' => [['make' => 'Google']],
-			'unknown list' => [['facets' => 'people,tags', 'make' => 'Google']],
+			'unknown list' => [['facets' => 'people,places', 'make' => 'Google']],
 			'invalid filter' => [['facets' => 'people', 'albumId' => 'x']],
 		];
 	}
@@ -828,6 +831,16 @@ class AssetsControllerTest extends TestCase {
 		$data = $this->controllerWithFolderStore($store, ['refresh' => '1'])->searchFolders()->getData();
 
 		$this->assertSame(['/mnt/photos/old'], $data['folders']);
+	}
+
+	public function testSearchTagsReturnsTheList(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getTags')->willReturn([['id' => self::ALBUM, 'value' => 'People/Ruut']]);
+
+		$response = $this->controller->searchTags();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([['id' => self::ALBUM, 'value' => 'People/Ruut']], $response->getData());
 	}
 
 	public function testSearchCamerasReturnsTheList(): void {

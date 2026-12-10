@@ -302,6 +302,7 @@ class ImmichService {
         'partner.read',
         'map.read',
         'folder.read',
+        'tag.read',
     ];
 
     public function validateConnection(): array {
@@ -716,6 +717,7 @@ class ImmichService {
      *
      * Filters (all optional): personIds (photo shows all of them), takenAfter /
      * takenBefore (ISO-8601 instants, after inclusive, before exclusive), albumId,
+     * tagId (also finds the photos of its sub-tags),
      * folder (part of the file path), ocr (text in the photo), make, model (camera),
      * type (IMAGE|VIDEO), similarAssetId ("find similar": ranks by that photo's
      * embedding instead of a text).
@@ -780,11 +782,12 @@ class ImmichService {
     /** Photos per request when counting the matches of a search, and how many requests at most. */
     public const MATCHES_PAGE_SIZE = 1000;
     public const MATCHES_MAX_PAGES = 5;
-    /** Albums counted at most (one count request each). */
+    /** Albums and tags counted at most (one count request each). */
     public const FACET_MAX_ALBUMS = 50;
+    public const FACET_MAX_TAGS = 50;
 
     /** The lists of the search that can show what is in the matching photos. */
-    public const SEARCH_FACETS = ['people', 'cameras', 'folders', 'types', 'albums'];
+    public const SEARCH_FACETS = ['people', 'cameras', 'folders', 'types', 'albums', 'tags'];
 
     /**
      * The filters a list leaves out when it is counted ("which cameras would
@@ -797,6 +800,7 @@ class ImmichService {
         'folders' => ['folder'],
         'types'   => ['type'],
         'albums'  => ['albumId'],
+        'tags'    => ['tagId'],
     ];
 
     /**
@@ -811,6 +815,7 @@ class ImmichService {
      * - folders: [{path, count}], the full folder path
      * - types:   [{type, count}]
      * - albums:  [{id, count}] (Immich 3.2+, up to FACET_MAX_ALBUMS albums)
+     * - tags:    [{id, count}] (Immich 3.2+, up to FACET_MAX_TAGS tags; a tag counts its sub-tags)
      *
      * Each list also has `complete`: whether all matching photos were counted
      * (scans stop after MATCHES_MAX_PAGES * MATCHES_PAGE_SIZE photos).
@@ -829,7 +834,11 @@ class ImmichService {
                 continue;
             }
             if ($facet === 'albums') {
-                $result[$facet] = $this->countAlbums($own);
+                $result[$facet] = $this->countPerId('albumId', fn() => $this->getAlbums(), self::FACET_MAX_ALBUMS, $own);
+                continue;
+            }
+            if ($facet === 'tags') {
+                $result[$facet] = $this->countPerId('tagId', fn() => $this->getTags(), self::FACET_MAX_TAGS, $own);
                 continue;
             }
             $key = json_encode($own);
@@ -924,29 +933,32 @@ class ImmichService {
     }
 
     /**
-     * Matching photos per album: one count request (POST /search/statistics,
-     * `filter` shape, Immich 3.2+) per album. Null on older servers, with too
-     * many albums or if a count fails.
+     * Matching photos per album or tag: one count request (POST /search/statistics,
+     * `filter` shape, Immich 3.2+) for each. Null on older servers, with more than
+     * $max of them or if a count fails.
+     *
+     * @param string $filterKey albumId or tagId
+     * @param callable(): array $list the albums or tags ({id, ...})
      */
-    private function countAlbums(array $filters): ?array {
+    private function countPerId(string $filterKey, callable $list, int $max, array $filters): ?array {
         if (!$this->serverSupportsSearchFilter()) {
             return null;
         }
-        $albums = array_values(array_filter($this->getAlbums(), static fn($a): bool => is_array($a) && is_string($a['id'] ?? null)));
-        if (count($albums) > self::FACET_MAX_ALBUMS) {
+        $entries = array_values(array_filter($list(), static fn($e): bool => is_array($e) && is_string($e['id'] ?? null)));
+        if (count($entries) > $max) {
             return null;
         }
         $items = [];
         try {
-            foreach ($albums as $album) {
+            foreach ($entries as $entry) {
                 $result = $this->request('POST', '/search/statistics', ['body' => [
-                    'filter' => $this->buildSearchFilter(['albumId' => $album['id']] + $filters),
+                    'filter' => $this->buildSearchFilter([$filterKey => $entry['id']] + $filters),
                 ]]);
                 if (!isset($result['total'])) {
                     return null;
                 }
                 if ((int)$result['total'] > 0) {
-                    $items[] = ['id' => $album['id'], 'count' => (int)$result['total']];
+                    $items[] = ['id' => $entry['id'], 'count' => (int)$result['total']];
                 }
             }
         } catch (\Exception $e) {
@@ -954,6 +966,23 @@ class ImmichService {
         }
         usort($items, static fn(array $a, array $b): int => $b['count'] <=> $a['count']);
         return ['items' => $items, 'complete' => true];
+    }
+
+    /**
+     * The user's own tags (Immich tags belong to one user and only mark that
+     * user's photos), for the tag filter of the search: [{id, value}], value
+     * being the full name ("People/Ruut"). Empty if the API key lacks tag.read.
+     *
+     * @return list<array{id: string, value: string}>
+     */
+    public function getTags(): array {
+        $tags = [];
+        foreach ($this->request('GET', '/tags') as $tag) {
+            if (is_array($tag) && is_string($tag['id'] ?? null) && preg_match(self::UUID_PATTERN, $tag['id'])) {
+                $tags[] = ['id' => $tag['id'], 'value' => (string)($tag['value'] ?? $tag['name'] ?? '')];
+            }
+        }
+        return $tags;
     }
 
     /** Requests at most when collecting the folders of all photos (1000 photos each). */
@@ -1102,6 +1131,9 @@ class ImmichService {
         if (!empty($f['albumId'])) {
             $body['albumIds'] = [$f['albumId']];
         }
+        if (!empty($f['tagId'])) {
+            $body['tagIds'] = [$f['tagId']];
+        }
         if (!empty($f['folder'])) {
             // only /search/metadata knows this flat field
             $body['originalPath'] = self::escapeLike($f['folder']);
@@ -1142,6 +1174,9 @@ class ImmichService {
         }
         if (!empty($f['albumId'])) {
             $filter['albumIds'] = ['any' => [$f['albumId']]];
+        }
+        if (!empty($f['tagId'])) {
+            $filter['tagIds'] = ['any' => [$f['tagId']]];
         }
         if (!empty($f['folder'])) {
             $filter['originalPath'] = ['like' => self::escapeLike($f['folder'])];

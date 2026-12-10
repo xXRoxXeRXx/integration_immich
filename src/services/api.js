@@ -112,7 +112,7 @@ export function searchByLocation(field, value) {
 export function searchSmart(query, page = 1, filters = {}) {
 	const params = { query, page }
 	if (filters.personIds?.length > 0) params.personIds = filters.personIds.join(',')
-	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'folder', 'ocr', 'make', 'model', 'type']) {
+	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'tagId', 'folder', 'ocr', 'make', 'model', 'type']) {
 		if (filters[key]) params[key] = filters[key]
 	}
 	if (filters.similarAssetId) params.similar = filters.similarAssetId
@@ -122,14 +122,14 @@ export function searchSmart(query, page = 1, filters = {}) {
 /**
  * What is in the photos matching the filters (not the description), with counts.
  *
- * @param {string[]} facets lists to count: people, cameras, folders, types, albums
+ * @param {string[]} facets lists to count: people, cameras, folders, types, albums, tags
  * @param {object} filters same as for searchSmart (similarAssetId is ignored)
  * @return {Promise} per list { items, complete, photos } or null
  */
 export function searchFacets(facets, filters = {}) {
 	const params = { facets: facets.join(',') }
 	if (filters.personIds?.length > 0) params.personIds = filters.personIds.join(',')
-	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'folder', 'ocr', 'make', 'model', 'type']) {
+	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'tagId', 'folder', 'ocr', 'make', 'model', 'type']) {
 		if (filters[key]) params[key] = filters[key]
 	}
 	return axios.get(`${baseUrl}/search/facets`, { params })
@@ -147,6 +147,15 @@ export function getSearchFolders(refresh = false) {
 
 export function getSearchCameras() {
 	return axios.get(`${baseUrl}/search/cameras`)
+}
+
+/**
+ * The user's own tags.
+ *
+ * @return {Promise} [{ id, value }], value = full name, e.g. "People/Ruut"
+ */
+export function getSearchTags() {
+	return axios.get(`${baseUrl}/search/tags`)
 }
 
 export function getExplore() {

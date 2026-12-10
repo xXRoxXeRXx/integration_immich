@@ -646,6 +646,7 @@ class ImmichServiceTest extends TestCase {
 			'takenAfter' => '2017-12-31T22:00:00.000Z',
 			'takenBefore' => '2020-12-31T22:00:00.000Z',
 			'albumId' => 'a1',
+			'tagId' => 't1',
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
 			'model' => 'EOS 5D',
@@ -664,6 +665,7 @@ class ImmichServiceTest extends TestCase {
 			// the flat field is inclusive (<=), the range end is not
 			'takenBefore' => '2020-12-31T21:59:59.999Z',
 			'albumIds' => ['a1'],
+			'tagIds' => ['t1'],
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
 			'model' => 'EOS 5D',
@@ -882,6 +884,39 @@ class ImmichServiceTest extends TestCase {
 			'make' => ['eq' => 'Google'],
 		]], $requests[0][1]);
 		$this->assertSame(['any' => ['a2']], $requests[1][1]['filter']['albumIds']);
+	}
+
+	public function testTagsAreCountedOneByOneWithoutTheTagFilter(): void {
+		$requests = [];
+		$t1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$t2 = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$service = $this->serviceWithClient($this->facetClient(['{"total":3}', '{"total":0}'], $requests, [
+			'https://photos.example.com/api/server/version' => '{"major":3,"minor":4,"patch":2}',
+			'https://photos.example.com/api/tags' => json_encode([
+				['id' => $t1, 'name' => 'Ruut', 'value' => 'People/Ruut'],
+				['id' => $t2, 'name' => 'Cheese', 'value' => 'Cheese'],
+				['id' => 'not-a-uuid', 'value' => 'Broken'],
+			]),
+		]));
+
+		$result = $service->getSearchFacets(['tagId' => $t2, 'albumId' => 'a1'], ['tags']);
+
+		$this->assertSame(['tags' => ['items' => [['id' => $t1, 'count' => 3]], 'complete' => true]], $result);
+		$this->assertCount(2, $requests);
+		$this->assertEquals(['filter' => [
+			'visibility' => ['eq' => 'timeline'],
+			'albumIds' => ['any' => ['a1']],
+			'tagIds' => ['any' => [$t1]],
+		]], $requests[0][1]);
+	}
+
+	public function testTagListHasIdAndFullName(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests, [
+			'https://photos.example.com/api/tags' => '[{"id":"a1b2c3d4-e5f6-7890-abcd-000000000001","name":"Ruut","value":"People/Ruut","parentId":"x"}]',
+		]));
+
+		$this->assertSame([['id' => 'a1b2c3d4-e5f6-7890-abcd-000000000001', 'value' => 'People/Ruut']], $service->getTags());
 	}
 
 	public function testAlbumsAreNotCountedOnOlderServers(): void {

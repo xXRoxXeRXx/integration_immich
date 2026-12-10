@@ -465,6 +465,14 @@ class AssetsController extends Controller {
             $filters['albumId'] = $albumId;
         }
 
+        $tagId = trim((string)$this->request->getParam('tagId', ''));
+        if ($tagId !== '') {
+            if (!preg_match(ImmichService::UUID_PATTERN, $tagId)) {
+                return new JSONResponse(['error' => 'Invalid tag ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['tagId'] = $tagId;
+        }
+
         // Free-text filters: folder (part of the file path), text in the photo (OCR), camera.
         foreach (['folder' => 200, 'ocr' => 200, 'make' => 100, 'model' => 100] as $key => $maxLength) {
             $value = trim((string)$this->request->getParam($key, ''));
@@ -586,6 +594,23 @@ class AssetsController extends Controller {
             return new JSONResponse($this->immichService->getCameras());
         } catch (\Exception $e) {
             return $this->errorResponse('search cameras', $e);
+        }
+    }
+
+    /** The user's own tags, for the tag filter of the search. */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function searchTags(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+        try {
+            return new JSONResponse($this->immichService->getTags());
+        } catch (\Exception $e) {
+            return $this->errorResponse('search tags', $e);
         }
     }
 

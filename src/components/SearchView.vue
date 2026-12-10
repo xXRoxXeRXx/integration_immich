@@ -113,6 +113,22 @@
 						</span>
 					</template>
 				</NcSelect>
+				<NcSelect v-if="tags.length > 0 || draft.tag"
+					v-model="draft.tag"
+					:options="tagOptions"
+					:loading="optionsLoading"
+					label="label"
+					:input-label="t('integration_immich', 'Tag')"
+					:placeholder="t('integration_immich', 'Any tag')"
+					@update:model-value="submit">
+					<template #option="option">
+						<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
+							<span class="search-view__option-label">{{ option.label }}</span>
+							<span v-if="option.count" class="search-view__person-note">{{ option.count }}</span>
+							<span v-else-if="option.absent" class="search-view__person-note">{{ t('integration_immich', 'not in these photos') }}</span>
+						</span>
+					</template>
+				</NcSelect>
 				<NcSelect v-model="draft.folder"
 					:options="folderOptions"
 					:loading="foldersLoading"
@@ -208,7 +224,7 @@
 			<div v-else-if="!hasSearch" class="search-view__hint">
 				{{ t('integration_immich', 'Describe what is in the photo, in your own words. Immich finds matching photos by their content.') }}
 				{{ t('integration_immich', 'Add people to see only photos that show all of them.') }}
-				{{ t('integration_immich', 'Under "More filters" you can narrow the search by date, album, folder, text in the photo, camera or type.') }}
+				{{ t('integration_immich', 'Under "More filters" you can narrow the search by date, album, tag, folder, text in the photo, camera or type.') }}
 			</div>
 		</div>
 
@@ -265,7 +281,7 @@ import { useRouter } from 'vue-router'
 import { NcButton, NcDateTimePicker, NcEmptyContent, NcLoadingIcon, NcSelect, NcTextField } from '@nextcloud/vue'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
-import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getSearchFolders, getThumbnailUrl, searchFacets } from '../services/api.js'
+import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getSearchFolders, getSearchTags, getThumbnailUrl, searchFacets } from '../services/api.js'
 import { DATE_PRESETS, dateRange, formatDay, parseDay } from '../services/searchDates.js'
 import { UNNAMED_TERMS, filterPeople, parseTerms, rankOptions, rankPeople } from '../services/searchPeople.js'
 import PhotoGrid from './PhotoGrid.vue'
@@ -281,7 +297,7 @@ import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMulti
 const props = defineProps({
 	query: { type: String, default: '' }, // from the route: #/search?q=...
 	people: { type: Array, default: () => [] }, // from the route: #/search?p=<personId>,<personId>
-	// from the route: date (preset), from, to (days of a custom range), album, folder, ocr, make, model, type, similar (asset id)
+	// from the route: date (preset), from, to (days of a custom range), album, tag, folder, ocr, make, model, type, similar (asset id)
 	filters: { type: Object, default: () => ({}) },
 })
 
@@ -302,7 +318,7 @@ const selectedPeople = ref([])
 // What is in the photos matching the filters (not the description), from the
 // backend, per list: { items, complete, photos } or null (no other filter set).
 // The people are always counted, the other lists once "More filters" is open.
-const FILTER_FACETS = ['cameras', 'folders', 'types', 'albums']
+const FILTER_FACETS = ['cameras', 'folders', 'types', 'albums', 'tags']
 const facets = ref({})
 let facetsKey = ''
 let facetsGeneration = 0
@@ -363,10 +379,11 @@ function filterPeopleOptions(options, search) {
 
 // ---- Further filters ("More filters") ----
 // `draft` is what the fields show; the route (props.filters) is what was searched.
-const EMPTY_DRAFT = { date: null, range: null, album: null, folder: null, ocr: '', camera: null, type: null }
+const EMPTY_DRAFT = { date: null, range: null, album: null, tag: null, folder: null, ocr: '', camera: null, type: null }
 const draft = reactive({ ...EMPTY_DRAFT })
 const filtersOpen = ref(false)
 const albums = ref([])
+const tags = ref([]) // the user's own tags; the field is hidden without any
 const cameras = ref([])
 const optionsLoading = ref(false)
 
@@ -390,6 +407,10 @@ let foldersLoaded = false
 const albumOptions = computed(() => {
 	const f = facets.value.albums
 	return f ? rankOptions(albums.value, f.items.map(a => ({ id: a.id, label: '?', count: a.count })), f.complete) : albums.value
+})
+const tagOptions = computed(() => {
+	const f = facets.value.tags
+	return f ? rankOptions(tags.value, f.items.map(a => ({ id: a.id, label: '?', count: a.count })), f.complete) : tags.value
 })
 const cameraOptions = computed(() => {
 	const f = facets.value.cameras
@@ -459,11 +480,11 @@ async function loadFolders(refresh = false) {
 
 const activeExtraFilterCount = computed(() => {
 	const f = props.filters
-	return ['date', 'album', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0)
+	return ['date', 'album', 'tag', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0)
 })
 const hasSearch = computed(() => props.query !== '' || !!props.filters.similar || props.people.length > 0 || activeExtraFilterCount.value > 0)
 const hasDraftFilter = computed(() => selectedPeople.value.length > 0
-	|| !!(draft.date || draft.album || draft.folder || draft.ocr.trim() || draft.camera || draft.type))
+	|| !!(draft.date || draft.album || draft.tag || draft.folder || draft.ocr.trim() || draft.camera || draft.type))
 
 async function loadPeople() {
 	peopleLoading.value = true
@@ -482,19 +503,21 @@ async function loadPeople() {
 	}
 }
 
-// Albums and cameras are only needed once the filters are opened.
+// Albums, tags and cameras are only needed once the filters are opened.
 // A list that failed to load is requested again the next time the filters are opened.
 const albumsLoaded = ref(false)
+const tagsLoaded = ref(false)
 const camerasLoaded = ref(false)
 
 async function loadFilterOptions() {
-	if ((albumsLoaded.value && camerasLoaded.value) || optionsLoading.value) return
+	if ((albumsLoaded.value && tagsLoaded.value && camerasLoaded.value) || optionsLoading.value) return
 	optionsLoading.value = true
 	try {
 		loadFolders()
-		const [albumResponse, cameraResponse] = await Promise.allSettled([
+		const [albumResponse, cameraResponse, tagResponse] = await Promise.allSettled([
 			albumsLoaded.value ? null : getAlbums(),
 			camerasLoaded.value ? null : getSearchCameras(),
+			tagsLoaded.value ? null : getSearchTags(),
 		])
 		if (!albumsLoaded.value && albumResponse.status === 'fulfilled' && Array.isArray(albumResponse.value?.data)) {
 			albums.value = albumResponse.value.data
@@ -502,13 +525,20 @@ async function loadFilterOptions() {
 				.sort((a, b) => a.label.localeCompare(b.label))
 			albumsLoaded.value = true
 		}
+		if (!tagsLoaded.value && tagResponse.status === 'fulfilled' && Array.isArray(tagResponse.value?.data)) {
+			tags.value = tagResponse.value.data
+				.filter(tag => tag?.id && tag.value)
+				.map(tag => ({ id: tag.id, label: tag.value }))
+				.sort((a, b) => a.label.localeCompare(b.label))
+			tagsLoaded.value = true
+		}
 		if (!camerasLoaded.value && cameraResponse.status === 'fulfilled' && Array.isArray(cameraResponse.value?.data)) {
 			cameras.value = cameraResponse.value.data.map(c => cameraOption(c.make, c.model))
 			camerasLoaded.value = true
 		}
 	} finally {
 		optionsLoading.value = false
-		// Only swap the placeholders of the chosen album/camera for the loaded options;
+		// Only swap the placeholders of the chosen album/tag/camera for the loaded options;
 		// the other fields may hold edits that are not applied yet.
 		resolveDraftOptions()
 	}
@@ -541,6 +571,7 @@ function syncDraft() {
 	draft.folder = f.folder ? folderFromText(f.folder) : null
 	draft.ocr = f.ocr ?? ''
 	draft.album = f.album ? { id: f.album, label: '?' } : null
+	draft.tag = f.tag ? { id: f.tag, label: '?' } : null
 	draft.camera = (f.make || f.model)
 		? cameraOption(f.make ?? '', f.model ?? '')
 		: null
@@ -548,13 +579,16 @@ function syncDraft() {
 	resolveDraftOptions()
 }
 
-// The chosen album, camera and folder as the loaded options, once they are there.
+// The chosen album, tag, camera and folder as the loaded options, once they are there.
 function resolveDraftOptions() {
 	if (draft.folder) {
 		draft.folder = folders.value.find(o => o.id === draft.folder.id) ?? draft.folder
 	}
 	if (draft.album) {
 		draft.album = albums.value.find(a => a.id === draft.album.id) ?? draft.album
+	}
+	if (draft.tag) {
+		draft.tag = tags.value.find(t => t.id === draft.tag.id) ?? draft.tag
 	}
 	if (draft.camera) {
 		draft.camera = cameras.value.find(c => c.make === draft.camera.make && c.model === draft.camera.model) ?? draft.camera
@@ -571,6 +605,7 @@ function storeFilters() {
 		takenAfter: range.takenAfter ?? '',
 		takenBefore: range.takenBefore ?? '',
 		albumId: f.album ?? '',
+		tagId: f.tag ?? '',
 		folder: f.folder ?? '',
 		ocr: f.ocr ?? '',
 		make: f.make ?? '',
@@ -628,6 +663,7 @@ function currentRouteQuery() {
 		query.date = draft.date.id
 	}
 	if (draft.album?.id) query.album = draft.album.id
+	if (draft.tag?.id) query.tag = draft.tag.id
 	if (draft.folder?.id) query.folder = draft.folder.id
 	if (draft.ocr.trim()) query.ocr = draft.ocr.trim()
 	if (draft.camera?.make) query.make = draft.camera.make
