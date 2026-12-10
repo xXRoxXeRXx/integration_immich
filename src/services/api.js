@@ -112,7 +112,7 @@ export function searchByLocation(field, value) {
 export function searchSmart(query, page = 1, filters = {}) {
 	const params = { query, page }
 	if (filters.personIds?.length > 0) params.personIds = filters.personIds.join(',')
-	for (const key of ['takenFrom', 'takenTo', 'albumId', 'folder', 'ocr', 'make', 'model', 'type']) {
+	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'folder', 'ocr', 'make', 'model', 'type']) {
 		if (filters[key]) params[key] = filters[key]
 	}
 	if (filters.similarAssetId) params.similar = filters.similarAssetId

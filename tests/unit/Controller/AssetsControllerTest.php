@@ -647,8 +647,9 @@ class AssetsControllerTest extends TestCase {
 			'query' => '  beach ',
 			'page' => '2',
 			'personIds' => self::PERSON_A . ',' . self::PERSON_B . ',' . self::PERSON_A,
-			'takenFrom' => '2020',
-			'takenTo' => '2018',
+			// swapped, and in the user's time zone
+			'takenAfter' => '2021-01-01T00:00:00.000+02:00',
+			'takenBefore' => '2018-01-01T00:00:00+02:00',
 			'albumId' => self::ALBUM,
 			'folder' => 'Holidays',
 			'ocr' => 'Welcome',
@@ -660,8 +661,8 @@ class AssetsControllerTest extends TestCase {
 			->method('searchSmart')
 			->with('beach', 2, ImmichService::SMART_SEARCH_PAGE_SIZE, [
 				'personIds' => [self::PERSON_A, self::PERSON_B],
-				'takenFrom' => 2018,
-				'takenTo' => 2020,
+				'takenAfter' => '2017-12-31T22:00:00.000Z',
+				'takenBefore' => '2020-12-31T22:00:00.000Z',
 				'albumId' => self::ALBUM,
 				'folder' => 'Holidays',
 				'ocr' => 'Welcome',
@@ -691,7 +692,9 @@ class AssetsControllerTest extends TestCase {
 		return [
 			'person id' => [['personIds' => 'not-a-uuid']],
 			'too many people' => [['personIds' => implode(',', array_map(fn(int $i) => sprintf('a1b2c3d4-e5f6-7890-abcd-%012d', $i), range(1, 11)))]],
-			'year' => [['takenFrom' => '20']],
+			'date' => [['takenAfter' => '2020']],
+			'date without time zone' => [['takenAfter' => '2020-01-01T00:00:00']],
+			'date out of range' => [['takenBefore' => '1500-01-01T00:00:00Z']],
 			'album id' => [['albumId' => 'x']],
 			'type' => [['type' => 'GIF']],
 			'similar' => [['similar' => '../etc']],

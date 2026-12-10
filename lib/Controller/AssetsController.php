@@ -394,19 +394,21 @@ class AssetsController extends Controller {
         }
         $filters = ['personIds' => $personIds];
 
-        // Year range (inclusive), e.g. takenFrom=2018&takenTo=2020.
-        foreach (['takenFrom', 'takenTo'] as $key) {
+        // Date range: ISO-8601 instants, takenAfter inclusive and takenBefore exclusive.
+        // The frontend computes them in the user's local time zone; they are sent to Immich in UTC.
+        foreach (['takenAfter', 'takenBefore'] as $key) {
             $value = trim((string)$this->request->getParam($key, ''));
             if ($value === '') {
                 continue;
             }
-            if (!preg_match('/^\d{4}$/', $value) || (int)$value < 1800 || (int)$value > 2200) {
-                return new JSONResponse(['error' => 'Invalid year'], Http::STATUS_BAD_REQUEST);
+            $date = self::parseSearchDate($value);
+            if ($date === null) {
+                return new JSONResponse(['error' => 'Invalid date'], Http::STATUS_BAD_REQUEST);
             }
-            $filters[$key] = (int)$value;
+            $filters[$key] = $date;
         }
-        if (isset($filters['takenFrom'], $filters['takenTo']) && $filters['takenFrom'] > $filters['takenTo']) {
-            [$filters['takenFrom'], $filters['takenTo']] = [$filters['takenTo'], $filters['takenFrom']];
+        if (isset($filters['takenAfter'], $filters['takenBefore']) && $filters['takenAfter'] > $filters['takenBefore']) {
+            [$filters['takenAfter'], $filters['takenBefore']] = [$filters['takenBefore'], $filters['takenAfter']];
         }
 
         $albumId = trim((string)$this->request->getParam('albumId', ''));
@@ -463,6 +465,27 @@ class AssetsController extends Controller {
         } catch (\Exception $e) {
             return $this->errorResponse('search smart', $e);
         }
+    }
+
+    /**
+     * An ISO-8601 date-time with a time zone (e.g. 2024-01-01T00:00:00.000+02:00 or …Z),
+     * normalised to UTC as Immich expects it; null if invalid or outside 1800–2200.
+     */
+    private static function parseSearchDate(string $value): ?string {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/', $value)) {
+            return null;
+        }
+        try {
+            $date = new \DateTimeImmutable($value);
+        } catch (\Exception $e) {
+            return null;
+        }
+        $utc = $date->setTimezone(new \DateTimeZone('UTC'));
+        $year = (int)$utc->format('Y');
+        if ($year < 1800 || $year > 2200) {
+            return null;
+        }
+        return $utc->format('Y-m-d\\TH:i:s.v\\Z');
     }
 
     #[NoAdminRequired]

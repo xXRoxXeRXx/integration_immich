@@ -75,6 +75,9 @@ export const useImmichStore = defineStore('immich', {
 		searchNextPage: null,
 		searchLoadingMore: false,
 		searchRequestGeneration: 0,
+		// Errors of the search only, so they neither hide nor are hidden by other views
+		searchError: null,
+		searchMoreError: null,
 		// Explore
 		exploreData: [],
 		// Folders
@@ -613,7 +616,7 @@ export const useImmichStore = defineStore('immich', {
 
 		/**
 		 * @param {string} query free-text description
-		 * @param {object} filters { personIds, takenFrom, takenTo, albumId, folder, ocr, make, model, type }
+		 * @param {object} filters { personIds, takenAfter, takenBefore, albumId, folder, ocr, make, model, type, similarAssetId }
 		 */
 		async fetchSearchAssets(query, filters = {}) {
 			const generation = ++this.searchRequestGeneration
@@ -622,13 +625,14 @@ export const useImmichStore = defineStore('immich', {
 			this.searchAssets = []
 			this.searchNextPage = null
 			this.searchLoadingMore = false
+			this.searchError = null
+			this.searchMoreError = null
 			const hasFilter = Object.values(this.searchFilters).some(v => Array.isArray(v) ? v.length > 0 : !!v)
 			if (!query && !hasFilter) {
 				this.loading = false
 				return
 			}
 			this.loading = true
-			this.error = null
 			try {
 				const response = await searchSmart(query, 1, this.searchFilters)
 				if (generation !== this.searchRequestGeneration) return
@@ -638,10 +642,10 @@ export const useImmichStore = defineStore('immich', {
 				if (generation !== this.searchRequestGeneration) return
 				const isTimeout = e.code === 'ECONNABORTED' || e.message?.includes('timeout')
 				if (e.response?.status === 409 && e.response?.data?.error === 'not_indexed') {
-					this.error = t('integration_immich', 'This photo is not ready for "Find similar" yet. Try again once Immich has finished processing it.')
+					this.searchError = t('integration_immich', 'This photo is not ready for "Find similar" yet. Try again once Immich has finished processing it.')
 					return
 				}
-				this.error = isTimeout
+				this.searchError = isTimeout
 					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
 					: (e.response?.data?.error || e.message)
 			} finally {
@@ -653,6 +657,7 @@ export const useImmichStore = defineStore('immich', {
 			if (!this.searchNextPage || this.searchLoadingMore) return
 			const generation = this.searchRequestGeneration
 			this.searchLoadingMore = true
+			this.searchMoreError = null
 			try {
 				const response = await searchSmart(this.searchQuery, this.searchNextPage, this.searchFilters)
 				if (generation !== this.searchRequestGeneration) return
@@ -662,7 +667,8 @@ export const useImmichStore = defineStore('immich', {
 				this.searchNextPage = response.data?.nextPage ?? null
 			} catch (e) {
 				if (generation !== this.searchRequestGeneration) return
-				this.error = e.response?.data?.error || e.message
+				// Keep the results loaded so far; the view offers to try again.
+				this.searchMoreError = e.response?.data?.error || e.message
 			} finally {
 				if (generation === this.searchRequestGeneration) this.searchLoadingMore = false
 			}

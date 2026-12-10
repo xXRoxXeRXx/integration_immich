@@ -5,6 +5,13 @@
 <template>
 	<NcAppNavigation>
 		<NcAppNavigationList>
+			<NcAppNavigationItem :name="t('integration_immich', 'Search')"
+				:to="{ name: 'search' }"
+				:active="$route.name === 'search'">
+				<template #icon>
+					<MagnifyIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'All media')"
 				:to="{ name: 'timeline' }"
 				:active="$route.name === 'timeline'">
@@ -73,13 +80,6 @@
 				:active="$route.name === 'partners' || $route.name === 'partner-detail'">
 				<template #icon>
 					<AccountMultipleIcon :size="20" />
-				</template>
-			</NcAppNavigationItem>
-			<NcAppNavigationItem :name="t('integration_immich', 'Search')"
-				:to="{ name: 'search' }"
-				:active="$route.name === 'search'">
-				<template #icon>
-					<MagnifyIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Map')"

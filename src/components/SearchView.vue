@@ -41,20 +41,20 @@
 					:close-on-select="true"
 					:loading="peopleLoading"
 					:limit="20"
-					label="name"
+					label="label"
 					:input-label="t('integration_immich', 'Only photos with')"
 					:placeholder="t('integration_immich', 'Add a person')"
 					@update:model-value="onPeopleChanged">
 					<template #option="option">
 						<span class="search-view__person">
 							<img :src="getPersonThumbnailUrl(option.id)" alt="" class="search-view__person-thumb" loading="lazy">
-							<span>{{ option.name }}</span>
+							<span :class="{ 'search-view__person--unnamed': !option.name }">{{ option.label }}</span>
 						</span>
 					</template>
 					<template #selected-option="option">
 						<span class="search-view__person">
 							<img :src="getPersonThumbnailUrl(option.id)" alt="" class="search-view__person-thumb search-view__person-thumb--small">
-							<span>{{ option.name }}</span>
+							<span :class="{ 'search-view__person--unnamed': !option.name }">{{ option.label }}</span>
 						</span>
 					</template>
 				</NcSelect>
@@ -76,20 +76,18 @@
 				</NcButton>
 			</div>
 			<form v-if="filtersOpen" class="search-view__filters" @submit.prevent="submit">
-				<div class="search-view__years">
-					<NcTextField v-model="draft.from"
-						type="number"
-						min="1800"
-						max="2200"
-						:label="t('integration_immich', 'From year')"
-						placeholder="2005" />
-					<NcTextField v-model="draft.to"
-						type="number"
-						min="1800"
-						max="2200"
-						:label="t('integration_immich', 'To year')"
-						placeholder="2010" />
-				</div>
+				<NcSelect v-model="draft.date"
+					:options="dateOptions"
+					label="label"
+					:input-label="t('integration_immich', 'Date')"
+					:placeholder="t('integration_immich', 'Any date')"
+					@update:model-value="onDatePresetChanged" />
+				<NcDateTimePicker v-if="draft.date?.id === 'custom'"
+					v-model="draft.range"
+					type="date-range"
+					:aria-label="t('integration_immich', 'Date range')"
+					:placeholder="t('integration_immich', 'Pick the first and the last day')"
+					@update:model-value="onDateRangeChanged" />
 				<NcSelect v-model="draft.album"
 					:options="albumOptions"
 					:loading="optionsLoading"
@@ -158,7 +156,7 @@
 			<div v-else-if="!hasSearch" class="search-view__hint">
 				{{ t('integration_immich', 'Describe what is in the photo, in your own words. Immich finds matching photos by their content.') }}
 				{{ t('integration_immich', 'Add people to see only photos that show all of them.') }}
-				{{ t('integration_immich', 'Under "More filters" you can narrow the search by year, album, folder, text in the photo, camera or type.') }}
+				{{ t('integration_immich', 'Under "More filters" you can narrow the search by date, album, folder, text in the photo, camera or type.') }}
 			</div>
 		</div>
 
@@ -166,9 +164,9 @@
 			:size="64"
 			class="search-view__loading" />
 
-		<NcEmptyContent v-else-if="store.error && hasSearch"
+		<NcEmptyContent v-else-if="store.searchError && hasSearch"
 			:name="t('integration_immich', 'Error')"
-			:description="store.error">
+			:description="store.searchError">
 			<template #icon>
 				<AlertIcon :size="64" />
 			</template>
@@ -193,6 +191,14 @@
 				@click="(_, idx) => store.openLightbox(store.searchAssets, idx)" />
 			<div v-if="store.searchNextPage" class="search-view__more">
 				<NcLoadingIcon v-if="store.searchLoadingMore" :size="32" />
+				<template v-else-if="store.searchMoreError">
+					<span class="search-view__more-error" role="alert">
+						{{ t('integration_immich', 'More photos could not be loaded: {error}', { error: store.searchMoreError }) }}
+					</span>
+					<NcButton variant="secondary" @click="store.fetchMoreSearchAssets()">
+						{{ t('integration_immich', 'Try again') }}
+					</NcButton>
+				</template>
 				<NcButton v-else variant="secondary" @click="store.fetchMoreSearchAssets()">
 					{{ t('integration_immich', 'Show more') }}
 				</NcButton>
@@ -204,10 +210,11 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { NcButton, NcEmptyContent, NcLoadingIcon, NcSelect, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcDateTimePicker, NcEmptyContent, NcLoadingIcon, NcSelect, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getThumbnailUrl } from '../services/api.js'
+import { DATE_PRESETS, dateRange, formatDay, parseDay } from '../services/searchDates.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
@@ -221,7 +228,7 @@ import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMulti
 const props = defineProps({
 	query: { type: String, default: '' }, // from the route: #/search?q=...
 	people: { type: Array, default: () => [] }, // from the route: #/search?p=<personId>,<personId>
-	// from the route: from, to (years), album, folder, ocr, make, model, type, similar (asset id)
+	// from the route: date (preset), from, to (days of a custom range), album, folder, ocr, make, model, type, similar (asset id)
 	filters: { type: Object, default: () => ({}) },
 })
 
@@ -232,8 +239,8 @@ const router = useRouter()
 const input = ref(props.query)
 const scroller = ref(null)
 
-// Named, visible people for the picker. Loaded directly (not via the store)
-// so it does not toggle the shared loading flag of the result list.
+// Visible people for the picker, named or not, in Immich's order (most photos first).
+// Loaded directly (not via the store) so it does not toggle the shared loading flag of the result list.
 const people = ref([])
 const peopleLoading = ref(false)
 const selectedPeople = ref([])
@@ -247,13 +254,21 @@ const peopleOptions = computed(() => {
 
 // ---- Further filters ("More filters") ----
 // `draft` is what the fields show; the route (props.filters) is what was searched.
-const draft = reactive({ from: '', to: '', album: null, folder: '', ocr: '', camera: null, type: null })
+const EMPTY_DRAFT = { date: null, range: null, album: null, folder: '', ocr: '', camera: null, type: null }
+const draft = reactive({ ...EMPTY_DRAFT })
 const filtersOpen = ref(false)
 const albums = ref([])
 const cameras = ref([])
 const optionsLoaded = ref(false)
 const optionsLoading = ref(false)
 
+const dateLabels = {
+	'this-year': t('integration_immich', 'This year'),
+	'last-year': t('integration_immich', 'Last year'),
+	'last-30-days': t('integration_immich', 'Last 30 days'),
+	custom: t('integration_immich', 'Custom'),
+}
+const dateOptions = DATE_PRESETS.map(id => ({ id, label: dateLabels[id] }))
 const typeOptions = [
 	{ id: 'IMAGE', label: t('integration_immich', 'Only photos') },
 	{ id: 'VIDEO', label: t('integration_immich', 'Only videos') },
@@ -263,12 +278,11 @@ const cameraOptions = computed(() => cameras.value)
 
 const activeExtraFilterCount = computed(() => {
 	const f = props.filters
-	return ['from', 'to', 'album', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0)
+	return ['date', 'album', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0)
 })
 const hasSearch = computed(() => props.query !== '' || !!props.filters.similar || props.people.length > 0 || activeExtraFilterCount.value > 0)
 const hasDraftFilter = computed(() => selectedPeople.value.length > 0
-	|| !!(String(draft.from).trim() || String(draft.to).trim() || draft.album || draft.folder.trim()
-		|| draft.ocr.trim() || draft.camera || draft.type))
+	|| !!(draft.date || draft.album || draft.folder.trim() || draft.ocr.trim() || draft.camera || draft.type))
 
 async function loadPeople() {
 	peopleLoading.value = true
@@ -276,9 +290,8 @@ async function loadPeople() {
 		const response = await getPeople()
 		const list = Array.isArray(response.data) ? response.data : []
 		people.value = list
-			.filter(p => p.name && !p.isHidden)
-			.map(p => ({ id: p.id, name: p.name }))
-			.sort((a, b) => a.name.localeCompare(b.name))
+			.filter(p => p.id && !p.isHidden)
+			.map(personOption)
 	} catch (e) {
 		people.value = []
 	} finally {
@@ -315,15 +328,22 @@ function toggleFilters() {
 	if (filtersOpen.value) loadFilterOptions()
 }
 
-// Picker and field state follow the route (people may be unnamed or not yet loaded).
+function personOption(person) {
+	const name = person.name ?? ''
+	return { id: person.id, name, label: name || t('integration_immich', 'Unnamed person') }
+}
+
+// Picker and field state follow the route (people may not be loaded yet).
 function syncSelectedPeople() {
-	selectedPeople.value = props.people.map(id => peopleById.value[id] ?? { id, name: '?' })
+	selectedPeople.value = props.people.map(id => peopleById.value[id] ?? { id, name: '', label: '?' })
 }
 
 function syncDraft() {
 	const f = props.filters
-	draft.from = f.from ?? ''
-	draft.to = f.to ?? ''
+	draft.date = f.date ? (dateOptions.find(o => o.id === f.date) ?? null) : null
+	const from = parseDay(f.from)
+	const to = parseDay(f.to)
+	draft.range = from && to ? [from, to] : null
 	draft.folder = f.folder ?? ''
 	draft.ocr = f.ocr ?? ''
 	draft.album = f.album ? (albums.value.find(a => a.id === f.album) ?? { id: f.album, name: '?' }) : null
@@ -337,10 +357,12 @@ function syncDraft() {
 // What the store/backend gets for the current route.
 function storeFilters() {
 	const f = props.filters
+	// Presets are relative to today, in the user's time zone.
+	const range = f.date ? dateRange(f.date, { from: f.from, to: f.to }) : {}
 	return {
 		personIds: [...props.people],
-		takenFrom: f.from ?? '',
-		takenTo: f.to ?? '',
+		takenAfter: range.takenAfter ?? '',
+		takenBefore: range.takenBefore ?? '',
 		albumId: f.album ?? '',
 		folder: f.folder ?? '',
 		ocr: f.ocr ?? '',
@@ -378,11 +400,6 @@ onMounted(() => {
 })
 watch(() => JSON.stringify([props.query, props.people, props.filters]), load)
 
-function validYear(value) {
-	const v = String(value ?? '').trim()
-	return /^\d{4}$/.test(v) ? v : ''
-}
-
 // Route query for the current text field, people and filter fields.
 function currentRouteQuery() {
 	const query = {}
@@ -391,10 +408,16 @@ function currentRouteQuery() {
 	// "Find similar" stays until a text is searched instead (or it is removed).
 	else if (props.filters.similar) query.similar = props.filters.similar
 	if (selectedPeople.value.length > 0) query.p = selectedPeople.value.map(p => p.id).join(',')
-	const from = validYear(draft.from)
-	const to = validYear(draft.to)
-	if (from) query.from = from
-	if (to) query.to = to
+	if (draft.date?.id === 'custom') {
+		// A custom range only counts once both days are picked.
+		if (draft.range?.[0] && draft.range?.[1]) {
+			query.date = 'custom'
+			query.from = formatDay(draft.range[0])
+			query.to = formatDay(draft.range[1])
+		}
+	} else if (draft.date?.id) {
+		query.date = draft.date.id
+	}
 	if (draft.album?.id) query.album = draft.album.id
 	if (draft.folder.trim()) query.folder = draft.folder.trim()
 	if (draft.ocr.trim()) query.ocr = draft.ocr.trim()
@@ -428,8 +451,20 @@ function onPeopleChanged(value) {
 	submit()
 }
 
+function onDatePresetChanged(value) {
+	draft.date = value
+	if (value?.id !== 'custom') draft.range = null
+	// A custom range searches once both days are picked.
+	if (value?.id !== 'custom' || draft.range) submit()
+}
+
+function onDateRangeChanged(value) {
+	draft.range = Array.isArray(value) && value[0] && value[1] ? value : null
+	if (draft.range) submit()
+}
+
 function clearFilters() {
-	Object.assign(draft, { from: '', to: '', album: null, folder: '', ocr: '', camera: null, type: null })
+	Object.assign(draft, EMPTY_DRAFT)
 	submit()
 }
 
@@ -446,7 +481,8 @@ function clear() {
 
 function onScroll() {
 	const el = scroller.value
-	if (!el || !store.searchNextPage || store.searchLoadingMore) return
+	// After a failed "load more", wait for "Try again" instead of retrying on every scroll.
+	if (!el || !store.searchNextPage || store.searchLoadingMore || store.searchMoreError) return
 	if (el.scrollTop + el.clientHeight >= el.scrollHeight - 600) {
 		store.fetchMoreSearchAssets()
 	}
@@ -591,6 +627,11 @@ function onScroll() {
 	flex-shrink: 0;
 }
 
+.search-view__person--unnamed {
+	font-style: italic;
+	color: var(--color-text-maxcontrast);
+}
+
 .search-view__person-thumb--small {
 	width: 20px;
 	height: 20px;
@@ -629,10 +670,6 @@ function onScroll() {
 	width: 100%;
 }
 
-.search-view__years {
-	display: flex;
-	gap: 8px;
-}
 
 .search-view__filters-actions {
 	display: flex;
@@ -647,7 +684,14 @@ function onScroll() {
 
 .search-view__more {
 	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
 	justify-content: center;
+	gap: 8px;
 	padding: 16px 0 8px;
+}
+
+.search-view__more-error {
+	color: var(--color-text-maxcontrast);
 }
 </style>

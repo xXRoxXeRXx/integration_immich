@@ -695,6 +695,10 @@ class ImmichService {
     /** Max results for a description search combined with a folder filter (no paging there). */
     public const SMART_SEARCH_FILTERED_SIZE = 500;
 
+    /** How long the Immich server version and the camera list are cached (seconds). */
+    private const SERVER_VERSION_CACHE_TTL = 3600;
+    private const CAMERAS_CACHE_TTL = 3600;
+
     /**
      * Search assets by a free-text description ("smart search", CLIP) via
      * Immich's POST /search/smart, optionally narrowed by filters. Results are
@@ -703,13 +707,17 @@ class ImmichService {
      * used instead (newest first), because smart search needs a text.
      * Both include partner-shared assets that are shown in the timeline.
      *
-     * Filters (all optional): personIds (photo shows all of them), takenFrom /
-     * takenTo (years, inclusive), albumId, folder (part of the file path), ocr
-     * (text in the photo), make, model (camera), type (IMAGE|VIDEO),
-     * similarAssetId ("find similar": ranks by that photo's embedding instead of a text).
+     * Filters (all optional): personIds (photo shows all of them), takenAfter /
+     * takenBefore (ISO-8601 instants, after inclusive, before exclusive), albumId,
+     * folder (part of the file path), ocr (text in the photo), make, model (camera),
+     * type (IMAGE|VIDEO), similarAssetId ("find similar": ranks by that photo's
+     * embedding instead of a text).
      *
-     * A folder filter together with a description needs Immich's newer
-     * request shape (v3.2+: `filter`), which has no paging: up to
+     * A folder filter together with a description (or "find similar") is not part
+     * of the classic smart search request. Immich 3.2+ takes it in the newer
+     * `filter` request shape; older servers would silently drop that object (and
+     * with it every other filter), so there the classic request is sent and the
+     * folder is matched here instead. Neither has paging: up to
      * SMART_SEARCH_FILTERED_SIZE best matches are returned in one go.
      *
      * @return array{items: array, nextPage: ?string}
@@ -718,13 +726,28 @@ class ImmichService {
         $similar = (string)($filters['similarAssetId'] ?? '');
         // What the results are ranked by: a photo ("find similar") or the text.
         $ranking = $similar !== '' ? ['queryAssetId' => $similar] : ($query !== '' ? ['query' => $query] : []);
+        $folder = (string)($filters['folder'] ?? '');
 
-        if ($ranking !== [] && ($filters['folder'] ?? '') !== '') {
+        if ($ranking !== [] && $folder !== '') {
+            if ($this->serverSupportsSearchFilter()) {
+                $result = $this->request('POST', '/search/smart', ['body' => $ranking + [
+                    'size'   => self::SMART_SEARCH_FILTERED_SIZE,
+                    'filter' => $this->buildSearchFilter($filters),
+                ]]);
+                return ['items' => $result['assets']['items'] ?? [], 'nextPage' => null];
+            }
+            $flatFilters = $filters;
+            unset($flatFilters['folder']);
             $result = $this->request('POST', '/search/smart', ['body' => $ranking + [
-                'size'   => self::SMART_SEARCH_FILTERED_SIZE,
-                'filter' => $this->buildSearchFilter($filters),
-            ]]);
-            return ['items' => $result['assets']['items'] ?? [], 'nextPage' => null];
+                'page'       => 1,
+                'size'       => self::SMART_SEARCH_FILTERED_SIZE,
+                'visibility' => 'timeline',
+            ] + $this->buildFlatSearchFilters($flatFilters)]);
+            $items = array_values(array_filter(
+                (array)($result['assets']['items'] ?? []),
+                static fn($asset): bool => is_array($asset) && self::pathContains((string)($asset['originalPath'] ?? ''), $folder)
+            ));
+            return ['items' => $items, 'nextPage' => null];
         }
 
         $body = [
@@ -747,23 +770,62 @@ class ImmichService {
         ];
     }
 
+    /** Case-insensitive "path contains", like Immich's own originalPath match. */
+    private static function pathContains(string $path, string $needle): bool {
+        return mb_stripos($path, $needle) !== false;
+    }
+
+    /**
+     * Immich matches originalPath with ILIKE '%' || value || '%', so `%` and `_`
+     * typed by the user would act as wildcards. Escape them (and the escape char).
+     */
+    private static function escapeLike(string $value): string {
+        return strtr($value, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']);
+    }
+
+    /**
+     * Whether the Immich server understands the `filter` request shape of
+     * /search/smart (added in 3.2). Uses the public GET /server/version and
+     * caches it per server URL; if the version cannot be read, the classic
+     * request is used, which every supported version understands.
+     */
+    private function serverSupportsSearchFilter(): bool {
+        $cache = $this->cacheFactory->createLocal(Application::APP_ID);
+        $cacheKey = 'server_version_' . md5($this->getServerUrl());
+        $version = $cache->get($cacheKey);
+        if (!is_array($version)) {
+            try {
+                $version = $this->request('GET', '/server/version', ['anonymous' => true]);
+            } catch (\Exception $e) {
+                return false;
+            }
+            if (!isset($version['major'], $version['minor'])) {
+                return false;
+            }
+            $version = ['major' => (int)$version['major'], 'minor' => (int)$version['minor']];
+            $cache->set($cacheKey, $version, self::SERVER_VERSION_CACHE_TTL);
+        }
+        return $version['major'] > 3 || ($version['major'] === 3 && $version['minor'] >= 2);
+    }
+
     /** Filters in the classic (flat) request shape, understood by Immich v2 and v3. */
     private function buildFlatSearchFilters(array $f): array {
         $body = [];
         if (!empty($f['personIds'])) {
             $body['personIds'] = array_values($f['personIds']);
         }
-        if (isset($f['takenFrom'])) {
-            $body['takenAfter'] = sprintf('%04d-01-01T00:00:00.000Z', $f['takenFrom']);
+        if (!empty($f['takenAfter'])) {
+            $body['takenAfter'] = $f['takenAfter'];
         }
-        if (isset($f['takenTo'])) {
-            $body['takenBefore'] = sprintf('%04d-01-01T00:00:00.000Z', $f['takenTo'] + 1);
+        if (!empty($f['takenBefore'])) {
+            $body['takenBefore'] = $f['takenBefore'];
         }
         if (!empty($f['albumId'])) {
             $body['albumIds'] = [$f['albumId']];
         }
         if (!empty($f['folder'])) {
-            $body['originalPath'] = $f['folder']; // only /search/metadata knows this flat field
+            // only /search/metadata knows this flat field
+            $body['originalPath'] = self::escapeLike($f['folder']);
         }
         foreach (['ocr', 'make', 'model', 'type'] as $key) {
             if (!empty($f[$key])) {
@@ -780,11 +842,11 @@ class ImmichService {
             $filter['personIds'] = ['all' => array_values($f['personIds'])];
         }
         $takenAt = [];
-        if (isset($f['takenFrom'])) {
-            $takenAt['gte'] = sprintf('%04d-01-01T00:00:00.000Z', $f['takenFrom']);
+        if (!empty($f['takenAfter'])) {
+            $takenAt['gte'] = $f['takenAfter'];
         }
-        if (isset($f['takenTo'])) {
-            $takenAt['lt'] = sprintf('%04d-01-01T00:00:00.000Z', $f['takenTo'] + 1);
+        if (!empty($f['takenBefore'])) {
+            $takenAt['lt'] = $f['takenBefore'];
         }
         if ($takenAt !== []) {
             $filter['takenAt'] = $takenAt;
@@ -793,7 +855,7 @@ class ImmichService {
             $filter['albumIds'] = ['any' => [$f['albumId']]];
         }
         if (!empty($f['folder'])) {
-            $filter['originalPath'] = ['like' => $f['folder']];
+            $filter['originalPath'] = ['like' => self::escapeLike($f['folder'])];
         }
         if (!empty($f['ocr'])) {
             $filter['ocr'] = ['matches' => $f['ocr']];
@@ -808,20 +870,36 @@ class ImmichService {
 
     /**
      * Camera make/model pairs of the photos the user can see (own and partner-shared),
-     * for the camera filter of the search.
+     * for the camera filter of the search. Cached per user; a make whose models
+     * cannot be loaded is skipped instead of failing the whole list.
      *
      * @return list<array{make: string, model: string}>
      */
     public function getCameras(): array {
+        $cache = $this->cacheFactory->createLocal(Application::APP_ID);
+        $cacheKey = 'cameras_' . $this->getUserId() . '_' . md5($this->getServerUrl());
+        $cached = $cache->get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
         $cameras = [];
+        $complete = true;
         $makes = $this->request('GET', '/search/suggestions', ['query' => ['type' => 'camera-make']]);
         foreach (array_filter((array)$makes, 'is_string') as $make) {
-            $models = $this->request('GET', '/search/suggestions', ['query' => ['type' => 'camera-model', 'make' => $make]]);
+            try {
+                $models = $this->request('GET', '/search/suggestions', ['query' => ['type' => 'camera-model', 'make' => $make]]);
+            } catch (\Exception $e) {
+                $complete = false;
+                continue;
+            }
             foreach (array_filter((array)$models, 'is_string') as $model) {
                 $cameras[] = ['make' => $make, 'model' => $model];
             }
         }
         usort($cameras, static fn(array $a, array $b): int => strcasecmp($a['make'] . ' ' . $a['model'], $b['make'] . ' ' . $b['model']));
+        if ($complete) {
+            $cache->set($cacheKey, $cameras, self::CAMERAS_CACHE_TTL);
+        }
         return $cameras;
     }
 
