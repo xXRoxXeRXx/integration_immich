@@ -445,6 +445,10 @@ class AssetsController extends Controller {
             if (!preg_match(ImmichService::UUID_PATTERN, $similar)) {
                 return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
             }
+            // Results are ranked either by the photo or by the text, not both.
+            if ($query !== '') {
+                return new JSONResponse(['error' => 'query and similar cannot be combined'], Http::STATUS_BAD_REQUEST);
+            }
             $filters['similarAssetId'] = $similar;
         }
 
