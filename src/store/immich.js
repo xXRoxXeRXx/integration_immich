@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, getExplore, getMe, getFolderContent } from '../services/api.js'
+import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
 import { appStorage } from '../services/storage.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
@@ -16,6 +16,17 @@ const LAYOUT_STORAGE_KEY = 'grid_layout'
 const visibilityParams = visibility => visibility === 'locked'
 	? { visibility, locked: '1' }
 	: { visibility }
+
+/**
+ * The grid and the lightbox tell videos by `isImage`, which only Immich's timeline
+ * buckets have. Search results are full assets with `type` ('IMAGE', 'VIDEO', …).
+ *
+ * @param {object} asset an asset from a search
+ * @return {object}
+ */
+const withIsImage = asset => (asset && typeof asset.isImage !== 'boolean' && asset.type)
+	? { ...asset, isImage: asset.type !== 'VIDEO' }
+	: asset
 
 export const useImmichStore = defineStore('immich', {
 	state: () => ({
@@ -68,6 +79,17 @@ export const useImmichStore = defineStore('immich', {
 		placeAssets: [],
 		currentPlaceField: null,
 		currentPlaceValue: null,
+		// Smart (free-text) search — full asset objects, ranked by similarity
+		searchAssets: [],
+		searchQuery: '',
+		searchFilters: {},
+		searchNextPage: null,
+		searchLoading: false,
+		searchLoadingMore: false,
+		searchRequestGeneration: 0,
+		// Errors of the search only, so they neither hide nor are hidden by other views
+		searchError: null,
+		searchMoreError: null,
 		// Explore
 		exploreData: [],
 		// Folders
@@ -602,6 +624,69 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
+		// ---- Smart search ----
+
+		/**
+		 * @param {string} query free-text description
+		 * @param {object} filters { personIds, takenAfter, takenBefore, albumId, folder, ocr, make, model, type, similarAssetId }
+		 */
+		async fetchSearchAssets(query, filters = {}) {
+			const generation = ++this.searchRequestGeneration
+			this.searchQuery = query
+			this.searchFilters = { ...filters, personIds: [...(filters.personIds ?? [])] }
+			this.searchAssets = []
+			this.searchNextPage = null
+			this.searchLoadingMore = false
+			this.searchError = null
+			this.searchMoreError = null
+			const hasFilter = Object.values(this.searchFilters).some(v => Array.isArray(v) ? v.length > 0 : !!v)
+			if (!query && !hasFilter) {
+				this.searchLoading = false
+				return
+			}
+			// Own flag: the shared `loading` belongs to whichever other view is fetching.
+			this.searchLoading = true
+			try {
+				const response = await searchSmart(query, 1, this.searchFilters)
+				if (generation !== this.searchRequestGeneration) return
+				this.searchAssets = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				this.searchNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.searchRequestGeneration) return
+				const isTimeout = e.code === 'ECONNABORTED' || e.message?.includes('timeout')
+				if (e.response?.status === 409 && e.response?.data?.error === 'not_indexed') {
+					this.searchError = t('integration_immich', 'This photo is not ready for "Find similar" yet. Try again once Immich has finished processing it.')
+					return
+				}
+				this.searchError = isTimeout
+					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
+					: (e.response?.data?.error || e.message)
+			} finally {
+				if (generation === this.searchRequestGeneration) this.searchLoading = false
+			}
+		},
+
+		async fetchMoreSearchAssets() {
+			if (!this.searchNextPage || this.searchLoadingMore) return
+			const generation = this.searchRequestGeneration
+			this.searchLoadingMore = true
+			this.searchMoreError = null
+			try {
+				const response = await searchSmart(this.searchQuery, this.searchNextPage, this.searchFilters)
+				if (generation !== this.searchRequestGeneration) return
+				const known = new Set(this.searchAssets.map(a => a.id))
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				this.searchAssets = this.searchAssets.concat(items.filter(a => !known.has(a.id)))
+				this.searchNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.searchRequestGeneration) return
+				// Keep the results loaded so far; the view offers to try again.
+				this.searchMoreError = e.response?.data?.error || e.message
+			} finally {
+				if (generation === this.searchRequestGeneration) this.searchLoadingMore = false
+			}
+		},
+
 		// ---- Explore ----
 
 		async fetchExplore() {
@@ -732,6 +817,9 @@ export const useImmichStore = defineStore('immich', {
 			// Remove from place assets
 			this.placeAssets = this.placeAssets.filter(a => a.id !== assetId)
 
+			// Remove from search results
+			this.searchAssets = this.searchAssets.filter(a => a.id !== assetId)
+
 			// Remove from explore data
 			this.exploreData.forEach(group => {
 				if (group.assets) {
@@ -827,6 +915,8 @@ export const useImmichStore = defineStore('immich', {
 			}
 			// Place detail
 			patchList(this.placeAssets)
+			// Search results
+			patchList(this.searchAssets)
 			// Lightbox assets
 			patchList(this.lightbox.assets)
 		},
@@ -882,6 +972,8 @@ export const useImmichStore = defineStore('immich', {
 			}
 			// Place detail
 			for (const a of state.placeAssets) map[a.id] = a
+			// Search results
+			for (const a of state.searchAssets) map[a.id] = a
 			// Partner buckets may omit ownerId; retain their known ownership even
 			// when another cache also contains the asset without that metadata.
 			for (const [partnerId, buckets] of Object.entries(state.partnerAssets)) {

@@ -3,6 +3,7 @@ js/
 vendor/
 build/
 .php-cs-fixer.cache
+.phpunit.result.cache
 
 # OS
 .DS_Store

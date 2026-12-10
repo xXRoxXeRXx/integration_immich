@@ -5,6 +5,13 @@
 <template>
 	<NcAppNavigation>
 		<NcAppNavigationList>
+			<NcAppNavigationItem :name="t('integration_immich', 'Search')"
+				:to="{ name: 'search' }"
+				:active="$route.name === 'search'">
+				<template #icon>
+					<MagnifyIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'All media')"
 				:to="{ name: 'timeline' }"
 				:active="$route.name === 'timeline'">
@@ -123,6 +130,7 @@ import AccountGroupIcon from 'vue-material-design-icons/FaceWomanShimmerOutline.
 import AccountMultipleIcon from 'vue-material-design-icons/AccountMultiple.vue'
 import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import CompassIcon from 'vue-material-design-icons/Telescope.vue'
+import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 
 const config = loadState('integration_immich', 'user-config', {})

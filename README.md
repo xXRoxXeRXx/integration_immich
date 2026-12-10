@@ -42,6 +42,7 @@ Timeline, albums, people, map, explore — all seamlessly integrated.
 | 👤 **People** | Face recognition — explore your library by recognized person |
 | 🗺️ **Map** | Interactive map of all geotagged photos with cluster markers |
 | 🔍 **Explore** | Browse by city, country, state, object or tag |
+| 🔎 **Search** | Find photos by describing them in your own words (Immich's smart search), by people, or both; narrow by date, album, folder, text in the photo, camera and photo/video, or find photos similar to one from the lightbox |
 | 🔎 **Lightbox** | Full-screen viewer with keyboard navigation, pinch-to-zoom and EXIF metadata panel |
 | ⭐ **Favorites** | Mark and unmark photos as favorites directly from Nextcloud |
 | 🗄️ **Archive** | Browse archived photos and videos; archive or unarchive a selection |
@@ -142,7 +143,7 @@ When creating an API key in Immich (*Account Settings → API Keys → New API k
 | `albumAsset.delete` | Remove assets from albums |
 | `asset.delete` | Delete assets from Immich (moves to trash if enabled) |
 | `asset.download` | Download originals and archives to Nextcloud |
-| `asset.read` | Timeline, asset details, EXIF metadata |
+| `asset.read` | Timeline, asset details, EXIF metadata, search |
 | `asset.update` | Mark / unmark favorites, archive, move into the Locked Folder |
 | `asset.upload` | Upload files from Nextcloud to Immich |
 | `asset.view` | Thumbnails and video streaming |

@@ -104,6 +104,25 @@ export function searchByLocation(field, value) {
 	return axios.get(`${baseUrl}/search/location`, { params: { field, value } })
 }
 
+/**
+ * @param {string} query free-text description ('' = filters only)
+ * @param {number|string} page
+ * @param {object} filters see SEARCH_FILTER_KEYS in store/immich.js
+ */
+export function searchSmart(query, page = 1, filters = {}) {
+	const params = { query, page }
+	if (filters.personIds?.length > 0) params.personIds = filters.personIds.join(',')
+	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'folder', 'ocr', 'make', 'model', 'type']) {
+		if (filters[key]) params[key] = filters[key]
+	}
+	if (filters.similarAssetId) params.similar = filters.similarAssetId
+	return axios.get(`${baseUrl}/search/smart`, { params })
+}
+
+export function getSearchCameras() {
+	return axios.get(`${baseUrl}/search/cameras`)
+}
+
 export function getExplore() {
 	return axios.get(`${baseUrl}/explore`)
 }

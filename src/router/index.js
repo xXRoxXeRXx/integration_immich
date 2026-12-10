@@ -10,6 +10,7 @@ import PeopleView from '../components/PeopleView.vue'
 import PersonDetailView from '../components/PersonDetailView.vue'
 import MapView from '../components/MapView.vue'
 import ExploreView from '../components/ExploreView.vue'
+import SearchView from '../components/SearchView.vue'
 import PlaceDetailView from '../components/PlaceDetailView.vue'
 import FoldersView from '../components/FoldersView.vue'
 import PartnersView from '../components/PartnersView.vue'
@@ -27,6 +28,15 @@ const routes = [
 	{ path: '/people', name: 'people', component: PeopleView },
 	{ path: '/people/:id', name: 'person-detail', component: PersonDetailView, props: true },
 	{ path: '/map', name: 'map', component: MapView },
+	{ path: '/search', name: 'search', component: SearchView, props: route => ({
+		query: typeof route.query.q === 'string' ? route.query.q : '',
+		people: typeof route.query.p === 'string' ? route.query.p.split(',').filter(Boolean) : [],
+		// Further filters: date (this-year, last-year, last-30-days, custom), from, to (YYYY-MM-DD, custom range),
+		// album, folder, ocr, make, model, type; similar = "find similar" asset id
+		filters: Object.fromEntries(['date', 'from', 'to', 'album', 'folder', 'ocr', 'make', 'model', 'type', 'similar']
+			.filter(key => typeof route.query[key] === 'string' && route.query[key] !== '')
+			.map(key => [key, route.query[key]])),
+	}) },
 	{ path: '/explore', name: 'explore', component: ExploreView },
 	{ path: '/explore/:field/:value', name: 'place-detail', component: PlaceDetailView, props: true },
 	{ path: '/folders', name: 'folders', component: FoldersView },

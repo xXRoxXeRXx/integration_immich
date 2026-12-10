@@ -37,6 +37,12 @@ class ImmichService {
     /** Max monthly buckets fetched in a single bulk person-assets request (~2 years). */
     private const MAX_PERSON_BUCKETS = 24;
 
+    /** Results per page for the free-text (smart) search. */
+    public const SMART_SEARCH_PAGE_SIZE = 100;
+
+    /** Max people that can be combined in one search. */
+    public const SMART_SEARCH_MAX_PEOPLE = 10;
+
     /** Shown in Immich's list of the person's devices for the Locked Folder's session. */
     private const SESSION_DEVICE = ['devicemodel' => 'Nextcloud', 'devicetype' => 'integration_immich', 'User-Agent' => 'Nextcloud integration_immich'];
 
@@ -686,6 +692,259 @@ class ImmichService {
         return $result['assets']['items'] ?? [];
     }
 
+    /** Max results for a description search combined with a folder filter (no paging there). */
+    public const SMART_SEARCH_FILTERED_SIZE = 500;
+
+    /** How long the Immich server version and the camera list are cached (seconds). */
+    private const SERVER_VERSION_CACHE_TTL = 3600;
+    private const CAMERAS_CACHE_TTL = 3600;
+    /** How long an unknown server version or an incomplete camera list is cached (seconds). */
+    private const INCOMPLETE_CACHE_TTL = 300;
+    /** Timeout of the small lookups for the search (version, camera models), in seconds. */
+    private const LOOKUP_TIMEOUT = 10;
+    /** The camera list asks for at most this many makes, and stops after this many seconds. */
+    private const MAX_CAMERA_MAKES = 100;
+    private const CAMERAS_TIME_BUDGET = 20;
+
+    /**
+     * Search assets by a free-text description ("smart search", CLIP) via
+     * Immich's POST /search/smart, optionally narrowed by filters. Results are
+     * ranked by similarity, so there is always a "next page"; the frontend
+     * loads further pages on demand. Without text, POST /search/metadata is
+     * used instead (newest first), because smart search needs a text.
+     * Both include partner-shared assets that are shown in the timeline.
+     *
+     * Filters (all optional): personIds (photo shows all of them), takenAfter /
+     * takenBefore (ISO-8601 instants, after inclusive, before exclusive), albumId,
+     * folder (part of the file path), ocr (text in the photo), make, model (camera),
+     * type (IMAGE|VIDEO), similarAssetId ("find similar": ranks by that photo's
+     * embedding instead of a text).
+     *
+     * A folder filter together with a description (or "find similar") is not part
+     * of the classic smart search request. Immich 3.2+ takes it in the newer
+     * `filter` request shape; older servers would silently drop that object (and
+     * with it every other filter), so there the classic request is sent and the
+     * folder is matched here instead. Neither has paging: up to
+     * SMART_SEARCH_FILTERED_SIZE best matches are returned in one go.
+     *
+     * @return array{items: array, nextPage: ?string}
+     */
+    public function searchSmart(string $query, int $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE, array $filters = []): array {
+        $similar = (string)($filters['similarAssetId'] ?? '');
+        // What the results are ranked by: a photo ("find similar") or the text.
+        $ranking = $similar !== '' ? ['queryAssetId' => $similar] : ($query !== '' ? ['query' => $query] : []);
+        $folder = (string)($filters['folder'] ?? '');
+
+        if ($ranking !== [] && $folder !== '') {
+            if ($this->serverSupportsSearchFilter()) {
+                $result = $this->request('POST', '/search/smart', ['body' => $ranking + [
+                    'size'   => self::SMART_SEARCH_FILTERED_SIZE,
+                    'filter' => $this->buildSearchFilter($filters),
+                ]]);
+                return ['items' => $result['assets']['items'] ?? [], 'nextPage' => null];
+            }
+            $flatFilters = $filters;
+            unset($flatFilters['folder']);
+            $result = $this->request('POST', '/search/smart', ['body' => $ranking + [
+                'page'       => 1,
+                'size'       => self::SMART_SEARCH_FILTERED_SIZE,
+                'visibility' => 'timeline',
+            ] + $this->buildFlatSearchFilters($flatFilters)]);
+            $items = array_values(array_filter(
+                (array)($result['assets']['items'] ?? []),
+                static fn($asset): bool => is_array($asset) && self::pathContains((string)($asset['originalPath'] ?? ''), $folder)
+            ));
+            return ['items' => $items, 'nextPage' => null];
+        }
+
+        $body = [
+            'page'       => max(1, $page),
+            'size'       => $size,
+            // Same reasoning as searchByLocation(): exclude archived/locked assets on v2 and v3.
+            'visibility' => 'timeline',
+        ] + $this->buildFlatSearchFilters($filters);
+
+        if ($ranking !== []) {
+            $result = $this->request('POST', '/search/smart', ['body' => $ranking + $body]);
+        } else {
+            $body['order'] = 'desc';
+            $result = $this->request('POST', '/search/metadata', ['body' => $body]);
+        }
+        $nextPage = $result['assets']['nextPage'] ?? null;
+        return [
+            'items'    => $result['assets']['items'] ?? [],
+            'nextPage' => $nextPage === null ? null : (string)$nextPage,
+        ];
+    }
+
+    /** Case-insensitive "path contains", like Immich's own originalPath match. */
+    private static function pathContains(string $path, string $needle): bool {
+        return mb_stripos($path, $needle) !== false;
+    }
+
+    /**
+     * Immich matches originalPath with ILIKE '%' || value || '%', so `%` and `_`
+     * typed by the user would act as wildcards. Escape them (and the escape char).
+     */
+    private static function escapeLike(string $value): string {
+        return strtr($value, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']);
+    }
+
+    /**
+     * Whether the Immich server understands the `filter` request shape of
+     * /search/smart (added in 3.2). Uses the public GET /server/version and
+     * caches it per server URL; if the version cannot be read, the classic
+     * request is used, which every supported version understands.
+     */
+    private function serverSupportsSearchFilter(): bool {
+        $cache = $this->cacheFactory->createLocal(Application::APP_ID);
+        $cacheKey = 'server_version_' . md5($this->getServerUrl());
+        $version = $cache->get($cacheKey);
+        if (!is_array($version)) {
+            try {
+                $answer = $this->request('GET', '/server/version', ['anonymous' => true, 'timeout' => self::LOOKUP_TIMEOUT]);
+            } catch (\Exception $e) {
+                $answer = [];
+            }
+            if (isset($answer['major'], $answer['minor'])) {
+                $version = ['major' => (int)$answer['major'], 'minor' => (int)$answer['minor']];
+                $cache->set($cacheKey, $version, self::SERVER_VERSION_CACHE_TTL);
+            } else {
+                // Unknown (blocked, failing or too old to say): remember that for a
+                // while, so each search does not wait for the version again.
+                $version = ['unknown' => true];
+                $cache->set($cacheKey, $version, self::INCOMPLETE_CACHE_TTL);
+            }
+        }
+        if (!isset($version['major'], $version['minor'])) {
+            return false;
+        }
+        return $version['major'] > 3 || ($version['major'] === 3 && $version['minor'] >= 2);
+    }
+
+    /** Filters in the classic (flat) request shape, understood by Immich v2 and v3. */
+    private function buildFlatSearchFilters(array $f): array {
+        $body = [];
+        if (!empty($f['personIds'])) {
+            $body['personIds'] = array_values($f['personIds']);
+        }
+        if (!empty($f['takenAfter'])) {
+            $body['takenAfter'] = $f['takenAfter'];
+        }
+        if (!empty($f['takenBefore'])) {
+            // takenBefore is exclusive here, but Immich's flat field compares with <=,
+            // so a photo taken exactly at the end (e.g. a scan dated midnight) would match.
+            $body['takenBefore'] = self::oneMillisecondBefore((string)$f['takenBefore']);
+        }
+        if (!empty($f['albumId'])) {
+            $body['albumIds'] = [$f['albumId']];
+        }
+        if (!empty($f['folder'])) {
+            // only /search/metadata knows this flat field
+            $body['originalPath'] = self::escapeLike($f['folder']);
+        }
+        foreach (['ocr', 'make', 'model', 'type'] as $key) {
+            if (!empty($f[$key])) {
+                $body[$key] = $f[$key];
+            }
+        }
+        return $body;
+    }
+
+    /** The instant 1 ms before an ISO-8601 instant, in UTC; unparsable values are kept. */
+    private static function oneMillisecondBefore(string $instant): string {
+        try {
+            $date = new \DateTimeImmutable($instant);
+        } catch (\Exception $e) {
+            return $instant;
+        }
+        return $date->setTimezone(new \DateTimeZone('UTC'))->modify('-1 millisecond')->format('Y-m-d\\TH:i:s.v\\Z');
+    }
+
+    /** Filters in Immich's newer `filter` request shape (v3.2+). */
+    private function buildSearchFilter(array $f): array {
+        $filter = ['visibility' => ['eq' => 'timeline']];
+        if (!empty($f['personIds'])) {
+            $filter['personIds'] = ['all' => array_values($f['personIds'])];
+        }
+        $takenAt = [];
+        if (!empty($f['takenAfter'])) {
+            $takenAt['gte'] = $f['takenAfter'];
+        }
+        if (!empty($f['takenBefore'])) {
+            $takenAt['lt'] = $f['takenBefore'];
+        }
+        if ($takenAt !== []) {
+            $filter['takenAt'] = $takenAt;
+        }
+        if (!empty($f['albumId'])) {
+            $filter['albumIds'] = ['any' => [$f['albumId']]];
+        }
+        if (!empty($f['folder'])) {
+            $filter['originalPath'] = ['like' => self::escapeLike($f['folder'])];
+        }
+        if (!empty($f['ocr'])) {
+            $filter['ocr'] = ['matches' => $f['ocr']];
+        }
+        foreach (['make', 'model', 'type'] as $key) {
+            if (!empty($f[$key])) {
+                $filter[$key] = ['eq' => $f[$key]];
+            }
+        }
+        return $filter;
+    }
+
+    /**
+     * Camera make/model pairs of the photos the user can see (own and partner-shared),
+     * for the camera filter of the search. Cached per user; a make whose models
+     * cannot be loaded is skipped instead of failing the whole list.
+     *
+     * Immich has one request per make, so the lookups are bounded: each has a short
+     * timeout, and after MAX_CAMERA_MAKES makes or CAMERAS_TIME_BUDGET seconds the
+     * rest is skipped. An incomplete list is cached for a few minutes, so opening
+     * the filters again does not repeat the whole chain.
+     *
+     * @return list<array{make: string, model: string}>
+     */
+    public function getCameras(): array {
+        $cache = $this->cacheFactory->createLocal(Application::APP_ID);
+        $cacheKey = 'cameras_' . $this->getUserId() . '_' . md5($this->getServerUrl());
+        $cached = $cache->get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
+        $cameras = [];
+        $complete = true;
+        $makes = $this->request('GET', '/search/suggestions', ['query' => ['type' => 'camera-make']]);
+        $makes = array_values(array_filter((array)$makes, 'is_string'));
+        if (count($makes) > self::MAX_CAMERA_MAKES) {
+            $makes = array_slice($makes, 0, self::MAX_CAMERA_MAKES);
+            $complete = false;
+        }
+        $deadline = microtime(true) + self::CAMERAS_TIME_BUDGET;
+        foreach ($makes as $make) {
+            if (microtime(true) > $deadline) {
+                $complete = false;
+                break;
+            }
+            try {
+                $models = $this->request('GET', '/search/suggestions', [
+                    'query'   => ['type' => 'camera-model', 'make' => $make],
+                    'timeout' => self::LOOKUP_TIMEOUT,
+                ]);
+            } catch (\Exception $e) {
+                $complete = false;
+                continue;
+            }
+            foreach (array_filter((array)$models, 'is_string') as $model) {
+                $cameras[] = ['make' => $make, 'model' => $model];
+            }
+        }
+        usort($cameras, static fn(array $a, array $b): int => strcasecmp($a['make'] . ' ' . $a['model'], $b['make'] . ' ' . $b['model']));
+        $cache->set($cacheKey, $cameras, $complete ? self::CAMERAS_CACHE_TTL : self::INCOMPLETE_CACHE_TTL);
+        return $cameras;
+    }
+
     // ---- Explore ----
 
     public function getExplore(): array {
@@ -937,7 +1196,7 @@ class ImmichService {
             ],
             // Prevent the worker from hanging indefinitely if Immich is slow or
             // unresponsive. 60 s should be generous even for large timeline buckets.
-            'timeout' => 60,
+            'timeout' => (int)($options['timeout'] ?? 60),
             // Do not throw exceptions for 4xx/5xx — we handle status codes ourselves.
             'http_errors' => false,
         ];

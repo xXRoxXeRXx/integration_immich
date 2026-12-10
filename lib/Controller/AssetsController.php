@@ -366,6 +366,150 @@ class AssetsController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
+    public function searchSmart(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+
+        $query = trim((string)$this->request->getParam('query', ''));
+        if (mb_strlen($query) > 500) {
+            return new JSONResponse(['error' => 'query is too long'], Http::STATUS_BAD_REQUEST);
+        }
+        // Optional people filter: comma-separated Immich person IDs. A photo must show all of them.
+        $personIds = [];
+        $personParam = trim((string)$this->request->getParam('personIds', ''));
+        if ($personParam !== '') {
+            $personIds = array_values(array_unique(array_filter(array_map('trim', explode(',', $personParam)))));
+            if (count($personIds) > ImmichService::SMART_SEARCH_MAX_PEOPLE) {
+                return new JSONResponse(['error' => 'too many people'], Http::STATUS_BAD_REQUEST);
+            }
+            foreach ($personIds as $personId) {
+                if (!preg_match(ImmichService::UUID_PATTERN, $personId)) {
+                    return new JSONResponse(['error' => 'Invalid person ID format'], Http::STATUS_BAD_REQUEST);
+                }
+            }
+        }
+        $filters = ['personIds' => $personIds];
+
+        // Date range: ISO-8601 instants, takenAfter inclusive and takenBefore exclusive.
+        // The frontend computes them in the user's local time zone; they are sent to Immich in UTC.
+        foreach (['takenAfter', 'takenBefore'] as $key) {
+            $value = trim((string)$this->request->getParam($key, ''));
+            if ($value === '') {
+                continue;
+            }
+            $date = self::parseSearchDate($value);
+            if ($date === null) {
+                return new JSONResponse(['error' => 'Invalid date'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters[$key] = $date;
+        }
+        if (isset($filters['takenAfter'], $filters['takenBefore']) && $filters['takenAfter'] > $filters['takenBefore']) {
+            [$filters['takenAfter'], $filters['takenBefore']] = [$filters['takenBefore'], $filters['takenAfter']];
+        }
+
+        $albumId = trim((string)$this->request->getParam('albumId', ''));
+        if ($albumId !== '') {
+            if (!preg_match(ImmichService::UUID_PATTERN, $albumId)) {
+                return new JSONResponse(['error' => 'Invalid album ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['albumId'] = $albumId;
+        }
+
+        // Free-text filters: folder (part of the file path), text in the photo (OCR), camera.
+        foreach (['folder' => 200, 'ocr' => 200, 'make' => 100, 'model' => 100] as $key => $maxLength) {
+            $value = trim((string)$this->request->getParam($key, ''));
+            if ($value === '') {
+                continue;
+            }
+            if (mb_strlen($value) > $maxLength) {
+                return new JSONResponse(['error' => $key . ' is too long'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters[$key] = $value;
+        }
+
+        $type = (string)$this->request->getParam('type', '');
+        if ($type !== '') {
+            if (!in_array($type, ['IMAGE', 'VIDEO'], true)) {
+                return new JSONResponse(['error' => 'Invalid type'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['type'] = $type;
+        }
+
+        // "Find similar": use this photo's search embedding instead of a text.
+        $similar = trim((string)$this->request->getParam('similar', ''));
+        if ($similar !== '') {
+            if (!preg_match(ImmichService::UUID_PATTERN, $similar)) {
+                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            // Results are ranked either by the photo or by the text, not both.
+            if ($query !== '') {
+                return new JSONResponse(['error' => 'query and similar cannot be combined'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['similarAssetId'] = $similar;
+        }
+
+        if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
+            return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
+        }
+        $page = max(1, (int)$this->request->getParam('page', '1'));
+
+        try {
+            $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $filters);
+            return new JSONResponse($data);
+        } catch (ImmichHttpException $e) {
+            // Immich answers 400 "Asset … has no embedding" for photos it has not indexed yet.
+            if ($e->getStatus() === 400 && str_contains($e->getMessage(), 'embedding')) {
+                return new JSONResponse(['error' => 'not_indexed'], Http::STATUS_CONFLICT);
+            }
+            return $this->errorResponse('search smart', $e);
+        } catch (\Exception $e) {
+            return $this->errorResponse('search smart', $e);
+        }
+    }
+
+    /**
+     * An ISO-8601 date-time with a time zone (e.g. 2024-01-01T00:00:00.000+02:00 or …Z),
+     * normalised to UTC as Immich expects it; null if invalid or outside 1800–2200.
+     */
+    private static function parseSearchDate(string $value): ?string {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/', $value)) {
+            return null;
+        }
+        try {
+            $date = new \DateTimeImmutable($value);
+        } catch (\Exception $e) {
+            return null;
+        }
+        $utc = $date->setTimezone(new \DateTimeZone('UTC'));
+        $year = (int)$utc->format('Y');
+        if ($year < 1800 || $year > 2200) {
+            return null;
+        }
+        return $utc->format('Y-m-d\\TH:i:s.v\\Z');
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function searchCameras(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+        try {
+            return new JSONResponse($this->immichService->getCameras());
+        } catch (\Exception $e) {
+            return $this->errorResponse('search cameras', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function explore(): JSONResponse {
         if (!$this->immichService->isConfigured()) {
             return new JSONResponse(

@@ -223,8 +223,15 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame([], $service->getTimelineBucket('2026-10-01T00:00:00.000Z', withPartners: true));
 	}
 
-	/** @param array<string, string> $values further settings (an account's sign-in) */
-	private function serviceWithClient(\OCP\Http\Client\IClient $client, array $values = []): ImmichService {
+	/**
+	 * @param array<string, string> $values further settings (an account's sign-in)
+	 * @param ?\OCP\ICache $cache the app's local cache (default: a mock that stores nothing)
+	 */
+	private function serviceWithClient(\OCP\Http\Client\IClient $client, array $values = [], ?\OCP\ICache $cache = null): ImmichService {
+		$cacheFactory = $this->createMock(ICacheFactory::class);
+		if ($cache !== null) {
+			$cacheFactory->method('createLocal')->willReturn($cache);
+		}
 		$clientService = $this->createMock(IClientService::class);
 		$clientService->method('newClient')->willReturn($client);
 		$this->config->method('getUserValue')->willReturnCallback(
@@ -240,7 +247,7 @@ class ImmichServiceTest extends TestCase {
 			$this->userSession,
 			$this->createMock(LoggerInterface::class),
 			$this->crypto,
-			$this->createMock(ICacheFactory::class),
+			$cacheFactory,
 		);
 	}
 
@@ -598,5 +605,276 @@ class ImmichServiceTest extends TestCase {
 		$this->config->method('getAppValue')->willReturn('oauth');
 
 		$this->assertSame('api_key', $this->service->getDefaultAuthMethod());
+	}
+
+	/**
+	 * Captures the JSON bodies of POST requests.
+	 * @param list<string> $responses one response body per request
+	 * @param list<array{0: string, 1: array}> $requests filled with [url, decoded body]
+	 * @param ?string $version body of GET /server/version (null: the request fails)
+	 * @param list<string> $getUrls filled with the URLs of GET requests
+	 */
+	private function capturingPostClient(array $responses, array &$requests, ?string $version = null, array &$getUrls = []): \OCP\Http\Client\IClient {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(
+			function (string $url) use ($version, &$getUrls): \OCP\Http\Client\IResponse {
+				$getUrls[] = $url;
+				if ($url === 'https://photos.example.com/api/server/version' && $version !== null) {
+					return $this->okResponse($version);
+				}
+				$response = $this->createMock(\OCP\Http\Client\IResponse::class);
+				$response->method('getStatusCode')->willReturn(404);
+				$response->method('getBody')->willReturn('{}');
+				return $response;
+			}
+		);
+		$client->method('post')->willReturnCallback(
+			function (string $url, array $options) use (&$requests, &$responses): \OCP\Http\Client\IResponse {
+				$requests[] = [$url, json_decode($options['body'], true)];
+				return $this->okResponse(array_shift($responses) ?? '{}');
+			}
+		);
+		return $client;
+	}
+
+	public function testSmartSearchSendsTextAndFlatFilters(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[{"id":"x"}],"nextPage":"2"}}'], $requests));
+
+		$result = $service->searchSmart('beach', 1, 100, [
+			'personIds' => ['p1', 'p2'],
+			'takenAfter' => '2017-12-31T22:00:00.000Z',
+			'takenBefore' => '2020-12-31T22:00:00.000Z',
+			'albumId' => 'a1',
+			'ocr' => 'Welcome',
+			'make' => 'Canon',
+			'model' => 'EOS 5D',
+			'type' => 'IMAGE',
+		]);
+
+		$this->assertSame(['items' => [['id' => 'x']], 'nextPage' => '2'], $result);
+		$this->assertSame('https://photos.example.com/api/search/smart', $requests[0][0]);
+		$this->assertEquals([
+			'query' => 'beach',
+			'page' => 1,
+			'size' => 100,
+			'visibility' => 'timeline',
+			'personIds' => ['p1', 'p2'],
+			'takenAfter' => '2017-12-31T22:00:00.000Z',
+			// the flat field is inclusive (<=), the range end is not
+			'takenBefore' => '2020-12-31T21:59:59.999Z',
+			'albumIds' => ['a1'],
+			'ocr' => 'Welcome',
+			'make' => 'Canon',
+			'model' => 'EOS 5D',
+			'type' => 'IMAGE',
+		], $requests[0][1]);
+	}
+
+	public function testSearchWithoutTextUsesMetadataSearchNewestFirst(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[],"nextPage":null}}'], $requests));
+
+		$result = $service->searchSmart('', 3, 100, ['personIds' => ['p1'], 'folder' => 'Holidays_2018 100%']);
+
+		$this->assertSame(['items' => [], 'nextPage' => null], $result);
+		$this->assertSame('https://photos.example.com/api/search/metadata', $requests[0][0]);
+		$this->assertEquals([
+			'page' => 3,
+			'size' => 100,
+			'visibility' => 'timeline',
+			'personIds' => ['p1'],
+			// Immich matches it as ILIKE '%…%'; the user's % and _ are not wildcards
+			'originalPath' => 'Holidays\\_2018 100\\%',
+			'order' => 'desc',
+		], $requests[0][1]);
+	}
+
+	/** @return array<string, array{0: string}> */
+	public static function serverVersionsWithSearchFilterProvider(): array {
+		return [
+			'3.2' => ['{"major":3,"minor":2,"patch":0}'],
+			'4.0' => ['{"major":4,"minor":0,"patch":1,"prerelease":null}'],
+		];
+	}
+
+	/** @dataProvider serverVersionsWithSearchFilterProvider */
+	public function testSmartSearchWithAFolderUsesTheFilterShapeWithoutPaging(string $version): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[],"nextPage":"2"}}'], $requests, $version));
+
+		$result = $service->searchSmart('beach', 1, 100, ['personIds' => ['p1'], 'takenAfter' => '2017-12-31T22:00:00.000Z', 'folder' => 'Holidays', 'type' => 'VIDEO']);
+
+		$this->assertNull($result['nextPage']);
+		$this->assertEquals([
+			'query' => 'beach',
+			'size' => ImmichService::SMART_SEARCH_FILTERED_SIZE,
+			'filter' => [
+				'visibility' => ['eq' => 'timeline'],
+				'personIds' => ['all' => ['p1']],
+				'takenAt' => ['gte' => '2017-12-31T22:00:00.000Z'],
+				'originalPath' => ['like' => 'Holidays'],
+				'type' => ['eq' => 'VIDEO'],
+			],
+		], $requests[0][1]);
+	}
+
+	/** @return array<string, array{0: ?string}> */
+	public static function serverVersionsWithoutSearchFilterProvider(): array {
+		return [
+			'3.1' => ['{"major":3,"minor":1,"patch":5}'],
+			'2.7' => ['{"major":2,"minor":7,"patch":0}'],
+			'version unknown' => [null],
+		];
+	}
+
+	/** @dataProvider serverVersionsWithoutSearchFilterProvider */
+	public function testSmartSearchWithAFolderOnOlderServersMatchesTheFolderHere(?string $version): void {
+		$requests = [];
+		$items = '{"assets":{"items":['
+			. '{"id":"a","originalPath":"/photos/Holidays 2018/IMG_1.jpg"},'
+			. '{"id":"b","originalPath":"/photos/Work/IMG_2.jpg"},'
+			. '{"id":"c","originalPath":"/photos/old holidays/IMG_3.jpg"}'
+			. '],"nextPage":"2"}}';
+		$service = $this->serviceWithClient($this->capturingPostClient([$items], $requests, $version));
+
+		$result = $service->searchSmart('beach', 1, 100, ['personIds' => ['p1'], 'folder' => 'holidays', 'type' => 'VIDEO']);
+
+		$this->assertSame(['a', 'c'], array_column($result['items'], 'id'));
+		$this->assertNull($result['nextPage']);
+		$this->assertEquals([
+			'query' => 'beach',
+			'page' => 1,
+			'size' => ImmichService::SMART_SEARCH_FILTERED_SIZE,
+			'visibility' => 'timeline',
+			'personIds' => ['p1'],
+			'type' => 'VIDEO',
+		], $requests[0][1]);
+	}
+
+	public function testServerVersionIsAskedOnceAndCached(): void {
+		$stored = [];
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturnCallback(function (string $key) use (&$stored) {
+			return $stored[$key] ?? null;
+		});
+		$cache->method('set')->willReturnCallback(function (string $key, $value) use (&$stored): bool {
+			$stored[$key] = $value;
+			return true;
+		});
+		$requests = [];
+		$getUrls = [];
+		$client = $this->capturingPostClient(['{"assets":{"items":[]}}', '{"assets":{"items":[]}}'], $requests, '{"major":3,"minor":4,"patch":0}', $getUrls);
+		$service = $this->serviceWithClient($client, [], $cache);
+
+		$service->searchSmart('beach', 1, 100, ['folder' => 'Holidays']);
+		$service->searchSmart('forest', 1, 100, ['folder' => 'Holidays']);
+
+		$this->assertSame(['https://photos.example.com/api/server/version'], $getUrls);
+		$this->assertArrayHasKey('filter', $requests[1][1]);
+	}
+
+	public function testAnUnknownServerVersionIsCachedForAWhile(): void {
+		$stored = [];
+		$ttls = [];
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturnCallback(function (string $key) use (&$stored) {
+			return $stored[$key] ?? null;
+		});
+		$cache->method('set')->willReturnCallback(function (string $key, $value, int $ttl = 0) use (&$stored, &$ttls): bool {
+			$stored[$key] = $value;
+			$ttls[] = $ttl;
+			return true;
+		});
+		$requests = [];
+		$getUrls = [];
+		// The version request fails (404).
+		$client = $this->capturingPostClient(['{"assets":{"items":[]}}', '{"assets":{"items":[]}}'], $requests, null, $getUrls);
+		$service = $this->serviceWithClient($client, [], $cache);
+
+		$service->searchSmart('beach', 1, 100, ['folder' => 'Holidays']);
+		$service->searchSmart('forest', 1, 100, ['folder' => 'Holidays']);
+
+		$this->assertSame(['https://photos.example.com/api/server/version'], $getUrls);
+		$this->assertArrayNotHasKey('filter', $requests[1][1]);
+		$this->assertSame([300], $ttls);
+	}
+
+	public function testFindSimilarRanksByThePhotoInsteadOfText(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[]}}'], $requests));
+
+		$service->searchSmart('', 1, 100, ['similarAssetId' => 'asset-1', 'personIds' => []]);
+
+		$this->assertSame('https://photos.example.com/api/search/smart', $requests[0][0]);
+		$this->assertSame('asset-1', $requests[0][1]['queryAssetId']);
+		$this->assertArrayNotHasKey('query', $requests[0][1]);
+		$this->assertArrayNotHasKey('personIds', $requests[0][1]);
+	}
+
+	public function testGetCamerasListsMakeAndModelPairsSorted(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(fn(string $url): \OCP\Http\Client\IResponse => $this->okResponse(match ($url) {
+			'https://photos.example.com/api/search/suggestions?type=camera-make' => '["samsung","Canon",null]',
+			'https://photos.example.com/api/search/suggestions?type=camera-model&make=Canon' => '["EOS 5D"]',
+			'https://photos.example.com/api/search/suggestions?type=camera-model&make=samsung' => '["SM-G990B","SM-A546B"]',
+		}));
+
+		$this->assertSame([
+			['make' => 'Canon', 'model' => 'EOS 5D'],
+			['make' => 'samsung', 'model' => 'SM-A546B'],
+			['make' => 'samsung', 'model' => 'SM-G990B'],
+		], $this->serviceWithClient($client)->getCameras());
+	}
+
+	public function testGetCamerasSkipsAMakeThatFailsAndCachesTheGapBriefly(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url): \OCP\Http\Client\IResponse {
+			if ($url === 'https://photos.example.com/api/search/suggestions?type=camera-model&make=samsung') {
+				$response = $this->createMock(\OCP\Http\Client\IResponse::class);
+				$response->method('getStatusCode')->willReturn(500);
+				$response->method('getBody')->willReturn('{}');
+				return $response;
+			}
+			return $this->okResponse(match ($url) {
+				'https://photos.example.com/api/search/suggestions?type=camera-make' => '["samsung","Canon"]',
+				'https://photos.example.com/api/search/suggestions?type=camera-model&make=Canon' => '["EOS 5D"]',
+			});
+		});
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturn(null);
+		// Not the full hour: the missing make is asked for again in a few minutes.
+		$cache->expects($this->once())->method('set')->with($this->anything(), [['make' => 'Canon', 'model' => 'EOS 5D']], 300);
+
+		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $this->serviceWithClient($client, [], $cache)->getCameras());
+	}
+
+	public function testGetCamerasAsksForAtMost100Makes(): void {
+		$makes = array_map(fn(int $i): string => 'Make' . $i, range(1, 105));
+		$modelUrls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use ($makes, &$modelUrls): \OCP\Http\Client\IResponse {
+			if ($url === 'https://photos.example.com/api/search/suggestions?type=camera-make') {
+				return $this->okResponse(json_encode($makes));
+			}
+			$modelUrls[] = $url;
+			$this->assertSame(10, $options['timeout']);
+			return $this->okResponse('["X"]');
+		});
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturn(null);
+		$cache->expects($this->once())->method('set')->with($this->anything(), $this->anything(), 300);
+
+		$this->assertCount(100, $this->serviceWithClient($client, [], $cache)->getCameras());
+		$this->assertCount(100, $modelUrls);
+	}
+
+	public function testGetCamerasComesFromTheCache(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->never())->method('get');
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturn([['make' => 'Canon', 'model' => 'EOS 5D']]);
+
+		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $this->serviceWithClient($client, [], $cache)->getCameras());
 	}
 }

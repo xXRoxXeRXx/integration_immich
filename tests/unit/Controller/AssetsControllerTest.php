@@ -617,4 +617,122 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$this->assertCount(1, $response->getData());
 	}
+
+	// --- searchSmart() / searchCameras() ---
+
+	private const PERSON_A = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+	private const PERSON_B = 'b2c3d4e5-f6a7-8901-bcde-f12345678901';
+	private const ALBUM = 'c3d4e5f6-a7b8-9012-cdef-123456789012';
+	private const ASSET = 'd4e5f6a7-b8c9-0123-def0-234567890123';
+
+	/** @param array<string, string> $params */
+	private function searchParams(array $params): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnCallback(
+			fn(string $key, $default = null) => $params[$key] ?? $default
+		);
+	}
+
+	public function testSearchSmartRequiresAQueryOrAFilter(): void {
+		$this->searchParams([]);
+		$this->immichService->expects($this->never())->method('searchSmart');
+
+		$response = $this->controller->searchSmart();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testSearchSmartPassesTextAndFilters(): void {
+		$this->searchParams([
+			'query' => '  beach ',
+			'page' => '2',
+			'personIds' => self::PERSON_A . ',' . self::PERSON_B . ',' . self::PERSON_A,
+			// swapped, and in the user's time zone
+			'takenAfter' => '2021-01-01T00:00:00.000+02:00',
+			'takenBefore' => '2018-01-01T00:00:00+02:00',
+			'albumId' => self::ALBUM,
+			'folder' => 'Holidays',
+			'ocr' => 'Welcome',
+			'make' => 'Canon',
+			'model' => 'EOS 5D',
+			'type' => 'VIDEO',
+		]);
+		$this->immichService->expects($this->once())
+			->method('searchSmart')
+			->with('beach', 2, ImmichService::SMART_SEARCH_PAGE_SIZE, [
+				'personIds' => [self::PERSON_A, self::PERSON_B],
+				'takenAfter' => '2017-12-31T22:00:00.000Z',
+				'takenBefore' => '2020-12-31T22:00:00.000Z',
+				'albumId' => self::ALBUM,
+				'folder' => 'Holidays',
+				'ocr' => 'Welcome',
+				'make' => 'Canon',
+				'model' => 'EOS 5D',
+				'type' => 'VIDEO',
+			])
+			->willReturn(['items' => [['id' => self::ASSET]], 'nextPage' => '3']);
+
+		$response = $this->controller->searchSmart();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('3', $response->getData()['nextPage']);
+	}
+
+	public function testSearchSmartWithOnlyASimilarPhoto(): void {
+		$this->searchParams(['similar' => self::ASSET]);
+		$this->immichService->expects($this->once())
+			->method('searchSmart')
+			->with('', 1, ImmichService::SMART_SEARCH_PAGE_SIZE, ['personIds' => [], 'similarAssetId' => self::ASSET])
+			->willReturn(['items' => [], 'nextPage' => null]);
+
+		$this->assertEquals(Http::STATUS_OK, $this->controller->searchSmart()->getStatus());
+	}
+
+	public static function invalidSearchParamsProvider(): array {
+		return [
+			'person id' => [['personIds' => 'not-a-uuid']],
+			'too many people' => [['personIds' => implode(',', array_map(fn(int $i) => sprintf('a1b2c3d4-e5f6-7890-abcd-%012d', $i), range(1, 11)))]],
+			'date' => [['takenAfter' => '2020']],
+			'date without time zone' => [['takenAfter' => '2020-01-01T00:00:00']],
+			'date out of range' => [['takenBefore' => '1500-01-01T00:00:00Z']],
+			'album id' => [['albumId' => 'x']],
+			'type' => [['type' => 'GIF']],
+			'similar' => [['similar' => '../etc']],
+			'text and similar' => [['query' => 'beach', 'similar' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890']],
+			'long folder' => [['folder' => str_repeat('a', 201)]],
+			'long query' => [['query' => str_repeat('a', 501)]],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidSearchParamsProvider
+	 * @param array<string, string> $params
+	 */
+	public function testSearchSmartRejectsInvalidParams(array $params): void {
+		$this->searchParams($params);
+		$this->immichService->expects($this->never())->method('searchSmart');
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->searchSmart()->getStatus());
+	}
+
+	public function testSearchSmartReports409WhenThePhotoIsNotIndexedYet(): void {
+		$this->searchParams(['similar' => self::ASSET]);
+		$this->immichService->method('searchSmart')
+			->willThrowException(new ImmichHttpException(400, 'Asset ' . self::ASSET . ' has no embedding'));
+
+		$response = $this->controller->searchSmart();
+
+		$this->assertEquals(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame(['error' => 'not_indexed'], $response->getData());
+	}
+
+	public function testSearchCamerasReturnsTheList(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getCameras')->willReturn([['make' => 'Canon', 'model' => 'EOS 5D']]);
+
+		$response = $this->controller->searchCameras();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $response->getData());
+	}
 }
