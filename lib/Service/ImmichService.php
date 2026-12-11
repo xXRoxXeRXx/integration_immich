@@ -94,13 +94,13 @@ class ImmichService {
         try {
             return $this->crypto->decrypt($stored);
         } catch (\Exception $e) {
-            // Fallback: value was stored in plaintext before encryption was added.
-            // Only treat it as plaintext when it looks like a raw key (no base64/HMAC wrapper).
-            // Log a warning so admins know re-saving the key will encrypt it properly.
-            $this->logger->warning('ICrypto decrypt failed for api_key — assuming legacy plaintext value. Re-save the key in settings to encrypt it.', [
+            // A key saved before 1.0.2 (plaintext) or encrypted with another instance secret:
+            // treat it as not set, so the user is asked to enter it again.
+            $this->logger->warning('The Immich API key could not be decrypted and is treated as not set. Save the key again in the personal settings.', [
                 'app' => Application::APP_ID,
+                'exception' => $e,
             ]);
-            return $stored;
+            return '';
         }
     }
 

@@ -8,7 +8,7 @@
 Timeline, albums, people, map, explore — all seamlessly integrated.
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](COPYING)
-[![Nextcloud](https://img.shields.io/badge/Nextcloud-30%2B-0082C9?logo=nextcloud&logoColor=white)](https://nextcloud.com)
+[![Nextcloud](https://img.shields.io/badge/Nextcloud-33%2B-0082C9?logo=nextcloud&logoColor=white)](https://nextcloud.com)
 [![Immich](https://img.shields.io/badge/Immich-compatible-4AC37C)](https://immich.app)
 
 </div>
@@ -58,7 +58,7 @@ Timeline, albums, people, map, explore — all seamlessly integrated.
 
 ## 🔧 Requirements
 
-- **Nextcloud** 27 or newer
+- **Nextcloud** 33 or newer
 - **PHP** 8.2 or newer
 - A running [Immich](https://immich.app) instance (with API access enabled)
 
