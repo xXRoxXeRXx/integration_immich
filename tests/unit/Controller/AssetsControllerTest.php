@@ -707,7 +707,7 @@ class AssetsControllerTest extends TestCase {
 			'type' => [['type' => 'GIF']],
 			'similar' => [['similar' => '../etc']],
 			'text and similar' => [['query' => 'beach', 'similar' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890']],
-			'long folder' => [['folder' => str_repeat('a', 201)]],
+			'long folder' => [['folder' => str_repeat('a', 1001)]],
 			'long query' => [['query' => str_repeat('a', 501)]],
 		];
 	}
