@@ -474,7 +474,7 @@ class AssetsController extends Controller {
         }
 
         // Free-text filters: folder (part of the file path), text in the photo (OCR), camera, place.
-        foreach (['folder' => 200, 'ocr' => 200, 'make' => 100, 'model' => 100, 'country' => 100, 'state' => 100, 'city' => 100] as $key => $maxLength) {
+        foreach (['folder' => 1000, 'ocr' => 200, 'make' => 100, 'model' => 100, 'country' => 100, 'state' => 100, 'city' => 100] as $key => $maxLength) {
             $value = trim((string)$this->request->getParam($key, ''));
             if ($value === '') {
                 continue;
@@ -546,15 +546,21 @@ class AssetsController extends Controller {
             $serverUrl = $this->immichService->getServerUrl();
             $refresh = $this->request->getParam('refresh') === '1';
             $stored = $this->folderStore?->load($userId, $serverUrl);
-            if ($refresh || $stored === null) {
-                $folders = $this->immichService->collectTimelineFolders();
-                if ($folders !== null) {
-                    $stored = ['folders' => $folders, 'time' => time()];
-                    $this->folderStore?->save($userId, $serverUrl, $folders, $stored['time']);
+            $resume = $stored !== null && $stored['nextPage'] !== null;
+            if ($refresh || $stored === null || $resume) {
+                // A list left unfinished (time budget) is continued; a refresh starts anew.
+                $collected = $resume && !$refresh
+                    ? $this->immichService->collectTimelineFolders($stored['nextPage'], $stored['folders'])
+                    : $this->immichService->collectTimelineFolders();
+                if ($collected !== null) {
+                    $time = $resume && !$refresh ? $stored['time'] : time();
+                    $stored = ['folders' => $collected['folders'], 'time' => $time, 'nextPage' => $collected['nextPage']];
+                    $this->folderStore?->save($userId, $serverUrl, $stored['folders'], $time, $stored['nextPage']);
                 }
             }
-            $stale = !$refresh && $stored !== null && time() - $stored['time'] > SearchFolderStore::MAX_AGE;
-            return new JSONResponse($this->immichService->getFolderSuggestions($stored['folders'] ?? []) + ['stale' => $stale]);
+            $complete = $stored === null || $stored['nextPage'] === null;
+            $stale = !$refresh && $complete && $stored !== null && time() - $stored['time'] > SearchFolderStore::MAX_AGE;
+            return new JSONResponse($this->immichService->getFolderSuggestions($stored['folders'] ?? []) + ['stale' => $stale, 'complete' => $complete]);
         } catch (\Exception $e) {
             return $this->errorResponse('search folders', $e);
         }

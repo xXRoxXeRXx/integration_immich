@@ -56,8 +56,8 @@ class SearchFolderStoreTest extends TestCase {
 		$store->save('alice', 'https://a.example', ['/mnt/photos/y'], 2000);
 		$store->save('bob', 'https://a.example', ['/mnt/photos/z'], 3000);
 
-		$this->assertSame(['folders' => ['/mnt/photos/y'], 'time' => 2000], $store->load('alice', 'https://a.example'));
-		$this->assertSame(['folders' => ['/mnt/photos/z'], 'time' => 3000], $store->load('bob', 'https://a.example'));
+		$this->assertSame(['folders' => ['/mnt/photos/y'], 'time' => 2000, 'nextPage' => null], $store->load('alice', 'https://a.example'));
+		$this->assertSame(['folders' => ['/mnt/photos/z'], 'time' => 3000, 'nextPage' => null], $store->load('bob', 'https://a.example'));
 		$this->assertNull($store->load('alice', 'https://b.example'));
 		$this->assertCount(2, $files);
 	}

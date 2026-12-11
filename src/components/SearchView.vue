@@ -299,7 +299,7 @@ import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getSearchFolders, getSearchPlaces, getSearchTags, getThumbnailUrl, searchFacets } from '../services/api.js'
 import { DATE_PRESETS, dateRange, formatDay, parseDay } from '../services/searchDates.js'
-import { UNNAMED_TERMS, filterPeople, parseTerms, rankOptions, rankPeople } from '../services/searchPeople.js'
+import { UNNAMED_TERMS, filterPeople, parseTerms, rankOptions, rankPeople, rollUpFolderCounts } from '../services/searchPeople.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
@@ -381,7 +381,11 @@ async function loadFacets(filters) {
 		}))
 	} catch (e) {
 		// Not essential: the lists then show everything in their usual order.
-		if (generation === facetsGeneration) facets.value = {}
+		// Forget the key, so the same filters are asked for again next time.
+		if (generation === facetsGeneration) {
+			facets.value = {}
+			facetsKey = ''
+		}
 	}
 }
 
@@ -443,15 +447,15 @@ const cameraOptions = computed(() => {
 })
 const folderOptions = computed(() => {
 	const f = facets.value.folders
-	return f
-		? rankOptions(folders.value, f.items.filter(x => x.path).map(x => ({ ...folderOption(x.path), count: x.count })), f.complete)
-		: folders.value
+	if (!f) return folders.value
+	const counted = rollUpFolderCounts(f.items.filter(x => x.path), new Set(folders.value.map(o => o.id)))
+	return rankOptions(folders.value, counted.map(x => ({ ...folderOption(x.path), count: x.count })), f.complete)
 })
 const typeOptionsRanked = computed(() => {
 	const f = facets.value.types
 	if (!f) return typeOptions
-	const counts = Object.fromEntries(f.items.map(x => [x.type, x.count]))
-	return typeOptions.map(o => counts[o.id] ? { ...o, count: counts[o.id] } : (f.complete ? { ...o, absent: true } : o))
+	const present = f.items.filter(x => typeOptions.some(o => o.id === x.type)).map(x => ({ id: x.type, count: x.count }))
+	return rankOptions(typeOptions, present, f.complete)
 })
 // Number of photos the suggestions are based on, if not all matching photos were counted.
 const filterFacetsIncomplete = computed(() => {
@@ -462,7 +466,7 @@ const filterFacetsIncomplete = computed(() => {
 // A country, a region in it or a town ('' for the levels below).
 function placeOption(country, state, city) {
 	return {
-		id: `${country}|${state}|${city}`,
+		id: JSON.stringify([country, state, city]),
 		country,
 		state,
 		city,
@@ -471,7 +475,7 @@ function placeOption(country, state, city) {
 }
 
 function cameraOption(make, model) {
-	return { id: `${make}|${model}`, make, model, label: `${make} ${model}`.trim() }
+	return { id: JSON.stringify([make, model]), make, model, label: `${make} ${model}`.trim() }
 }
 
 // A picked folder matches that folder and its subfolders (its full path with a
@@ -493,20 +497,26 @@ function folderFromText(text) {
 // The list is kept on the server and comes at once; only the very first time it
 // takes seconds (the server goes through all photos), so it is loaded as soon as
 // the search opens. A list older than a few hours is refreshed in the background.
-async function loadFolders(refresh = false) {
-	if (!refresh && (foldersLoaded || foldersLoading.value)) return
-	if (!refresh) foldersLoading.value = true
+// In a large library the server collects the list over several requests: while
+// it is not complete, the next part is asked for right away (`more`).
+const MAX_FOLDER_ROUNDS = 30
+let folderRounds = 0
+async function loadFolders(refresh = false, more = false) {
+	const first = !refresh && !more
+	if (first && (foldersLoaded || foldersLoading.value)) return
+	if (first) foldersLoading.value = true
 	try {
 		const response = await getSearchFolders(refresh)
 		const data = response.data ?? {}
 		folderBase.value = typeof data.base === 'string' && data.base ? data.base : '/'
 		folders.value = (Array.isArray(data.folders) ? data.folders : []).filter(p => typeof p === 'string' && p).map(folderOption)
 		foldersLoaded = true
-		if (!refresh && data.stale === true) loadFolders(true)
+		if (data.complete === false && folderRounds++ < MAX_FOLDER_ROUNDS) loadFolders(false, true)
+		else if (first && data.stale === true) loadFolders(true)
 	} catch (e) {
-		if (!refresh) folders.value = []
+		if (first) folders.value = []
 	} finally {
-		if (!refresh) foldersLoading.value = false
+		if (first) foldersLoading.value = false
 		// Keep a folder that was picked but not applied yet.
 		resolveDraftOptions()
 	}

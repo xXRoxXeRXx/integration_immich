@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest'
-import { UNNAMED_TERMS, asksForUnnamed, filterPeople, normalize, parseTerms, rankOptions, rankPeople } from '../../src/services/searchPeople.js'
+import { UNNAMED_TERMS, asksForUnnamed, filterPeople, normalize, parseTerms, rankOptions, rankPeople, rollUpFolderCounts } from '../../src/services/searchPeople.js'
 
 const terms = [...UNNAMED_TERMS, ...parseTerms('unbenannt, unbekannt, ohne Namen, nicht identifiziert')]
 
@@ -101,5 +101,26 @@ describe('rankOptions', () => {
 			{ id: 'g|7', label: 'Google Pixel 7', absent: true },
 			{ id: 'c|5d', label: 'Canon EOS 5D', absent: true },
 		])
+	})
+})
+
+describe('rollUpFolderCounts', () => {
+	const list = new Set(['/lib/2025/', '/lib/2025/Summer/', '/lib/DCIM/'])
+
+	it('counts the photos of subfolders for the folders in the list', () => {
+		const counted = rollUpFolderCounts([{ path: '/lib/2025/Summer', count: 4 }, { path: '/lib/2025', count: 1 }], list)
+		expect(counted).toEqual([
+			{ id: '/lib/2025/', path: '/lib/2025', count: 5 },
+			{ id: '/lib/2025/Summer/', path: '/lib/2025/Summer', count: 4 },
+		])
+	})
+
+	it('marks a parent folder present even without photos of its own', () => {
+		const counted = rollUpFolderCounts([{ path: '/lib/2025/Summer', count: 2 }], list)
+		expect(counted.map(x => x.id)).toEqual(['/lib/2025/Summer/', '/lib/2025/'])
+	})
+
+	it('keeps folders that are not in the list, without adding their parents', () => {
+		expect(rollUpFolderCounts([{ path: '/other/x', count: 1 }], list)).toEqual([{ id: '/other/x/', path: '/other/x', count: 1 }])
 	})
 })

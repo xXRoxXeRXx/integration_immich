@@ -32,7 +32,10 @@ class SearchFolderStore {
     ) {
     }
 
-    /** @return ?array{folders: list<string>, time: int} */
+    /**
+     * @return ?array{folders: list<string>, time: int, nextPage: ?int} nextPage: where
+     *         collecting goes on if the list is not complete yet
+     */
     public function load(string $userId, string $serverUrl): ?array {
         try {
             $file = $this->appDataFactory->get(Application::APP_ID)
@@ -51,11 +54,12 @@ class SearchFolderStore {
         return [
             'folders' => array_values(array_filter($data['folders'], 'is_string')),
             'time'    => $data['time'],
+            'nextPage' => is_int($data['nextPage'] ?? null) ? $data['nextPage'] : null,
         ];
     }
 
     /** @param list<string> $folders */
-    public function save(string $userId, string $serverUrl, array $folders, int $time): void {
+    public function save(string $userId, string $serverUrl, array $folders, int $time, ?int $nextPage = null): void {
         try {
             $appData = $this->appDataFactory->get(Application::APP_ID);
             try {
@@ -63,7 +67,7 @@ class SearchFolderStore {
             } catch (NotFoundException $e) {
                 $folder = $appData->newFolder(self::FOLDER);
             }
-            $content = json_encode(['folders' => array_values($folders), 'time' => $time]);
+            $content = json_encode(['folders' => array_values($folders), 'time' => $time, 'nextPage' => $nextPage]);
             $name = $this->fileName($userId, $serverUrl);
             if ($folder->fileExists($name)) {
                 $folder->getFile($name)->putContent($content);

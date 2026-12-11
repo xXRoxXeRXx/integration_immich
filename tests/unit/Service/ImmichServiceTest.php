@@ -984,7 +984,7 @@ class ImmichServiceTest extends TestCase {
 			'{"assets":{"items":[{"originalPath":"' . $shared . '/vuosi 2026/c.jpg"}],"nextPage":null}}',
 		], $requests));
 
-		$this->assertSame([$shared . '/2025', $shared . '/vuosi 2026'], $service->collectTimelineFolders());
+		$this->assertSame(['folders' => [$shared . '/2025', $shared . '/vuosi 2026'], 'nextPage' => null], $service->collectTimelineFolders());
 		$this->assertCount(2, $requests);
 		$this->assertEquals(['page' => 1, 'size' => ImmichService::MATCHES_PAGE_SIZE, 'visibility' => 'timeline'], $requests[0][1]);
 	}
@@ -994,6 +994,35 @@ class ImmichServiceTest extends TestCase {
 		$service = $this->serviceWithClient($this->facetClient(['[]'], $requests));
 
 		$this->assertNull($service->collectTimelineFolders());
+	}
+
+	public function testTimelineFoldersGoOnFromAPageWithTheFoldersSoFar(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[{"originalPath":"/mnt/photos/b/c.jpg"}],"nextPage":null}}',
+		], $requests));
+
+		$this->assertSame(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => null], $service->collectTimelineFolders(21, ['/mnt/photos/a']));
+		$this->assertSame(21, $requests[0][1]['page']);
+	}
+
+	public function testFolderSuggestionsKeepTheTimelineFoldersWhenImmichHasNoFolderView(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests)); // unique-paths answers 404
+
+		$this->assertSame(
+			['base' => '/mnt/photos/a', 'folders' => ['/mnt/photos/a']],
+			$service->getFolderSuggestions(['/mnt/photos/a'])
+		);
+	}
+
+	public function testTagsAreNotCountedWhenTheTagListFails(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests, [
+			'https://photos.example.com/api/server/version' => '{"major":3,"minor":4,"patch":2}',
+		])); // /tags answers 404
+
+		$this->assertSame(['tags' => null], $service->getSearchFacets(['make' => 'Google'], ['tags']));
 	}
 
 	public function testFolderSuggestionsAddTheOwnFoldersAndTheBase(): void {

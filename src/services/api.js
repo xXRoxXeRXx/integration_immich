@@ -139,7 +139,8 @@ export function searchFacets(facets, filters = {}) {
  * All folders with photos the user sees (own and shared).
  *
  * @param {boolean} refresh collect the list anew (takes seconds)
- * @return {Promise} { base, folders: full paths, stale: whether a refresh is due }
+ * @return {Promise} { base, folders: full paths, stale: whether a refresh is due,
+ *   complete: false while the server is still collecting (ask again for more) }
  */
 export function getSearchFolders(refresh = false) {
 	return axios.get(`${baseUrl}/search/folders`, { params: refresh ? { refresh: 1 } : {} })

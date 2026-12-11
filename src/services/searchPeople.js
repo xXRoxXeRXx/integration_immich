@@ -93,6 +93,36 @@ export function rankOptions(options, present, complete) {
 }
 
 /**
+ * Folder counts with their subfolders: a picked folder also matches the photos in
+ * its subfolders, so each folder of `folderIds` gets the photos of all folders
+ * below it. Folders counted but not in `folderIds` keep their own count.
+ *
+ * @param {Array<{path: string, count: number}>} items photos per folder (the folder they are directly in)
+ * @param {Set<string>} folderIds the folders of the list, as "/full/path/"
+ * @return {Array<{id: string, path: string, count: number}>} most first
+ */
+export function rollUpFolderCounts(items, folderIds) {
+	const counts = new Map()
+	const add = (id, path, count) => {
+		const entry = counts.get(id) ?? { id, path, count: 0 }
+		entry.count += count
+		counts.set(id, entry)
+	}
+	for (const { path, count } of items) {
+		const full = '/' + String(path).replace(/^\/+|\/+$/g, '')
+		add(`${full}/`, full, count)
+		// every parent folder that is in the list
+		let i = full.lastIndexOf('/')
+		while (i > 0) {
+			const parent = full.slice(0, i)
+			if (folderIds.has(`${parent}/`)) add(`${parent}/`, parent, count)
+			i = parent.lastIndexOf('/')
+		}
+	}
+	return [...counts.values()].sort((a, b) => b.count - a.count)
+}
+
+/**
  * Like rankOptions() for the people picker: in the matches, named people come
  * before unnamed ones.
  *

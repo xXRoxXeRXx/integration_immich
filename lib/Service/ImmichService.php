@@ -900,8 +900,9 @@ class ImmichService {
                 $make = (string)($asset['exifInfo']['make'] ?? '');
                 $model = (string)($asset['exifInfo']['model'] ?? '');
                 if ($make !== '' || $model !== '') {
-                    $cameras[$make . '|' . $model] ??= ['make' => $make, 'model' => $model, 'count' => 0];
-                    $cameras[$make . '|' . $model]['count']++;
+                    $key = $make . "\0" . $model;
+                    $cameras[$key] ??= ['make' => $make, 'model' => $model, 'count' => 0];
+                    $cameras[$key]['count']++;
                 }
                 $path = (string)($asset['originalPath'] ?? '');
                 if ($path !== '') {
@@ -921,7 +922,7 @@ class ImmichService {
                         $levels[] = [$country, $state, $city];
                     }
                     foreach ($levels as [$c, $s, $t]) {
-                        $key = $c . '|' . $s . '|' . $t;
+                        $key = $c . "\0" . $s . "\0" . $t;
                         $places[$key] ??= ['country' => $c, 'state' => $s, 'city' => $t, 'count' => 0];
                         $places[$key]['count']++;
                     }
@@ -965,12 +966,12 @@ class ImmichService {
         if (!$this->serverSupportsSearchFilter()) {
             return null;
         }
-        $entries = array_values(array_filter($list(), static fn($e): bool => is_array($e) && is_string($e['id'] ?? null)));
-        if (count($entries) > $max) {
-            return null;
-        }
         $items = [];
         try {
+            $entries = array_values(array_filter($list(), static fn($e): bool => is_array($e) && is_string($e['id'] ?? null)));
+            if (count($entries) > $max) {
+                return null;
+            }
             foreach ($entries as $entry) {
                 $result = $this->request('POST', '/search/statistics', ['body' => [
                     'filter' => $this->buildSearchFilter([$filterKey => $entry['id']] + $filters),
@@ -1008,6 +1009,10 @@ class ImmichService {
 
     /** Requests at most when collecting the folders of all photos (1000 photos each). */
     private const SEARCH_FOLDERS_MAX_PAGES = 300;
+    /** Seconds one request spends collecting folders; the next one goes on from there. */
+    private const SEARCH_FOLDERS_TIME_BUDGET = 20;
+    /** Timeout of one page of photos while collecting folders, in seconds. */
+    private const SEARCH_FOLDERS_PAGE_TIMEOUT = 30;
 
     /**
      * The folder list of the search: the given folders (of all timeline photos,
@@ -1020,7 +1025,14 @@ class ImmichService {
      */
     public function getFolderSuggestions(array $timelineFolders): array {
         $all = array_values(array_filter($timelineFolders, 'is_string'));
-        foreach ($this->getUniqueFolderPaths() as $path) {
+        try {
+            $own = $this->getUniqueFolderPaths();
+        } catch (\Exception $e) {
+            // e.g. the folder view is turned off in Immich: the timeline folders are enough
+            $this->logger->info('Immich folder list not available: ' . $e->getMessage(), ['app' => Application::APP_ID]);
+            $own = [];
+        }
+        foreach ($own as $path) {
             if (is_string($path) && trim($path, '/') !== '') {
                 $all[] = '/' . trim($path, '/');
             }
@@ -1036,16 +1048,37 @@ class ImmichService {
      * so this goes through all timeline photos: about 10 s for 87,000 photos on a
      * Raspberry Pi 5.
      *
-     * @return ?list<string> null if Immich refused
+     * One call stops after SEARCH_FOLDERS_TIME_BUDGET seconds (or when a page
+     * fails after the first) and says where to go on (`nextPage`); the next call
+     * passes that and the folders so far, so a large library is collected over
+     * several requests instead of running into the PHP or proxy time limit.
+     *
+     * @param list<string> $known folders collected so far (when going on)
+     * @return ?array{folders: list<string>, nextPage: ?int} null if Immich refused the first page
      */
-    public function collectTimelineFolders(): ?array {
-        $folders = [];
-        for ($page = 1; $page <= self::SEARCH_FOLDERS_MAX_PAGES; $page++) {
-            $result = $this->request('POST', '/search/metadata', ['body' => [
-                'page'       => $page,
-                'size'       => self::MATCHES_PAGE_SIZE,
-                'visibility' => 'timeline',
-            ]]);
+    public function collectTimelineFolders(int $startPage = 1, array $known = []): ?array {
+        $folders = array_fill_keys(array_filter($known, 'is_string'), true);
+        $deadline = microtime(true) + self::SEARCH_FOLDERS_TIME_BUDGET;
+        $startPage = max(1, $startPage);
+        for ($page = $startPage; $page <= self::SEARCH_FOLDERS_MAX_PAGES; $page++) {
+            if ($page > $startPage && microtime(true) > $deadline) {
+                return ['folders' => array_keys($folders), 'nextPage' => $page];
+            }
+            try {
+                $result = $this->request('POST', '/search/metadata', [
+                    'body' => [
+                        'page'       => $page,
+                        'size'       => self::MATCHES_PAGE_SIZE,
+                        'visibility' => 'timeline',
+                    ],
+                    'timeout' => self::SEARCH_FOLDERS_PAGE_TIMEOUT,
+                ]);
+            } catch (\Exception $e) {
+                if ($page === $startPage) {
+                    throw $e;
+                }
+                return ['folders' => array_keys($folders), 'nextPage' => $page];
+            }
             if (!is_array($result['assets']['items'] ?? null)) {
                 return null; // e.g. a 403, answered with []
             }
@@ -1059,7 +1092,7 @@ class ImmichService {
                 break;
             }
         }
-        return array_keys($folders);
+        return ['folders' => array_keys($folders), 'nextPage' => null];
     }
 
     /**
@@ -1269,7 +1302,9 @@ class ImmichService {
      * place filter of the search: each country, each region in it and each town
      * ({country, state, city}, '' for the levels below; a town without a region
      * has state ''). Built from Immich's suggestions (one request per country and
-     * per region) and cached like the cameras.
+     * per region) and bounded and cached like the cameras: each lookup has a short
+     * timeout, after CAMERAS_TIME_BUDGET seconds the rest is skipped, and an
+     * incomplete list is cached for a few minutes.
      *
      * @return list<array{country: string, state: string, city: string}>
      */
@@ -1281,17 +1316,26 @@ class ImmichService {
             return $cached;
         }
         $suggest = fn(array $query): array => array_values(array_filter(
-            (array)$this->request('GET', '/search/suggestions', ['query' => $query]),
+            (array)$this->request('GET', '/search/suggestions', ['query' => $query, 'timeout' => self::LOOKUP_TIMEOUT]),
             static fn($v): bool => is_string($v) && $v !== ''
         ));
         $places = [];
         $complete = true;
+        $deadline = microtime(true) + self::CAMERAS_TIME_BUDGET;
         foreach ($suggest(['type' => 'country']) as $country) {
             $places[] = ['country' => $country, 'state' => '', 'city' => ''];
+            if (microtime(true) > $deadline) {
+                $complete = false; // the countries are all there, their regions and towns not
+                continue;
+            }
             try {
                 $inRegions = [];
                 foreach ($suggest(['type' => 'state', 'country' => $country]) as $state) {
                     $places[] = ['country' => $country, 'state' => $state, 'city' => ''];
+                    if (microtime(true) > $deadline) {
+                        $complete = false;
+                        continue;
+                    }
                     foreach ($suggest(['type' => 'city', 'country' => $country, 'state' => $state]) as $city) {
                         $places[] = ['country' => $country, 'state' => $state, 'city' => $city];
                         $inRegions[$city] = true;
@@ -1307,9 +1351,7 @@ class ImmichService {
                 $complete = false;
             }
         }
-        if ($complete) {
-            $cache->set($cacheKey, $places, self::CAMERAS_CACHE_TTL);
-        }
+        $cache->set($cacheKey, $places, $complete ? self::CAMERAS_CACHE_TTL : self::INCOMPLETE_CACHE_TTL);
         return $places;
     }
 
