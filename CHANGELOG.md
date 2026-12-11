@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Person pages showed only the user's own photos of that person; photos from partners who share their library with them (e.g. a family library) were missing. They are now included, as in Immich's own web app
 
+### Removed
+
+- Support for Nextcloud 27–32, which are end of life: the app now needs Nextcloud 33 to 36. The separate file action for Nextcloud 32 and older is gone
+- An API key saved before 1.0.2 and never saved since is no longer read as plaintext: such a key counts as not set and has to be entered once more in the personal settings. The same applies when a key can no longer be decrypted, e.g. after the instance's secret changed
+
 ## [1.7.0] - 2026-11-07
 
 ### Added

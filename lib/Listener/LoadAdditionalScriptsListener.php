@@ -22,13 +22,6 @@ class LoadAdditionalScriptsListener implements IEventListener {
             return;
         }
 
-        // @nextcloud/files v4 (used in fileAction.js) only works with NC33+.
-        // NC26-32 requires the v3 bundle which uses the old positional-args API.
-        $ncMajorVersion = (int) Util::getVersion()[0];
-        if ($ncMajorVersion >= 33) {
-            Util::addScript(Application::APP_ID, 'integration_immich-fileAction');
-        } else {
-            Util::addScript(Application::APP_ID, 'integration_immich-fileAction-nc32');
-        }
+        Util::addScript(Application::APP_ID, 'integration_immich-fileAction');
     }
 }

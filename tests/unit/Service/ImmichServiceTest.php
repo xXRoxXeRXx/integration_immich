@@ -30,7 +30,7 @@ class ImmichServiceTest extends TestCase {
 		$this->config = $this->createMock(IConfig::class);
 		$this->userSession = $this->createMock(IUserSession::class);
 		$this->crypto = $this->createMock(ICrypto::class);
-		// Default: decrypt returns the input unchanged (simulates plaintext fallback)
+		// Default: decrypt returns its input, so tests can store keys without encrypting them
 		$this->crypto->method('decrypt')->willReturnArgument(0);
 
 		$user = $this->createMock(IUser::class);
@@ -109,6 +109,27 @@ class ImmichServiceTest extends TestCase {
 
 		// crypto mock returns its input (set up in setUp), so decrypt('my-secret-key') = 'my-secret-key'
 		$this->assertEquals('my-secret-key', $this->service->getApiKey());
+	}
+
+	public function testGetApiKeyIsEmptyWhenTheKeyCannotBeDecrypted(): void {
+		$this->config->method('getUserValue')
+			->with('testuser', Application::APP_ID, 'api_key', '')
+			->willReturn('plaintext-key-from-before-1.0.2');
+		$crypto = $this->createMock(ICrypto::class);
+		$crypto->method('decrypt')->willThrowException(new \Exception('HMAC does not match.'));
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('warning');
+
+		$service = new ImmichService(
+			$this->createMock(IClientService::class),
+			$this->config,
+			$this->userSession,
+			$logger,
+			$crypto,
+			$this->createMock(ICacheFactory::class),
+		);
+
+		$this->assertSame('', $service->getApiKey());
 	}
 
 	public function testValidateConnectionReturnsSuccessOnOk(): void {

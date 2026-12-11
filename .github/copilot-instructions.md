@@ -37,8 +37,7 @@ lib/
 src/
   main.js           # Webpack entry – main Vue SPA
   adminSettings.js  # Webpack entry – admin settings panel
-  fileAction.js     # Webpack entry – NC < 32 file action
-  fileAction-nc32.js # Webpack entry – NC 32+ file action
+  fileAction.js     # Webpack entry – file action in Nextcloud Files
   App.vue           # Root component
   components/       # 12 Vue views: TimelineView, AlbumsView, AlbumDetailView,
                     # PeopleView, PersonDetailView, MapView, ExploreView,
@@ -135,7 +134,6 @@ Before submitting a PR that touches JS/Vue, run `npm run build` and ensure no We
 ## Key Facts
 
 - The Webpack `publicPath` is set to `'auto'` so the app works from `custom_apps/` (not just `apps/`).
-- Two file-action entry points exist because the Nextcloud Files API changed in NC 32 (`fileAction-nc32.js`).
 - `l10n/*.js` files are **generated** – only edit the corresponding `*.json` files.
 - The `build/` directory is `.gitignore`-excluded except `build/release/` and `build/source/` which are CI-only.
-- Nextcloud compatibility: `min-version="27"`, `max-version="34"` (see `appinfo/info.xml`).
+- Nextcloud compatibility: `min-version="33"`, `max-version="36"` (see `appinfo/info.xml`).
