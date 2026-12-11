@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest'
-import { UNNAMED_TERMS, asksForUnnamed, filterPeople, normalize, parseTerms } from '../../src/services/searchPeople.js'
+import { UNNAMED_TERMS, asksForUnnamed, filterPeople, normalize, parseTerms, rankOptions, rankPeople, rollUpFolderCounts } from '../../src/services/searchPeople.js'
 
 const terms = [...UNNAMED_TERMS, ...parseTerms('unbenannt, unbekannt, ohne Namen, nicht identifiziert')]
 
@@ -53,5 +53,74 @@ describe('filterPeople', () => {
 describe('normalize', () => {
 	it('drops accents, case and spaces around', () => {
 		expect(normalize('  Éva ')).toBe('eva')
+	})
+})
+
+describe('rankPeople', () => {
+	const all = [
+		{ id: 'a', name: 'Anna' },
+		{ id: 'r', name: 'Ruut' },
+		{ id: 'b', name: 'Ben' },
+		{ id: 'u1', name: '' },
+	]
+	const present = [
+		{ id: 'u2', name: '', count: 9 }, // not in the people list Immich sent (it sends 500 at most)
+		{ id: 'r', name: 'Ruut', count: 6 },
+		{ id: 'a', name: 'Anna', count: 5 },
+	]
+
+	it('puts the people in the matches first, named before unnamed, and keeps everyone', () => {
+		expect(rankPeople(all, present, false)).toEqual([
+			{ id: 'r', name: 'Ruut', count: 6 },
+			{ id: 'a', name: 'Anna', count: 5 },
+			{ id: 'u2', name: '', count: 9 },
+			{ id: 'b', name: 'Ben' },
+			{ id: 'u1', name: '' },
+		])
+	})
+
+	it('marks the others as absent only when all matches were counted', () => {
+		const ranked = rankPeople(all, present, true)
+		expect(ranked.map(p => p.id)).toEqual(['r', 'a', 'u2', 'b', 'u1'])
+		expect(ranked.filter(p => p.absent).map(p => p.id)).toEqual(['b', 'u1'])
+	})
+
+	it('keeps the order of everyone when nobody is in the matches', () => {
+		expect(rankPeople(all, [], true).map(p => p.id)).toEqual(['a', 'r', 'b', 'u1'])
+	})
+})
+
+describe('rankOptions', () => {
+	const cameras = [{ id: 'g|7', label: 'Google Pixel 7' }, { id: 'g|9a', label: 'Google Pixel 9a' }, { id: 'c|5d', label: 'Canon EOS 5D' }]
+
+	it('puts the values in the matches first and keeps the rest', () => {
+		const ranked = rankOptions(cameras, [{ id: 'g|9a', label: 'x', count: 3 }, { id: 'n|1', label: 'New', count: 1 }], true)
+		expect(ranked).toEqual([
+			{ id: 'g|9a', label: 'Google Pixel 9a', count: 3 },
+			{ id: 'n|1', label: 'New', count: 1 },
+			{ id: 'g|7', label: 'Google Pixel 7', absent: true },
+			{ id: 'c|5d', label: 'Canon EOS 5D', absent: true },
+		])
+	})
+})
+
+describe('rollUpFolderCounts', () => {
+	const list = new Set(['/lib/2025/', '/lib/2025/Summer/', '/lib/DCIM/'])
+
+	it('counts the photos of subfolders for the folders in the list', () => {
+		const counted = rollUpFolderCounts([{ path: '/lib/2025/Summer', count: 4 }, { path: '/lib/2025', count: 1 }], list)
+		expect(counted).toEqual([
+			{ id: '/lib/2025/', path: '/lib/2025', count: 5 },
+			{ id: '/lib/2025/Summer/', path: '/lib/2025/Summer', count: 4 },
+		])
+	})
+
+	it('marks a parent folder present even without photos of its own', () => {
+		const counted = rollUpFolderCounts([{ path: '/lib/2025/Summer', count: 2 }], list)
+		expect(counted.map(x => x.id)).toEqual(['/lib/2025/Summer/', '/lib/2025/'])
+	})
+
+	it('keeps folders that are not in the list, without adding their parents', () => {
+		expect(rollUpFolderCounts([{ path: '/other/x', count: 1 }], list)).toEqual([{ id: '/other/x/', path: '/other/x', count: 1 }])
 	})
 })

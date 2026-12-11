@@ -47,9 +47,15 @@
 					:placeholder="t('integration_immich', 'Add a person')"
 					@update:model-value="onPeopleChanged">
 					<template #option="option">
-						<span class="search-view__person">
+						<span class="search-view__person" :class="{ 'search-view__person--absent': option.absent }">
 							<img :src="getPersonThumbnailUrl(option.id)" alt="" class="search-view__person-thumb" loading="lazy">
 							<span :class="{ 'search-view__person--unnamed': !option.name }">{{ option.label }}</span>
+							<span v-if="option.count" class="search-view__person-note">
+								{{ n('integration_immich', 'in {count} photo', 'in {count} photos', option.count, { count: option.count }) }}
+							</span>
+							<span v-else-if="option.absent" class="search-view__person-note">
+								{{ t('integration_immich', 'not in these photos') }}
+							</span>
 						</span>
 					</template>
 					<template #selected-option="option">
@@ -59,6 +65,9 @@
 						</span>
 					</template>
 				</NcSelect>
+				<p v-if="facets.people && !facets.people.complete" class="search-view__people-note">
+					{{ n('integration_immich', 'People sorted by the newest matching photo', 'People sorted by the {count} newest matching photos', facets.people.photos, { count: facets.people.photos }) }}
+				</p>
 			</div>
 			<div class="search-view__more-row">
 				<NcButton variant="tertiary"
@@ -92,13 +101,67 @@
 				<NcSelect v-model="draft.album"
 					:options="albumOptions"
 					:loading="optionsLoading"
-					label="name"
+					label="label"
 					:input-label="t('integration_immich', 'Album')"
 					:placeholder="t('integration_immich', 'Any album')"
-					@update:model-value="submit" />
-				<NcTextField v-model="draft.folder"
-					:label="t('integration_immich', 'Folder')"
-					:placeholder="t('integration_immich', 'Part of the folder or file name, e.g. Holidays 2018')" />
+					@update:model-value="submit">
+					<template #option="option">
+						<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
+							<span class="search-view__option-label">{{ option.label }}</span>
+							<span v-if="option.count" class="search-view__person-note">{{ option.count }}</span>
+							<span v-else-if="option.absent" class="search-view__person-note">{{ t('integration_immich', 'not in these photos') }}</span>
+						</span>
+					</template>
+				</NcSelect>
+				<NcSelect v-if="tags.length > 0 || draft.tag"
+					v-model="draft.tag"
+					:options="tagOptions"
+					:loading="optionsLoading"
+					label="label"
+					:input-label="t('integration_immich', 'Tag')"
+					:placeholder="t('integration_immich', 'Any tag')"
+					@update:model-value="submit">
+					<template #option="option">
+						<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
+							<span class="search-view__option-label">{{ option.label }}</span>
+							<span v-if="option.count" class="search-view__person-note">{{ option.count }}</span>
+							<span v-else-if="option.absent" class="search-view__person-note">{{ t('integration_immich', 'not in these photos') }}</span>
+						</span>
+					</template>
+				</NcSelect>
+				<NcSelect v-model="draft.place"
+					:options="placeOptions"
+					:loading="optionsLoading"
+					label="label"
+					:input-label="t('integration_immich', 'Place')"
+					:placeholder="t('integration_immich', 'Any place')"
+					@update:model-value="submit">
+					<template #option="option">
+						<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
+							<span class="search-view__option-label">{{ option.label }}</span>
+							<span v-if="option.count" class="search-view__person-note">{{ option.count }}</span>
+							<span v-else-if="option.absent" class="search-view__person-note">{{ t('integration_immich', 'not in these photos') }}</span>
+						</span>
+					</template>
+				</NcSelect>
+				<NcSelect v-model="draft.folder"
+					:options="folderOptions"
+					:loading="foldersLoading"
+					:taggable="true"
+					:create-option="folderFromText"
+					:limit="FOLDER_LIMIT"
+					label="label"
+					:input-label="t('integration_immich', 'Folder')"
+					:placeholder="t('integration_immich', 'Pick a folder or type part of its name, e.g. Holidays 2018')"
+					@update:model-value="submit">
+					<template #option="option">
+						<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
+							<span class="search-view__option-label">{{ option.label }}</span>
+							<span v-if="option.count" class="search-view__person-note">{{ option.count }}</span>
+							<span v-else-if="option.absent" class="search-view__person-note">{{ t('integration_immich', 'not in these photos') }}</span>
+						</span>
+					</template>
+				</NcSelect>
 				<NcTextField v-model="draft.ocr"
 					:label="t('integration_immich', 'Text in the photo')"
 					:placeholder="t('integration_immich', 'e.g. a word on a sign')" />
@@ -108,13 +171,32 @@
 					label="label"
 					:input-label="t('integration_immich', 'Camera')"
 					:placeholder="t('integration_immich', 'Any camera')"
-					@update:model-value="submit" />
+					@update:model-value="submit">
+					<template #option="option">
+						<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
+							<span class="search-view__option-label">{{ option.label }}</span>
+							<span v-if="option.count" class="search-view__person-note">{{ option.count }}</span>
+							<span v-else-if="option.absent" class="search-view__person-note">{{ t('integration_immich', 'not in these photos') }}</span>
+						</span>
+					</template>
+				</NcSelect>
 				<NcSelect v-model="draft.type"
-					:options="typeOptions"
+					:options="typeOptionsRanked"
 					label="label"
 					:input-label="t('integration_immich', 'Photos or videos')"
 					:placeholder="t('integration_immich', 'Photos and videos')"
-					@update:model-value="submit" />
+					@update:model-value="submit">
+					<template #option="option">
+						<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
+							<span class="search-view__option-label">{{ option.label }}</span>
+							<span v-if="option.count" class="search-view__person-note">{{ option.count }}</span>
+							<span v-else-if="option.absent" class="search-view__person-note">{{ t('integration_immich', 'not in these photos') }}</span>
+						</span>
+					</template>
+				</NcSelect>
+				<p v-if="filterFacetsIncomplete" class="search-view__people-note search-view__filters-note">
+					{{ n('integration_immich', 'Suggestions sorted by the newest matching photo', 'Suggestions sorted by the {count} newest matching photos', filterFacetsIncomplete, { count: filterFacetsIncomplete }) }}
+				</p>
 				<div class="search-view__filters-actions">
 					<NcButton type="submit" variant="primary">
 						{{ t('integration_immich', 'Apply filters') }}
@@ -157,7 +239,7 @@
 			<div v-else-if="!hasSearch" class="search-view__hint">
 				{{ t('integration_immich', 'Describe what is in the photo, in your own words. Immich finds matching photos by their content.') }}
 				{{ t('integration_immich', 'Add people to see only photos that show all of them.') }}
-				{{ t('integration_immich', 'Under "More filters" you can narrow the search by date, album, folder, text in the photo, camera or type.') }}
+				{{ t('integration_immich', 'Under "More filters" you can narrow the search by date, album, tag, place, folder, text in the photo, camera or type.') }}
 			</div>
 		</div>
 
@@ -212,11 +294,11 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NcButton, NcDateTimePicker, NcEmptyContent, NcLoadingIcon, NcSelect, NcTextField } from '@nextcloud/vue'
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
-import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getThumbnailUrl } from '../services/api.js'
+import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getSearchFolders, getSearchPlaces, getSearchTags, getThumbnailUrl, searchFacets } from '../services/api.js'
 import { DATE_PRESETS, dateRange, formatDay, parseDay } from '../services/searchDates.js'
-import { UNNAMED_TERMS, filterPeople, parseTerms } from '../services/searchPeople.js'
+import { UNNAMED_TERMS, filterPeople, parseTerms, rankOptions, rankPeople, rollUpFolderCounts } from '../services/searchPeople.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
@@ -230,12 +312,14 @@ import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMulti
 const props = defineProps({
 	query: { type: String, default: '' }, // from the route: #/search?q=...
 	people: { type: Array, default: () => [] }, // from the route: #/search?p=<personId>,<personId>
-	// from the route: date (preset), from, to (days of a custom range), album, folder, ocr, make, model, type, similar (asset id)
+	// from the route: date (preset), from, to (days of a custom range), album, tag, country, state, city, folder, ocr, make, model, type, similar (asset id)
 	filters: { type: Object, default: () => ({}) },
 })
 
 const MAX_PEOPLE = 10 // same limit as the backend
 const PEOPLE_LIMIT = 20 // options shown at once; unnamed people come after the named ones
+// Folders shown at once (typing searches all of them): thousands of rows would make the list slow.
+const FOLDER_LIMIT = 500
 
 const store = useImmichStore()
 const router = useRouter()
@@ -248,12 +332,63 @@ const people = ref([])
 const peopleLoading = ref(false)
 const selectedPeople = ref([])
 
-const peopleById = computed(() => Object.fromEntries(people.value.map(p => [p.id, p])))
+// What is in the photos matching the filters (not the description), from the
+// backend, per list: { items, complete, photos } or null (no other filter set).
+// The people are always counted, the other lists once "More filters" is open.
+const FILTER_FACETS = ['cameras', 'folders', 'types', 'albums', 'tags', 'places']
+const facets = ref({})
+let facetsKey = ''
+let facetsGeneration = 0
+
+const peopleById = computed(() => Object.fromEntries([
+	...people.value,
+	...(facets.value.people?.items ?? []).map(personOption),
+	...selectedPeople.value.filter(p => p.label !== '?'),
+].map(p => [p.id, p])))
+
+// Everyone, always; with filters, the people in the matching photos first.
 const peopleOptions = computed(() => {
 	if (selectedPeople.value.length >= MAX_PEOPLE) return []
 	const chosen = new Set(selectedPeople.value.map(p => p.id))
-	return people.value.filter(p => !chosen.has(p.id))
+	const f = facets.value.people
+	const all = f
+		? rankPeople(people.value, f.items.map(p => ({ ...personOption(p), count: p.count })), f.complete)
+		: people.value
+	return all.filter(p => !chosen.has(p.id))
 })
+
+async function loadFacets(filters) {
+	const hard = { ...filters }
+	delete hard.similarAssetId // "find similar" ranks photos, it does not limit them
+	const wanted = filtersOpen.value ? ['people', ...FILTER_FACETS] : ['people']
+	const key = JSON.stringify([hard, wanted])
+	if (key === facetsKey) return
+	facetsKey = key
+	const generation = ++facetsGeneration
+	const hasFilter = Object.values(hard).some(v => Array.isArray(v) ? v.length > 0 : !!v)
+	if (!hasFilter) {
+		facets.value = {}
+		return
+	}
+	try {
+		const response = await searchFacets(wanted, hard)
+		if (generation !== facetsGeneration) return
+		const data = response.data ?? {}
+		facets.value = Object.fromEntries(wanted.map(name => {
+			const facet = data[name]
+			return [name, facet && Array.isArray(facet.items)
+				? { items: facet.items, complete: facet.complete === true, photos: Number(facet.photos) || 0 }
+				: null]
+		}))
+	} catch (e) {
+		// Not essential: the lists then show everything in their usual order.
+		// Forget the key, so the same filters are asked for again next time.
+		if (generation === facetsGeneration) {
+			facets.value = {}
+			facetsKey = ''
+		}
+	}
+}
 
 // Unnamed people show up when the list is short, or when the typed text asks for
 // them: words like "unnamed" or "unknown", in English and the user's language.
@@ -265,10 +400,12 @@ function filterPeopleOptions(options, search) {
 
 // ---- Further filters ("More filters") ----
 // `draft` is what the fields show; the route (props.filters) is what was searched.
-const EMPTY_DRAFT = { date: null, range: null, album: null, folder: '', ocr: '', camera: null, type: null }
+const EMPTY_DRAFT = { date: null, range: null, album: null, tag: null, place: null, folder: null, ocr: '', camera: null, type: null }
 const draft = reactive({ ...EMPTY_DRAFT })
 const filtersOpen = ref(false)
 const albums = ref([])
+const tags = ref([]) // the user's own tags; the field is hidden without any
+const places = ref([])
 const cameras = ref([])
 const optionsLoading = ref(false)
 
@@ -283,16 +420,116 @@ const typeOptions = [
 	{ id: 'IMAGE', label: t('integration_immich', 'Only photos') },
 	{ id: 'VIDEO', label: t('integration_immich', 'Only videos') },
 ]
-const albumOptions = computed(() => albums.value)
-const cameraOptions = computed(() => cameras.value)
+// All folders with photos (own and shared), full paths; labels are shown relative to `folderBase`.
+const folders = ref([])
+const folderBase = ref('/')
+const foldersLoading = ref(false)
+let foldersLoaded = false
+
+const albumOptions = computed(() => {
+	const f = facets.value.albums
+	return f ? rankOptions(albums.value, f.items.map(a => ({ id: a.id, label: '?', count: a.count })), f.complete) : albums.value
+})
+const tagOptions = computed(() => {
+	const f = facets.value.tags
+	return f ? rankOptions(tags.value, f.items.map(a => ({ id: a.id, label: '?', count: a.count })), f.complete) : tags.value
+})
+const placeOptions = computed(() => {
+	const f = facets.value.places
+	return f
+		? rankOptions(places.value, f.items.map(p => ({ ...placeOption(p.country, p.state, p.city), count: p.count })), f.complete)
+		: places.value
+})
+const cameraOptions = computed(() => {
+	const f = facets.value.cameras
+	return f
+		? rankOptions(cameras.value, f.items.map(c => ({ ...cameraOption(c.make, c.model), count: c.count })), f.complete)
+		: cameras.value
+})
+const folderOptions = computed(() => {
+	const f = facets.value.folders
+	if (!f) return folders.value
+	const counted = rollUpFolderCounts(f.items.filter(x => x.path), new Set(folders.value.map(o => o.id)))
+	return rankOptions(folders.value, counted.map(x => ({ ...folderOption(x.path), count: x.count })), f.complete)
+})
+const typeOptionsRanked = computed(() => {
+	const f = facets.value.types
+	if (!f) return typeOptions
+	const present = f.items.filter(x => typeOptions.some(o => o.id === x.type)).map(x => ({ id: x.type, count: x.count }))
+	return rankOptions(typeOptions, present, f.complete)
+})
+// Number of photos the suggestions are based on, if not all matching photos were counted.
+const filterFacetsIncomplete = computed(() => {
+	const partial = FILTER_FACETS.map(name => facets.value[name]).find(f => f && !f.complete && f.photos)
+	return partial ? partial.photos : 0
+})
+
+// A country, a region in it or a town ('' for the levels below).
+function placeOption(country, state, city) {
+	return {
+		id: JSON.stringify([country, state, city]),
+		country,
+		state,
+		city,
+		label: [city, state, country].filter(Boolean).join(', '),
+	}
+}
+
+function cameraOption(make, model) {
+	return { id: JSON.stringify([make, model]), make, model, label: `${make} ${model}`.trim() }
+}
+
+// A picked folder matches that folder and its subfolders (its full path with a
+// trailing "/"); typed text matches any part of the path.
+function folderOption(path) {
+	const full = '/' + String(path).replace(/^\/+|\/+$/g, '')
+	const base = folderBase.value === '/' ? '' : folderBase.value
+	const label = base && full.startsWith(base + '/') ? full.slice(base.length + 1) : full
+	return { id: `${full}/`, label }
+}
+
+function folderFromText(text) {
+	const value = String(text ?? '').trim()
+	// a folder picked earlier (from the address)
+	if (value.length > 1 && value.startsWith('/') && value.endsWith('/')) return folderOption(value)
+	return { id: value, label: value }
+}
+
+// The list is kept on the server and comes at once; only the very first time it
+// takes seconds (the server goes through all photos), so it is loaded as soon as
+// the search opens. A list older than a few hours is refreshed in the background.
+// In a large library the server collects the list over several requests: while
+// it is not complete, the next part is asked for right away (`more`).
+const MAX_FOLDER_ROUNDS = 30
+let folderRounds = 0
+async function loadFolders(refresh = false, more = false) {
+	const first = !refresh && !more
+	if (first && (foldersLoaded || foldersLoading.value)) return
+	if (first) foldersLoading.value = true
+	try {
+		const response = await getSearchFolders(refresh)
+		const data = response.data ?? {}
+		folderBase.value = typeof data.base === 'string' && data.base ? data.base : '/'
+		folders.value = (Array.isArray(data.folders) ? data.folders : []).filter(p => typeof p === 'string' && p).map(folderOption)
+		foldersLoaded = true
+		if (data.complete === false && folderRounds++ < MAX_FOLDER_ROUNDS) loadFolders(false, true)
+		else if (first && data.stale === true) loadFolders(true)
+	} catch (e) {
+		if (first) folders.value = []
+	} finally {
+		if (first) foldersLoading.value = false
+		// Keep a folder that was picked but not applied yet.
+		resolveDraftOptions()
+	}
+}
 
 const activeExtraFilterCount = computed(() => {
 	const f = props.filters
-	return ['date', 'album', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0)
+	return ['date', 'album', 'tag', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0) + (f.country ? 1 : 0)
 })
 const hasSearch = computed(() => props.query !== '' || !!props.filters.similar || props.people.length > 0 || activeExtraFilterCount.value > 0)
 const hasDraftFilter = computed(() => selectedPeople.value.length > 0
-	|| !!(draft.date || draft.album || draft.folder.trim() || draft.ocr.trim() || draft.camera || draft.type))
+	|| !!(draft.date || draft.album || draft.tag || draft.place || draft.folder || draft.ocr.trim() || draft.camera || draft.type))
 
 async function loadPeople() {
 	peopleLoading.value = true
@@ -311,34 +548,52 @@ async function loadPeople() {
 	}
 }
 
-// Albums and cameras are only needed once the filters are opened.
+// Albums, tags, places and cameras are only needed once the filters are opened.
 // A list that failed to load is requested again the next time the filters are opened.
 const albumsLoaded = ref(false)
+const tagsLoaded = ref(false)
+const placesLoaded = ref(false)
 const camerasLoaded = ref(false)
 
 async function loadFilterOptions() {
-	if ((albumsLoaded.value && camerasLoaded.value) || optionsLoading.value) return
+	if ((albumsLoaded.value && tagsLoaded.value && placesLoaded.value && camerasLoaded.value) || optionsLoading.value) return
 	optionsLoading.value = true
 	try {
-		const [albumResponse, cameraResponse] = await Promise.allSettled([
+		loadFolders()
+		const [albumResponse, cameraResponse, tagResponse, placeResponse] = await Promise.allSettled([
 			albumsLoaded.value ? null : getAlbums(),
 			camerasLoaded.value ? null : getSearchCameras(),
+			tagsLoaded.value ? null : getSearchTags(),
+			placesLoaded.value ? null : getSearchPlaces(),
 		])
+		if (!placesLoaded.value && placeResponse.status === 'fulfilled' && Array.isArray(placeResponse.value?.data)) {
+			// each country, then its regions and towns
+			places.value = placeResponse.value.data
+				.filter(p => p?.country)
+				.map(p => placeOption(p.country, p.state ?? '', p.city ?? ''))
+				.sort((a, b) => a.country.localeCompare(b.country) || a.state.localeCompare(b.state) || a.city.localeCompare(b.city))
+			placesLoaded.value = true
+		}
 		if (!albumsLoaded.value && albumResponse.status === 'fulfilled' && Array.isArray(albumResponse.value?.data)) {
 			albums.value = albumResponse.value.data
-				.map(a => ({ id: a.id, name: a.albumName || '?' }))
-				.sort((a, b) => a.name.localeCompare(b.name))
+				.map(a => ({ id: a.id, label: a.albumName || '?' }))
+				.sort((a, b) => a.label.localeCompare(b.label))
 			albumsLoaded.value = true
 		}
+		if (!tagsLoaded.value && tagResponse.status === 'fulfilled' && Array.isArray(tagResponse.value?.data)) {
+			tags.value = tagResponse.value.data
+				.filter(tag => tag?.id && tag.value)
+				.map(tag => ({ id: tag.id, label: tag.value }))
+				.sort((a, b) => a.label.localeCompare(b.label))
+			tagsLoaded.value = true
+		}
 		if (!camerasLoaded.value && cameraResponse.status === 'fulfilled' && Array.isArray(cameraResponse.value?.data)) {
-			cameras.value = cameraResponse.value.data.map(c => ({
-				id: `${c.make}|${c.model}`, make: c.make, model: c.model, label: `${c.make} ${c.model}`,
-			}))
+			cameras.value = cameraResponse.value.data.map(c => cameraOption(c.make, c.model))
 			camerasLoaded.value = true
 		}
 	} finally {
 		optionsLoading.value = false
-		// Only swap the placeholders of the chosen album/camera for the loaded options;
+		// Only swap the placeholders of the chosen album/tag/place/camera for the loaded options;
 		// the other fields may hold edits that are not applied yet.
 		resolveDraftOptions()
 	}
@@ -346,7 +601,10 @@ async function loadFilterOptions() {
 
 function toggleFilters() {
 	filtersOpen.value = !filtersOpen.value
-	if (filtersOpen.value) loadFilterOptions()
+	if (filtersOpen.value) {
+		loadFilterOptions()
+		loadFacets(storeFilters())
+	}
 }
 
 function personOption(person) {
@@ -365,20 +623,31 @@ function syncDraft() {
 	const from = parseDay(f.from)
 	const to = parseDay(f.to)
 	draft.range = from && to ? [from, to] : null
-	draft.folder = f.folder ?? ''
+	draft.folder = f.folder ? folderFromText(f.folder) : null
 	draft.ocr = f.ocr ?? ''
-	draft.album = f.album ? { id: f.album, name: '?' } : null
+	draft.album = f.album ? { id: f.album, label: '?' } : null
+	draft.tag = f.tag ? { id: f.tag, label: '?' } : null
+	draft.place = f.country ? placeOption(f.country, f.state ?? '', f.city ?? '') : null
 	draft.camera = (f.make || f.model)
-		? { id: `${f.make ?? ''}|${f.model ?? ''}`, make: f.make ?? '', model: f.model ?? '', label: `${f.make ?? ''} ${f.model ?? ''}`.trim() }
+		? cameraOption(f.make ?? '', f.model ?? '')
 		: null
 	draft.type = f.type ? (typeOptions.find(o => o.id === f.type) ?? null) : null
 	resolveDraftOptions()
 }
 
-// The chosen album and camera as the loaded options, once they are there.
+// The chosen album, tag, place, camera and folder as the loaded options, once they are there.
 function resolveDraftOptions() {
+	if (draft.folder) {
+		draft.folder = folders.value.find(o => o.id === draft.folder.id) ?? draft.folder
+	}
 	if (draft.album) {
 		draft.album = albums.value.find(a => a.id === draft.album.id) ?? draft.album
+	}
+	if (draft.tag) {
+		draft.tag = tags.value.find(t => t.id === draft.tag.id) ?? draft.tag
+	}
+	if (draft.place) {
+		draft.place = places.value.find(p => p.id === draft.place.id) ?? draft.place
 	}
 	if (draft.camera) {
 		draft.camera = cameras.value.find(c => c.make === draft.camera.make && c.model === draft.camera.model) ?? draft.camera
@@ -395,6 +664,10 @@ function storeFilters() {
 		takenAfter: range.takenAfter ?? '',
 		takenBefore: range.takenBefore ?? '',
 		albumId: f.album ?? '',
+		tagId: f.tag ?? '',
+		country: f.country ?? '',
+		state: f.state ?? '',
+		city: f.city ?? '',
 		folder: f.folder ?? '',
 		ocr: f.ocr ?? '',
 		make: f.make ?? '',
@@ -417,6 +690,7 @@ function load() {
 		loadFilterOptions()
 	}
 	const filters = storeFilters()
+	loadFacets(filters)
 	// Keep the previous results when coming back to the same search (e.g. from the lightbox).
 	if (props.query.trim() === store.searchQuery && sameFilters(filters, store.searchFilters)
 		&& (store.searchAssets.length > 0 || store.searchLoading)) {
@@ -428,6 +702,7 @@ function load() {
 onMounted(() => {
 	load()
 	loadPeople()
+	loadFolders()
 })
 watch(() => JSON.stringify([props.query, props.people, props.filters]), load)
 
@@ -450,7 +725,13 @@ function currentRouteQuery() {
 		query.date = draft.date.id
 	}
 	if (draft.album?.id) query.album = draft.album.id
-	if (draft.folder.trim()) query.folder = draft.folder.trim()
+	if (draft.tag?.id) query.tag = draft.tag.id
+	if (draft.place?.country) {
+		query.country = draft.place.country
+		if (draft.place.state) query.state = draft.place.state
+		if (draft.place.city) query.city = draft.place.city
+	}
+	if (draft.folder?.id) query.folder = draft.folder.id
 	if (draft.ocr.trim()) query.ocr = draft.ocr.trim()
 	if (draft.camera?.make) query.make = draft.camera.make
 	if (draft.camera?.model) query.model = draft.camera.model
@@ -661,6 +942,38 @@ function onScroll() {
 .search-view__person--unnamed {
 	font-style: italic;
 	color: var(--color-text-maxcontrast);
+}
+
+.search-view__person-note {
+	font-size: 12px;
+	color: var(--color-text-maxcontrast);
+}
+
+.search-view__person--absent,
+.search-view__option--absent {
+	opacity: 0.6;
+}
+
+.search-view__option {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+
+.search-view__option-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.search-view__filters-note {
+	grid-column: 1 / -1;
+}
+
+.search-view__people-note {
+	font-size: 12px;
+	color: var(--color-text-maxcontrast);
+	margin: 2px 4px 0;
 }
 
 .search-view__person-thumb--small {

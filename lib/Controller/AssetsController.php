@@ -14,6 +14,7 @@ use OCA\IntegrationImmich\AppInfo\Application;
 use OCA\IntegrationImmich\Service\ImmichHttpException;
 use OCA\IntegrationImmich\Service\ImmichService;
 use OCA\IntegrationImmich\Service\LockedSession;
+use OCA\IntegrationImmich\Service\SearchFolderStore;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -34,6 +35,7 @@ class AssetsController extends Controller {
         private ?string $userId,
         private LoggerInterface $logger,
         private LockedSession $lockedSession,
+        private ?SearchFolderStore $folderStore = null,
     ) {
         parent::__construct(Application::APP_ID, $request);
     }
@@ -378,6 +380,50 @@ class AssetsController extends Controller {
         if (mb_strlen($query) > 500) {
             return new JSONResponse(['error' => 'query is too long'], Http::STATUS_BAD_REQUEST);
         }
+        $filters = $this->parseSearchFilters();
+        if ($filters instanceof JSONResponse) {
+            return $filters;
+        }
+
+        // "Find similar": use this photo's search embedding instead of a text.
+        $similar = trim((string)$this->request->getParam('similar', ''));
+        if ($similar !== '') {
+            if (!preg_match(ImmichService::UUID_PATTERN, $similar)) {
+                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            // Results are ranked either by the photo or by the text, not both.
+            if ($query !== '') {
+                return new JSONResponse(['error' => 'query and similar cannot be combined'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['similarAssetId'] = $similar;
+        }
+
+        if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
+            return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
+        }
+        $page = max(1, (int)$this->request->getParam('page', '1'));
+
+        try {
+            $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $filters);
+            return new JSONResponse($data);
+        } catch (ImmichHttpException $e) {
+            // Immich answers 400 "Asset … has no embedding" for photos it has not indexed yet.
+            if ($e->getStatus() === 400 && str_contains($e->getMessage(), 'embedding')) {
+                return new JSONResponse(['error' => 'not_indexed'], Http::STATUS_CONFLICT);
+            }
+            return $this->errorResponse('search smart', $e);
+        } catch (\Exception $e) {
+            return $this->errorResponse('search smart', $e);
+        }
+    }
+
+    /**
+     * The filters of a search from the request (people, dates, album, folder,
+     * text in the photo, camera, type), or a 400 response if one is invalid.
+     *
+     * @return array<string, mixed>|JSONResponse
+     */
+    private function parseSearchFilters(): array|JSONResponse {
         // Optional people filter: comma-separated Immich person IDs. A photo must show all of them.
         $personIds = [];
         $personParam = trim((string)$this->request->getParam('personIds', ''));
@@ -419,8 +465,16 @@ class AssetsController extends Controller {
             $filters['albumId'] = $albumId;
         }
 
-        // Free-text filters: folder (part of the file path), text in the photo (OCR), camera.
-        foreach (['folder' => 200, 'ocr' => 200, 'make' => 100, 'model' => 100] as $key => $maxLength) {
+        $tagId = trim((string)$this->request->getParam('tagId', ''));
+        if ($tagId !== '') {
+            if (!preg_match(ImmichService::UUID_PATTERN, $tagId)) {
+                return new JSONResponse(['error' => 'Invalid tag ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            $filters['tagId'] = $tagId;
+        }
+
+        // Free-text filters: folder (part of the file path), text in the photo (OCR), camera, place.
+        foreach (['folder' => 1000, 'ocr' => 200, 'make' => 100, 'model' => 100, 'country' => 100, 'state' => 100, 'city' => 100] as $key => $maxLength) {
             $value = trim((string)$this->request->getParam($key, ''));
             if ($value === '') {
                 continue;
@@ -439,35 +493,76 @@ class AssetsController extends Controller {
             $filters['type'] = $type;
         }
 
-        // "Find similar": use this photo's search embedding instead of a text.
-        $similar = trim((string)$this->request->getParam('similar', ''));
-        if ($similar !== '') {
-            if (!preg_match(ImmichService::UUID_PATTERN, $similar)) {
-                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
-            }
-            // Results are ranked either by the photo or by the text, not both.
-            if ($query !== '') {
-                return new JSONResponse(['error' => 'query and similar cannot be combined'], Http::STATUS_BAD_REQUEST);
-            }
-            $filters['similarAssetId'] = $similar;
-        }
+        return $filters;
+    }
 
-        if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
-            return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
+    /**
+     * What is in the photos matching the filters, for the lists of the search
+     * (see ImmichService::getSearchFacets()). `facets` names the lists, e.g.
+     * facets=people,cameras; the description is not needed (it does not limit).
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function searchFacets(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
         }
-        $page = max(1, (int)$this->request->getParam('page', '1'));
-
+        $facets = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)$this->request->getParam('facets', ''))))));
+        if ($facets === [] || array_diff($facets, ImmichService::SEARCH_FACETS) !== []) {
+            return new JSONResponse(['error' => 'Invalid facets'], Http::STATUS_BAD_REQUEST);
+        }
+        $filters = $this->parseSearchFilters();
+        if ($filters instanceof JSONResponse) {
+            return $filters;
+        }
         try {
-            $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $filters);
-            return new JSONResponse($data);
-        } catch (ImmichHttpException $e) {
-            // Immich answers 400 "Asset … has no embedding" for photos it has not indexed yet.
-            if ($e->getStatus() === 400 && str_contains($e->getMessage(), 'embedding')) {
-                return new JSONResponse(['error' => 'not_indexed'], Http::STATUS_CONFLICT);
-            }
-            return $this->errorResponse('search smart', $e);
+            return new JSONResponse($this->immichService->getSearchFacets($filters, $facets));
         } catch (\Exception $e) {
-            return $this->errorResponse('search smart', $e);
+            return $this->errorResponse('search facets', $e);
+        }
+    }
+
+    /**
+     * All folders with photos the user sees, for the folder field of the search:
+     * {base, folders, stale}. Collecting the folders of partner-shared photos takes
+     * seconds, so the list is kept (SearchFolderStore) and answered at once; `stale`
+     * says it is older than SearchFolderStore::MAX_AGE, and the frontend then asks
+     * again with refresh=1, which collects it anew.
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function searchFolders(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+        try {
+            $userId = (string)$this->userId;
+            $serverUrl = $this->immichService->getServerUrl();
+            $refresh = $this->request->getParam('refresh') === '1';
+            $stored = $this->folderStore?->load($userId, $serverUrl);
+            $resume = $stored !== null && $stored['nextPage'] !== null;
+            if ($refresh || $stored === null || $resume) {
+                // A list left unfinished (time budget) is continued; a refresh starts anew.
+                $collected = $resume && !$refresh
+                    ? $this->immichService->collectTimelineFolders($stored['nextPage'], $stored['folders'])
+                    : $this->immichService->collectTimelineFolders();
+                if ($collected !== null) {
+                    $time = $resume && !$refresh ? $stored['time'] : time();
+                    $stored = ['folders' => $collected['folders'], 'time' => $time, 'nextPage' => $collected['nextPage']];
+                    $this->folderStore?->save($userId, $serverUrl, $stored['folders'], $time, $stored['nextPage']);
+                }
+            }
+            $complete = $stored === null || $stored['nextPage'] === null;
+            $stale = !$refresh && $complete && $stored !== null && time() - $stored['time'] > SearchFolderStore::MAX_AGE;
+            return new JSONResponse($this->immichService->getFolderSuggestions($stored['folders'] ?? []) + ['stale' => $stale, 'complete' => $complete]);
+        } catch (\Exception $e) {
+            return $this->errorResponse('search folders', $e);
         }
     }
 
@@ -505,6 +600,40 @@ class AssetsController extends Controller {
             return new JSONResponse($this->immichService->getCameras());
         } catch (\Exception $e) {
             return $this->errorResponse('search cameras', $e);
+        }
+    }
+
+    /** The places of the photos the user sees, for the place filter of the search. */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function searchPlaces(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+        try {
+            return new JSONResponse($this->immichService->getPlaces());
+        } catch (\Exception $e) {
+            return $this->errorResponse('search places', $e);
+        }
+    }
+
+    /** The user's own tags, for the tag filter of the search. */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function searchTags(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+        try {
+            return new JSONResponse($this->immichService->getTags());
+        } catch (\Exception $e) {
+            return $this->errorResponse('search tags', $e);
         }
     }
 

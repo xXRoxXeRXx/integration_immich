@@ -221,8 +221,11 @@
     "Clear filters": "Filters wissen",
     "Album": "Album",
     "Any album": "Elk album",
+    "Tag": "Tag",
+    "Any tag": "Elke tag",
+    "Place": "Plaats",
+    "Any place": "Elke plaats",
     "Folder": "Map",
-    "Part of the folder or file name, e.g. Holidays 2018": "Deel van de map- of bestandsnaam, bijv. Vakantie 2018",
     "Text in the photo": "Tekst in de foto",
     "e.g. a word on a sign": "bijv. een woord op een bord",
     "Any camera": "Elke camera",
@@ -232,7 +235,7 @@
     "Only videos": "Alleen video's",
     "Apply filters": "Filters toepassen",
     "Best matches first (up to 500)": "Beste overeenkomsten eerst (maximaal 500)",
-    "Under \"More filters\" you can narrow the search by date, album, folder, text in the photo, camera or type.": "Onder \"Meer filters\" kunt u de zoekopdracht beperken op datum, album, map, tekst in de foto, camera of type.",
+    "Under \"More filters\" you can narrow the search by date, album, tag, place, folder, text in the photo, camera or type.": "Onder \"Meer filters\" kunt u de zoekopdracht beperken op datum, album, tag, plaats, map, tekst in de foto, camera of type.",
     "Only photos with": "Alleen foto's met",
     "Add a person": "Persoon toevoegen",
     "Add people to see only photos that show all of them.": "Voeg personen toe om alleen foto's te zien waarop ze allemaal staan.",
@@ -249,7 +252,12 @@
     "Unnamed person": "Persoon zonder naam",
     "More photos could not be loaded: {error}": "Meer foto's konden niet worden geladen: {error}",
     "Try again": "Opnieuw proberen",
-    "unnamed, unknown, no name, nameless, unidentified, anonymous": "naamloos, onbekend, zonder naam, geen naam, anoniem, niet geïdentificeerd"
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "naamloos, onbekend, zonder naam, geen naam, anoniem, niet geïdentificeerd",
+    "not in these photos": "niet in deze foto's",
+    "_in {count} photo_::_in {count} photos_": ["in {count} foto", "in {count} foto's"],
+    "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personen gesorteerd op de nieuwste passende foto", "Personen gesorteerd op de {count} nieuwste passende foto's"],
+    "Pick a folder or type part of its name, e.g. Holidays 2018": "Kies een map of typ een deel van de naam, bijv. Vakantie 2018",
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Suggesties gesorteerd op de nieuwste passende foto", "Suggesties gesorteerd op de {count} nieuwste passende foto's"]
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

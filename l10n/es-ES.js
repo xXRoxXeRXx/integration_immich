@@ -222,8 +222,11 @@ OC.L10N.register(
     "Clear filters": "Borrar filtros",
     "Album": "Álbum",
     "Any album": "Cualquier álbum",
+    "Tag": "Etiqueta",
+    "Any tag": "Cualquier etiqueta",
+    "Place": "Lugar",
+    "Any place": "Cualquier lugar",
     "Folder": "Carpeta",
-    "Part of the folder or file name, e.g. Holidays 2018": "Parte del nombre de la carpeta o del archivo, p. ej. Vacaciones 2018",
     "Text in the photo": "Texto en la foto",
     "e.g. a word on a sign": "p. ej. una palabra en un cartel",
     "Any camera": "Cualquier cámara",
@@ -233,7 +236,7 @@ OC.L10N.register(
     "Only videos": "Solo vídeos",
     "Apply filters": "Aplicar filtros",
     "Best matches first (up to 500)": "Mejores coincidencias primero (hasta 500)",
-    "Under \"More filters\" you can narrow the search by date, album, folder, text in the photo, camera or type.": "En «Más filtros» puede acotar la búsqueda por fecha, álbum, carpeta, texto en la foto, cámara o tipo.",
+    "Under \"More filters\" you can narrow the search by date, album, tag, place, folder, text in the photo, camera or type.": "En «Más filtros» puede acotar la búsqueda por fecha, álbum, etiqueta, lugar, carpeta, texto en la foto, cámara o tipo.",
     "Only photos with": "Solo fotos con",
     "Add a person": "Añadir una persona",
     "Add people to see only photos that show all of them.": "Añada personas para ver solo las fotos en las que aparecen todas.",
@@ -250,7 +253,12 @@ OC.L10N.register(
     "Unnamed person": "Persona sin nombre",
     "More photos could not be loaded: {error}": "No se pudieron cargar más fotos: {error}",
     "Try again": "Reintentar",
-    "unnamed, unknown, no name, nameless, unidentified, anonymous": "sin nombre, desconocido, desconocida, anónimo, anónima, no identificado"
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "sin nombre, desconocido, desconocida, anónimo, anónima, no identificado",
+    "not in these photos": "no está en estas fotos",
+    "_in {count} photo_::_in {count} photos_": ["en {count} foto","en {count} fotos"],
+    "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personas ordenadas según la foto coincidente más reciente","Personas ordenadas según las {count} fotos coincidentes más recientes"],
+    "Pick a folder or type part of its name, e.g. Holidays 2018": "Elija una carpeta o escriba parte de su nombre, p. ej. Vacaciones 2018",
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugerencias ordenadas según la foto coincidente más reciente","Sugerencias ordenadas según las {count} fotos coincidentes más recientes"]
   },
   "nplurals=2; plural=(n != 1);"
 );

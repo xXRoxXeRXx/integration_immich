@@ -233,8 +233,11 @@ OC.L10N.register(
     "Clear filters": "Wyczyść filtry",
     "Album": "Album",
     "Any album": "Dowolny album",
+    "Tag": "Tag",
+    "Any tag": "Dowolny tag",
+    "Place": "Miejsce",
+    "Any place": "Dowolne miejsce",
     "Folder": "Folder",
-    "Part of the folder or file name, e.g. Holidays 2018": "Część nazwy folderu lub pliku, np. Wakacje 2018",
     "Text in the photo": "Tekst na zdjęciu",
     "e.g. a word on a sign": "np. słowo na tablicy",
     "Any camera": "Dowolny aparat",
@@ -244,7 +247,7 @@ OC.L10N.register(
     "Only videos": "Tylko filmy",
     "Apply filters": "Zastosuj filtry",
     "Best matches first (up to 500)": "Najlepsze dopasowania najpierw (maks. 500)",
-    "Under \"More filters\" you can narrow the search by date, album, folder, text in the photo, camera or type.": "W sekcji „Więcej filtrów” możesz zawęzić wyszukiwanie według daty, albumu, folderu, tekstu na zdjęciu, aparatu lub typu.",
+    "Under \"More filters\" you can narrow the search by date, album, tag, place, folder, text in the photo, camera or type.": "W sekcji „Więcej filtrów” możesz zawęzić wyszukiwanie według daty, albumu, tagu, miejsca, folderu, tekstu na zdjęciu, aparatu lub typu.",
     "Only photos with": "Tylko zdjęcia z",
     "Add a person": "Dodaj osobę",
     "Add people to see only photos that show all of them.": "Dodaj osoby, aby zobaczyć tylko zdjęcia, na których są wszystkie.",
@@ -261,7 +264,12 @@ OC.L10N.register(
     "Unnamed person": "Osoba bez imienia",
     "More photos could not be loaded: {error}": "Nie udało się wczytać więcej zdjęć: {error}",
     "Try again": "Spróbuj ponownie",
-    "unnamed, unknown, no name, nameless, unidentified, anonymous": "bez imienia, bez nazwy, nieznany, nieznana, anonimowy, niezidentyfikowany"
+    "unnamed, unknown, no name, nameless, unidentified, anonymous": "bez imienia, bez nazwy, nieznany, nieznana, anonimowy, niezidentyfikowany",
+    "not in these photos": "nie ma na tych zdjęciach",
+    "_in {count} photo_::_in {count} photos_": ["na {count} zdjęciu","na {count} zdjęciach","na {count} zdjęciach","na {count} zdjęcia"],
+    "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Osoby posortowane według najnowszego pasującego zdjęcia","Osoby posortowane według {count} najnowszych pasujących zdjęć","Osoby posortowane według {count} najnowszych pasujących zdjęć","Osoby posortowane według {count} najnowszych pasujących zdjęć"],
+    "Pick a folder or type part of its name, e.g. Holidays 2018": "Wybierz folder lub wpisz część nazwy, np. Wakacje 2018",
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugestie posortowane według najnowszego pasującego zdjęcia","Sugestie posortowane według {count} najnowszych pasujących zdjęć","Sugestie posortowane według {count} najnowszych pasujących zdjęć","Sugestie posortowane według {count} najnowszych pasujących zdjęć"]
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );

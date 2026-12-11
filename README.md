@@ -149,6 +149,7 @@ When creating an API key in Immich (*Account Settings → API Keys → New API k
 | `asset.view` | Thumbnails and video streaming |
 | `folder.read` | Browse the folder structure in the Folders view (requires *Administration → Features → Folder view* enabled in Immich) |
 | `map.read` | Load map markers for the Map view |
+| `tag.read` | List your tags for the tag filter of the Search view |
 | `person.read` | List recognized people and their thumbnails |
 | `partner.read` | List partners and browse libraries shared with you |
 | `user.read` | Validate the connection and identify the current user |

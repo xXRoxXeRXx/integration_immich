@@ -646,6 +646,10 @@ class ImmichServiceTest extends TestCase {
 			'takenAfter' => '2017-12-31T22:00:00.000Z',
 			'takenBefore' => '2020-12-31T22:00:00.000Z',
 			'albumId' => 'a1',
+			'tagId' => 't1',
+			'country' => 'Finland',
+			'state' => 'Uusimaa',
+			'city' => 'Helsinki',
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
 			'model' => 'EOS 5D',
@@ -664,6 +668,10 @@ class ImmichServiceTest extends TestCase {
 			// the flat field is inclusive (<=), the range end is not
 			'takenBefore' => '2020-12-31T21:59:59.999Z',
 			'albumIds' => ['a1'],
+			'tagIds' => ['t1'],
+			'country' => 'Finland',
+			'state' => 'Uusimaa',
+			'city' => 'Helsinki',
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
 			'model' => 'EOS 5D',
@@ -750,6 +758,289 @@ class ImmichServiceTest extends TestCase {
 			'personIds' => ['p1'],
 			'type' => 'VIDEO',
 		], $requests[0][1]);
+	}
+
+	/** A client that answers GET requests by URL and captures the POST bodies, answering them in order. */
+	private function facetClient(array $postResponses, array &$requests, array $getResponses = []): \OCP\Http\Client\IClient {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url) use ($getResponses): \OCP\Http\Client\IResponse {
+			if (isset($getResponses[$url])) {
+				return $this->okResponse($getResponses[$url]);
+			}
+			$response = $this->createMock(\OCP\Http\Client\IResponse::class);
+			$response->method('getStatusCode')->willReturn(404);
+			$response->method('getBody')->willReturn('{}');
+			return $response;
+		});
+		$client->method('post')->willReturnCallback(
+			function (string $url, array $options) use (&$requests, &$postResponses): \OCP\Http\Client\IResponse {
+				$requests[] = [$url, json_decode($options['body'], true)];
+				return $this->okResponse(array_shift($postResponses) ?? '{}');
+			}
+		);
+		return $client;
+	}
+
+	private const PATHS_URL = 'https://photos.example.com/api/view/folder/unique-paths';
+	private const BASE = '/data/library/me';
+
+	public function testFacetsCountPeopleCamerasFoldersAndTypesInOneScan(): void {
+		$requests = [];
+		$asset = fn(string $id, string $folder, string $model, array $people, string $type = 'IMAGE'): string => json_encode([
+			'id' => $id, 'type' => $type, 'originalPath' => self::BASE . '/' . $folder . '/' . $id . '.jpg',
+			'exifInfo' => ['make' => 'Google', 'model' => $model], 'people' => $people,
+		]);
+		$ruut = ['id' => 'r', 'name' => 'Ruut'];
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[' . $asset('1', '2025/Summer', 'Pixel 9a', [$ruut, ['id' => 'u', 'name' => '']]) . ','
+				. $asset('2', '2025/Summer', 'Pixel 9a', [$ruut, ['id' => 'h', 'name' => 'Hidden', 'isHidden' => true]]) . '],"nextPage":"2"}}',
+			'{"assets":{"items":[' . $asset('3', 'DCIM', 'Pixel 7', [['id' => 'u', 'name' => ''], ['id' => 'u', 'name' => '']], 'VIDEO') . ',{"id":"4"}],"nextPage":null}}',
+		], $requests));
+
+		$result = $service->getSearchFacets(['takenAfter' => '2024-12-31T22:00:00.000Z', 'personIds' => [], 'similarAssetId' => 'x'], ['people', 'cameras', 'folders', 'types']);
+
+		$this->assertCount(2, $requests, 'one scan shared by all lists');
+		$this->assertEquals([
+			'page' => 1,
+			'size' => ImmichService::MATCHES_PAGE_SIZE,
+			'visibility' => 'timeline',
+			'order' => 'desc',
+			'withPeople' => true,
+			'withExif' => true,
+			'takenAfter' => '2024-12-31T22:00:00.000Z',
+		], $requests[0][1]);
+		$this->assertSame([['id' => 'r', 'name' => 'Ruut', 'count' => 2], ['id' => 'u', 'name' => '', 'count' => 2]], $result['people']['items']);
+		$this->assertSame([['make' => 'Google', 'model' => 'Pixel 9a', 'count' => 2], ['make' => 'Google', 'model' => 'Pixel 7', 'count' => 1]], $result['cameras']['items']);
+		$this->assertSame([['path' => self::BASE . '/2025/Summer', 'count' => 2], ['path' => self::BASE . '/DCIM', 'count' => 1]], $result['folders']['items']);
+		$this->assertSame([['type' => 'IMAGE', 'count' => 2], ['type' => 'VIDEO', 'count' => 1]], $result['types']['items']);
+		$this->assertTrue($result['people']['complete']);
+		$this->assertSame(4, $result['people']['photos']);
+	}
+
+	public function testAListIsCountedWithoutItsOwnFilter(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[],"nextPage":null}}',
+			'{"assets":{"items":[],"nextPage":null}}',
+		], $requests));
+
+		$result = $service->getSearchFacets(['make' => 'Google', 'model' => 'Pixel 9a', 'type' => 'VIDEO'], ['people', 'cameras', 'types']);
+
+		// people: all filters; cameras: without the camera; types: without the type
+		$this->assertCount(3, $requests);
+		$this->assertSame(['Google', 'Pixel 9a', 'VIDEO'], [$requests[0][1]['make'], $requests[0][1]['model'], $requests[0][1]['type']]);
+		$this->assertArrayNotHasKey('make', $requests[1][1]);
+		$this->assertSame('VIDEO', $requests[1][1]['type']);
+		$this->assertArrayNotHasKey('type', $requests[2][1]);
+		$this->assertSame('Pixel 9a', $requests[2][1]['model']);
+		$this->assertNotNull($result['cameras']);
+	}
+
+	public function testAListWithoutOtherFiltersIsNotCounted(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests));
+
+		$result = $service->getSearchFacets(['make' => 'Google', 'model' => 'Pixel 9a', 'personIds' => []], ['cameras']);
+
+		$this->assertSame(['cameras' => null], $result);
+		$this->assertSame([], $requests);
+	}
+
+	public function testScanStopsAfterTheLastAllowedPage(): void {
+		$requests = [];
+		$page = '{"assets":{"items":[{"id":"1","people":[{"id":"r","name":"Ruut"}]}],"nextPage":"next"}}';
+		$service = $this->serviceWithClient($this->facetClient(array_fill(0, ImmichService::MATCHES_MAX_PAGES + 1, $page), $requests));
+
+		$result = $service->getSearchFacets(['albumId' => 'a1'], ['people']);
+
+		$this->assertCount(ImmichService::MATCHES_MAX_PAGES, $requests);
+		$this->assertFalse($result['people']['complete']);
+		$this->assertSame(ImmichService::MATCHES_MAX_PAGES, $result['people']['photos']);
+	}
+
+	public function testScanIsIncompleteWhenARequestIsRefused(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[{"id":"1","people":[{"id":"r","name":"Ruut"}]}],"nextPage":"2"}}',
+			'[]',
+		], $requests));
+
+		$result = $service->getSearchFacets(['albumId' => 'a1'], ['people']);
+
+		$this->assertFalse($result['people']['complete']);
+		$this->assertSame([['id' => 'r', 'name' => 'Ruut', 'count' => 1]], $result['people']['items']);
+	}
+
+	public function testAlbumsAreCountedOneByOneWithoutTheAlbumFilter(): void {
+		$requests = [];
+		$albums = '[{"id":"a1","albumName":"Summer"},{"id":"a2","albumName":"Winter"}]';
+		$service = $this->serviceWithClient($this->facetClient(['{"total":0}', '{"total":7}'], $requests, [
+			'https://photos.example.com/api/server/version' => '{"major":3,"minor":4,"patch":2}',
+			'https://photos.example.com/api/albums?shared=false&isOwned=true' => $albums,
+			'https://photos.example.com/api/albums?shared=true&isShared=true' => '[]',
+		]));
+
+		$result = $service->getSearchFacets(['albumId' => 'a1', 'make' => 'Google'], ['albums']);
+
+		$this->assertSame(['albums' => ['items' => [['id' => 'a2', 'count' => 7]], 'complete' => true]], $result);
+		$this->assertSame('https://photos.example.com/api/search/statistics', $requests[0][0]);
+		$this->assertEquals(['filter' => [
+			'visibility' => ['eq' => 'timeline'],
+			'albumIds' => ['any' => ['a1']],
+			'make' => ['eq' => 'Google'],
+		]], $requests[0][1]);
+		$this->assertSame(['any' => ['a2']], $requests[1][1]['filter']['albumIds']);
+	}
+
+	public function testTagsAreCountedOneByOneWithoutTheTagFilter(): void {
+		$requests = [];
+		$t1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$t2 = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$service = $this->serviceWithClient($this->facetClient(['{"total":3}', '{"total":0}'], $requests, [
+			'https://photos.example.com/api/server/version' => '{"major":3,"minor":4,"patch":2}',
+			'https://photos.example.com/api/tags' => json_encode([
+				['id' => $t1, 'name' => 'Ruut', 'value' => 'People/Ruut'],
+				['id' => $t2, 'name' => 'Cheese', 'value' => 'Cheese'],
+				['id' => 'not-a-uuid', 'value' => 'Broken'],
+			]),
+		]));
+
+		$result = $service->getSearchFacets(['tagId' => $t2, 'albumId' => 'a1'], ['tags']);
+
+		$this->assertSame(['tags' => ['items' => [['id' => $t1, 'count' => 3]], 'complete' => true]], $result);
+		$this->assertCount(2, $requests);
+		$this->assertEquals(['filter' => [
+			'visibility' => ['eq' => 'timeline'],
+			'albumIds' => ['any' => ['a1']],
+			'tagIds' => ['any' => [$t1]],
+		]], $requests[0][1]);
+	}
+
+	public function testPlacesAreCountedPerCountryRegionAndTown(): void {
+		$requests = [];
+		$exif = fn(string $id, array $place): string => json_encode(['id' => $id, 'exifInfo' => $place]);
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[' . implode(',', [
+				$exif('1', ['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Helsinki']),
+				$exif('2', ['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Espoo']),
+				$exif('3', ['country' => 'Finland', 'state' => null, 'city' => 'Salo']),
+				$exif('4', ['country' => null]),
+			]) . '],"nextPage":null}}',
+		], $requests));
+
+		$result = $service->getSearchFacets(['country' => 'Estonia', 'make' => 'Google'], ['places']);
+
+		$this->assertEquals(['make' => 'Google'], array_diff_key($requests[0][1], array_flip(['page', 'size', 'visibility', 'order', 'withPeople', 'withExif'])));
+		$this->assertSame([
+			['country' => 'Finland', 'state' => '', 'city' => '', 'count' => 3],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => '', 'count' => 2],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Helsinki', 'count' => 1],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Espoo', 'count' => 1],
+			['country' => 'Finland', 'state' => '', 'city' => 'Salo', 'count' => 1],
+		], $result['places']['items']);
+		$this->assertTrue($result['places']['complete']);
+	}
+
+	public function testPlaceListHasCountriesRegionsAndTowns(): void {
+		$requests = [];
+		$api = 'https://photos.example.com/api/search/suggestions?';
+		$service = $this->serviceWithClient($this->facetClient([], $requests, [
+			$api . 'type=country' => '["Finland"]',
+			$api . 'type=state&country=Finland' => '["Uusimaa"]',
+			$api . 'type=city&country=Finland&state=Uusimaa' => '["Helsinki"]',
+			$api . 'type=city&country=Finland' => '["Helsinki","Salo"]',
+		]));
+
+		$this->assertSame([
+			['country' => 'Finland', 'state' => '', 'city' => ''],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => ''],
+			['country' => 'Finland', 'state' => 'Uusimaa', 'city' => 'Helsinki'],
+			['country' => 'Finland', 'state' => '', 'city' => 'Salo'],
+		], $service->getPlaces());
+	}
+
+	public function testTagListHasIdAndFullName(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests, [
+			'https://photos.example.com/api/tags' => '[{"id":"a1b2c3d4-e5f6-7890-abcd-000000000001","name":"Ruut","value":"People/Ruut","parentId":"x"}]',
+		]));
+
+		$this->assertSame([['id' => 'a1b2c3d4-e5f6-7890-abcd-000000000001', 'value' => 'People/Ruut']], $service->getTags());
+	}
+
+	public function testAlbumsAreNotCountedOnOlderServers(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests));
+
+		$this->assertSame(['albums' => null], $service->getSearchFacets(['make' => 'Google'], ['albums']));
+		$this->assertSame([], $requests);
+	}
+
+	public function testTimelineFoldersCoverSharedPhotos(): void {
+		$requests = [];
+		$shared = '/mnt/photos/all_pics';
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[{"originalPath":"' . $shared . '/2025/a.jpg"},{"originalPath":"' . $shared . '/2025/b.jpg"}],"nextPage":"2"}}',
+			'{"assets":{"items":[{"originalPath":"' . $shared . '/vuosi 2026/c.jpg"}],"nextPage":null}}',
+		], $requests));
+
+		$this->assertSame(['folders' => [$shared . '/2025', $shared . '/vuosi 2026'], 'nextPage' => null], $service->collectTimelineFolders());
+		$this->assertCount(2, $requests);
+		$this->assertEquals(['page' => 1, 'size' => ImmichService::MATCHES_PAGE_SIZE, 'visibility' => 'timeline'], $requests[0][1]);
+	}
+
+	public function testTimelineFoldersAreNullWhenRefused(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient(['[]'], $requests));
+
+		$this->assertNull($service->collectTimelineFolders());
+	}
+
+	public function testTimelineFoldersGoOnFromAPageWithTheFoldersSoFar(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[{"originalPath":"/mnt/photos/b/c.jpg"}],"nextPage":null}}',
+		], $requests));
+
+		$this->assertSame(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => null], $service->collectTimelineFolders(21, ['/mnt/photos/a']));
+		$this->assertSame(21, $requests[0][1]['page']);
+	}
+
+	public function testFolderSuggestionsKeepTheTimelineFoldersWhenImmichHasNoFolderView(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests)); // unique-paths answers 404
+
+		$this->assertSame(
+			['base' => '/mnt/photos/a', 'folders' => ['/mnt/photos/a']],
+			$service->getFolderSuggestions(['/mnt/photos/a'])
+		);
+	}
+
+	public function testTagsAreNotCountedWhenTheTagListFails(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests, [
+			'https://photos.example.com/api/server/version' => '{"major":3,"minor":4,"patch":2}',
+		])); // /tags answers 404
+
+		$this->assertSame(['tags' => null], $service->getSearchFacets(['make' => 'Google'], ['tags']));
+	}
+
+	public function testFolderSuggestionsAddTheOwnFoldersAndTheBase(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests, [
+			self::PATHS_URL => json_encode(['/mnt/photos/me/Camera/', '/mnt/photos/all_pics/2025/']),
+		]));
+
+		$this->assertSame([
+			'base' => '/mnt/photos',
+			'folders' => ['/mnt/photos/all_pics/2025', '/mnt/photos/all_pics/vuosi 2026', '/mnt/photos/me/Camera'],
+		], $service->getFolderSuggestions(['/mnt/photos/all_pics/vuosi 2026', '/mnt/photos/all_pics/2025']));
+	}
+
+	public function testCommonBasePath(): void {
+		$this->assertSame('/a/b', ImmichService::commonBasePath(['/a/b/c', '/a/b/d/e', '/a/b']));
+		$this->assertSame('/', ImmichService::commonBasePath(['/a/b', '/c']));
+		$this->assertSame('/', ImmichService::commonBasePath([]));
 	}
 
 	public function testServerVersionIsAskedOnceAndCached(): void {

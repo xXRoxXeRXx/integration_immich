@@ -8,6 +8,7 @@ use OCA\IntegrationImmich\Controller\AssetsController;
 use OCA\IntegrationImmich\Service\ImmichHttpException;
 use OCA\IntegrationImmich\Service\ImmichService;
 use OCA\IntegrationImmich\Service\LockedSession;
+use OCA\IntegrationImmich\Service\SearchFolderStore;
 use OCP\AppFramework\Http;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -651,6 +652,9 @@ class AssetsControllerTest extends TestCase {
 			'takenAfter' => '2021-01-01T00:00:00.000+02:00',
 			'takenBefore' => '2018-01-01T00:00:00+02:00',
 			'albumId' => self::ALBUM,
+			'tagId' => self::ALBUM,
+			'country' => ' Finland ',
+			'city' => 'Salo',
 			'folder' => 'Holidays',
 			'ocr' => 'Welcome',
 			'make' => 'Canon',
@@ -664,10 +668,13 @@ class AssetsControllerTest extends TestCase {
 				'takenAfter' => '2017-12-31T22:00:00.000Z',
 				'takenBefore' => '2020-12-31T22:00:00.000Z',
 				'albumId' => self::ALBUM,
+				'tagId' => self::ALBUM,
 				'folder' => 'Holidays',
 				'ocr' => 'Welcome',
 				'make' => 'Canon',
 				'model' => 'EOS 5D',
+				'country' => 'Finland',
+				'city' => 'Salo',
 				'type' => 'VIDEO',
 			])
 			->willReturn(['items' => [['id' => self::ASSET]], 'nextPage' => '3']);
@@ -696,10 +703,11 @@ class AssetsControllerTest extends TestCase {
 			'date without time zone' => [['takenAfter' => '2020-01-01T00:00:00']],
 			'date out of range' => [['takenBefore' => '1500-01-01T00:00:00Z']],
 			'album id' => [['albumId' => 'x']],
+			'tag id' => [['tagId' => 'x']],
 			'type' => [['type' => 'GIF']],
 			'similar' => [['similar' => '../etc']],
 			'text and similar' => [['query' => 'beach', 'similar' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890']],
-			'long folder' => [['folder' => str_repeat('a', 201)]],
+			'long folder' => [['folder' => str_repeat('a', 1001)]],
 			'long query' => [['query' => str_repeat('a', 501)]],
 		];
 	}
@@ -724,6 +732,141 @@ class AssetsControllerTest extends TestCase {
 
 		$this->assertEquals(Http::STATUS_CONFLICT, $response->getStatus());
 		$this->assertSame(['error' => 'not_indexed'], $response->getData());
+	}
+
+	public function testSearchFacetsPassesTheListsAndFiltersButNotTheDescription(): void {
+		$this->searchParams(['facets' => 'people, cameras', 'query' => 'beach', 'make' => 'Google', 'model' => 'Pixel 9a', 'personIds' => self::PERSON_A]);
+		$this->immichService->expects($this->once())
+			->method('getSearchFacets')
+			->with(['personIds' => [self::PERSON_A], 'make' => 'Google', 'model' => 'Pixel 9a'], ['people', 'cameras'])
+			->willReturn(['people' => null, 'cameras' => null]);
+
+		$this->assertEquals(Http::STATUS_OK, $this->controller->searchFacets()->getStatus());
+	}
+
+	public static function invalidFacetParamsProvider(): array {
+		return [
+			'no lists' => [['make' => 'Google']],
+			'unknown list' => [['facets' => 'people,weather', 'make' => 'Google']],
+			'invalid filter' => [['facets' => 'people', 'albumId' => 'x']],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidFacetParamsProvider
+	 * @param array<string, string> $params
+	 */
+	public function testSearchFacetsRejectsInvalidParams(array $params): void {
+		$this->searchParams($params);
+		$this->immichService->expects($this->never())->method('getSearchFacets');
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->searchFacets()->getStatus());
+	}
+
+	/** A controller with a folder store mock, and the request params given. */
+	private function controllerWithFolderStore(SearchFolderStore $store, array $params = []): AssetsController {
+		$this->request->method('getParam')->willReturnCallback(fn(string $key, $default = null) => $params[$key] ?? $default);
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getServerUrl')->willReturn('https://photos.example.com');
+		$this->immichService->method('getFolderSuggestions')->willReturnCallback(
+			fn(array $folders): array => ['base' => '/mnt/photos', 'folders' => $folders]
+		);
+		return new AssetsController(
+			$this->request,
+			$this->immichService,
+			$this->createMock(IRootFolder::class),
+			'testuser',
+			$this->logger,
+			$this->lockedSession,
+			$store,
+		);
+	}
+
+	public function testSearchFoldersAnswersFromTheStoredList(): void {
+		$store = $this->createMock(SearchFolderStore::class);
+		$store->method('load')->with('testuser', 'https://photos.example.com')
+			->willReturn(['folders' => ['/mnt/photos/a'], 'time' => time() - 60, 'nextPage' => null]);
+		$store->expects($this->never())->method('save');
+		$this->immichService->expects($this->never())->method('collectTimelineFolders');
+
+		$data = $this->controllerWithFolderStore($store)->searchFolders()->getData();
+
+		$this->assertSame(['base' => '/mnt/photos', 'folders' => ['/mnt/photos/a'], 'stale' => false, 'complete' => true], $data);
+	}
+
+	public function testSearchFoldersSaysWhenTheStoredListIsOld(): void {
+		$store = $this->createMock(SearchFolderStore::class);
+		$store->method('load')->willReturn(['folders' => ['/mnt/photos/a'], 'time' => time() - SearchFolderStore::MAX_AGE - 1, 'nextPage' => null]);
+		$this->immichService->expects($this->never())->method('collectTimelineFolders');
+
+		$this->assertTrue($this->controllerWithFolderStore($store)->searchFolders()->getData()['stale']);
+	}
+
+	public function testSearchFoldersCollectsAndStoresTheListTheFirstTime(): void {
+		$store = $this->createMock(SearchFolderStore::class);
+		$store->method('load')->willReturn(null);
+		$this->immichService->expects($this->once())->method('collectTimelineFolders')->willReturn(['folders' => ['/mnt/photos/b'], 'nextPage' => null]);
+		$store->expects($this->once())->method('save')->with('testuser', 'https://photos.example.com', ['/mnt/photos/b'], $this->isType('int'), null);
+
+		$data = $this->controllerWithFolderStore($store)->searchFolders()->getData();
+
+		$this->assertSame(['/mnt/photos/b'], $data['folders']);
+		$this->assertFalse($data['stale']);
+		$this->assertTrue($data['complete']);
+	}
+
+	public function testSearchFoldersGoesOnWithAnUnfinishedList(): void {
+		$store = $this->createMock(SearchFolderStore::class);
+		$store->method('load')->willReturn(['folders' => ['/mnt/photos/a'], 'time' => 1000, 'nextPage' => 21]);
+		$this->immichService->expects($this->once())->method('collectTimelineFolders')->with(21, ['/mnt/photos/a'])
+			->willReturn(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => 41]);
+		$store->expects($this->once())->method('save')->with('testuser', 'https://photos.example.com', ['/mnt/photos/a', '/mnt/photos/b'], 1000, 41);
+
+		$data = $this->controllerWithFolderStore($store)->searchFolders()->getData();
+
+		$this->assertSame(['/mnt/photos/a', '/mnt/photos/b'], $data['folders']);
+		$this->assertFalse($data['complete']);
+		$this->assertFalse($data['stale']);
+	}
+
+	public function testSearchFoldersRefreshesOnRequest(): void {
+		$store = $this->createMock(SearchFolderStore::class);
+		$store->method('load')->willReturn(['folders' => ['/mnt/photos/old'], 'time' => time() - SearchFolderStore::MAX_AGE - 1, 'nextPage' => null]);
+		$this->immichService->expects($this->once())->method('collectTimelineFolders')->with()->willReturn(['folders' => ['/mnt/photos/new'], 'nextPage' => null]);
+		$store->expects($this->once())->method('save');
+
+		$data = $this->controllerWithFolderStore($store, ['refresh' => '1'])->searchFolders()->getData();
+
+		$this->assertSame(['/mnt/photos/new'], $data['folders']);
+		$this->assertFalse($data['stale']);
+	}
+
+	public function testSearchFoldersKeepsTheOldListWhenCollectingIsRefused(): void {
+		$store = $this->createMock(SearchFolderStore::class);
+		$store->method('load')->willReturn(['folders' => ['/mnt/photos/old'], 'time' => time() - SearchFolderStore::MAX_AGE - 1, 'nextPage' => null]);
+		$this->immichService->method('collectTimelineFolders')->willReturn(null);
+		$store->expects($this->never())->method('save');
+
+		$data = $this->controllerWithFolderStore($store, ['refresh' => '1'])->searchFolders()->getData();
+
+		$this->assertSame(['/mnt/photos/old'], $data['folders']);
+	}
+
+	public function testSearchPlacesReturnsTheList(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getPlaces')->willReturn([['country' => 'Finland', 'state' => '', 'city' => '']]);
+
+		$this->assertSame([['country' => 'Finland', 'state' => '', 'city' => '']], $this->controller->searchPlaces()->getData());
+	}
+
+	public function testSearchTagsReturnsTheList(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getTags')->willReturn([['id' => self::ALBUM, 'value' => 'People/Ruut']]);
+
+		$response = $this->controller->searchTags();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([['id' => self::ALBUM, 'value' => 'People/Ruut']], $response->getData());
 	}
 
 	public function testSearchCamerasReturnsTheList(): void {
