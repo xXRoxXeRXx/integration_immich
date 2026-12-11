@@ -15,7 +15,7 @@ Author: Marcel Meyer (`gh@grenzallee.eu`)
 | Backend | PHP 8.2+, Nextcloud AppFramework (OCP/OCA), Composer, PSR-4 |
 | Frontend | Vue 3 (Composition API / `<script setup>`), Pinia, Vue Router 4, `@nextcloud/vue`, `@nextcloud/axios` |
 | Build | Node.js 24, npm, Webpack 5 (`@nextcloud/webpack-vue-config`) |
-| Tests | PHPUnit (PHP 8.2–8.4 × SQLite/MySQL/PostgreSQL × NC stable30–33/master) |
+| Tests | PHPUnit (PHP 8.2–8.5 × SQLite/MySQL/PostgreSQL × NC stable33–35/master) |
 
 ---
 
@@ -123,7 +123,7 @@ composer install --no-dev
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `.github/workflows/phpunit.yml` | Push/PR touching `lib/`, `tests/`, `appinfo/`, `composer.*` | PHPUnit matrix: PHP 8.2–8.4 × 3 DBs × NC stable30–33/master |
+| `.github/workflows/phpunit.yml` | Push/PR touching `lib/`, `tests/`, `appinfo/`, `composer.*` | PHPUnit matrix: PHP 8.2–8.5 × 3 DBs × NC stable33–35/master |
 | `.github/workflows/release.yml` | GitHub release published | `npm ci --legacy-peer-deps` → `npm run build` → assemble & sign tar.gz → upload to Nextcloud App Store |
 
 Before submitting a PR that touches PHP, verify the changes would pass PHPUnit.  
