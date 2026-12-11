@@ -257,7 +257,18 @@
     "_in {count} photo_::_in {count} photos_": ["sur {count} photo", "sur {count} photos"],
     "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personnes triées d'après la photo correspondante la plus récente", "Personnes triées d'après les {count} photos correspondantes les plus récentes"],
     "Pick a folder or type part of its name, e.g. Holidays 2018": "Choisissez un dossier ou tapez une partie de son nom, p. ex. Vacances 2018",
-    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Suggestions triées d'après la photo correspondante la plus récente", "Suggestions triées d'après les {count} photos correspondantes les plus récentes"]
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Suggestions triées d'après la photo correspondante la plus récente", "Suggestions triées d'après les {count} photos correspondantes les plus récentes"],
+    "Select all photos": "Sélectionner toutes les photos",
+    "Select photo": "Sélectionner la photo",
+    "Square grid": "Grille carrée",
+    "Masonry grid": "Grille en mosaïque",
+    "Could not load photos": "Impossible de charger les photos",
+    "Uploading to Immich ({done}/{total})": "Envoi vers Immich ({done}/{total})",
+    "{count} asset(s) added to album": "{count} élément(s) ajouté(s) à l'album",
+    "Connected, but some permissions are missing (see below).": "Connecté, mais certaines autorisations manquent (voir ci-dessous).",
+    "Connection successful, but the API key is missing required permissions. The following features may not work:": "Connexion réussie, mais il manque des autorisations requises à la clé API. Les fonctionnalités suivantes risquent de ne pas fonctionner :",
+    "Please edit the API key in Immich (Account Settings → API Keys) and enable all required permissions, or create a new key with full permissions.": "Modifiez la clé API dans Immich (Paramètres du compte → Clés API) et activez toutes les autorisations requises, ou créez une nouvelle clé avec toutes les autorisations.",
+    "Request timed out — Immich may be slow or unreachable. Check your server connection.": "Délai de la requête dépassé — Immich est peut-être lent ou injoignable. Vérifiez la connexion au serveur."
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

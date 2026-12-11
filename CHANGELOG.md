@@ -7,22 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-11
+
 ### Added
 
 - Optional defaults for an instance, set by an administrator with `occ config:app:set integration_immich default_server_url` and `default_auth_method`: people who have saved no connection yet find the server URL filled in and the sign-in preselected in their settings, and can change both. Existing settings keep their values
 - Search view: find photos and videos by describing them in your own words (Immich's smart search), ranked by best match, with more results loading on scroll
 - Search by people: pick one or more people (most photographed first, as in Immich) to see only photos that show all of them, on their own or together with a description. Unnamed people are listed after the named ones; typing e.g. "unnamed" or "unknown" lists them
-- More search filters: date (this year, last year, last 30 days or a custom range, in your own time zone), album, folder (part of the file path), text in the photo, camera, and photos or videos; they combine with the description and people and are kept in the address, so a search can be bookmarked
+- More search filters: date (this year, last year, last 30 days or a custom range, in your own time zone), album, tag, place, folder, text in the photo, camera, and photos or videos; they combine with the description and people and are kept in the address, so a search can be bookmarked
+- With filters set, the people picker and the filter lists show first what is in the matching photos, each with the number of those photos; the folder filter is a searchable list of all folders with photos, including those of partners
 - *Find similar* in the lightbox: shows the photos most similar to the one being viewed, combinable with people and filters
 
 ### Fixed
 
 - Person pages showed only the user's own photos of that person; photos from partners who share their library with them (e.g. a family library) were missing. They are now included, as in Immich's own web app
+- Missing translations added: a few texts (grid view, photo selection, upload progress, API key permissions, timeouts) in German, Spanish, French and Dutch, and the search view in Portuguese
 
 ### Removed
 
 - Support for Nextcloud 27–32, which are end of life: the app now needs Nextcloud 33 to 36. The separate file action for Nextcloud 32 and older is gone
 - An API key saved before 1.0.2 and never saved since is no longer read as plaintext: such a key counts as not set and has to be entered once more in the personal settings. The same applies when a key can no longer be decrypted, e.g. after the instance's secret changed
+
+### Security / Dependencies
+
+- `@babel/core` 8.1.0 → 8.1.5
+- `@nextcloud/vue` 9.14.1 → 9.15.0
+- `@vitejs/plugin-vue` 6.0.10 → 6.1.1
+- `@vue/test-utils` 2.5.1 → 2.6.0
+- `cross-spawn` 7.0.6 → 7.1.2
+- `dompurify` 3.4.17 → 3.5.1
+- `fast-xml-parser` 5.11.2 → 5.12.1
+- `http-proxy-middleware` 4.2.0 → 4.2.2
+- `jsdom` 30.1.3 → 31.0.1
+- `phpunit/phpunit` 10.5.63 → 10.5.67
+- `sass` 1.107.1 → 1.108.2
+- `sass-loader` 17.1.0 → 17.1.1
+- `terser` 5.51.2 → 5.51.4
+- `vite` 8.3.5 → 8.4.1
+- `vitest` 5.0.5 → 5.1.2
+- `vue` 3.5.44 → 3.5.47
+- `vue-router` 5.4.0 → 5.6.1
+- `webpack` 5.112.2 → 5.113.0
+- `webpack-cli` 7.2.3 → 7.3.1
+- `@nextcloud/files-v3` removed
+
+### Thanks
+
+- Thank you to [@mumpiz](https://github.com/xXRoxXeRXx/integration_immich/commits?author=mumpiz) for the search view, its filters and the fix for partner photos on person pages
+- Thank you to [@binGhzal](https://github.com/xXRoxXeRXx/integration_immich/commits?author=binGhzal) for the instance defaults
 
 ## [1.7.0] - 2026-11-07
 

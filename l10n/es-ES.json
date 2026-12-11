@@ -257,7 +257,18 @@
     "_in {count} photo_::_in {count} photos_": ["en {count} foto", "en {count} fotos"],
     "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personas ordenadas según la foto coincidente más reciente", "Personas ordenadas según las {count} fotos coincidentes más recientes"],
     "Pick a folder or type part of its name, e.g. Holidays 2018": "Elija una carpeta o escriba parte de su nombre, p. ej. Vacaciones 2018",
-    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugerencias ordenadas según la foto coincidente más reciente", "Sugerencias ordenadas según las {count} fotos coincidentes más recientes"]
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugerencias ordenadas según la foto coincidente más reciente", "Sugerencias ordenadas según las {count} fotos coincidentes más recientes"],
+    "Select all photos": "Seleccionar todas las fotos",
+    "Select photo": "Seleccionar foto",
+    "Square grid": "Cuadrícula cuadrada",
+    "Masonry grid": "Cuadrícula de mosaico",
+    "Could not load photos": "No se pudieron cargar las fotos",
+    "Uploading to Immich ({done}/{total})": "Subiendo a Immich ({done}/{total})",
+    "{count} asset(s) added to album": "{count} elemento(s) añadido(s) al álbum",
+    "Connected, but some permissions are missing (see below).": "Conectado, pero faltan algunos permisos (ver abajo).",
+    "Connection successful, but the API key is missing required permissions. The following features may not work:": "Conexión correcta, pero a la clave API le faltan permisos necesarios. Es posible que las siguientes funciones no funcionen:",
+    "Please edit the API key in Immich (Account Settings → API Keys) and enable all required permissions, or create a new key with full permissions.": "Edite la clave API en Immich (Ajustes de la cuenta → Claves API) y active todos los permisos necesarios, o cree una clave nueva con todos los permisos.",
+    "Request timed out — Immich may be slow or unreachable. Check your server connection.": "Se agotó el tiempo de espera de la solicitud — Immich puede estar lento o inaccesible. Compruebe la conexión con el servidor."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

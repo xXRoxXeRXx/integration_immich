@@ -257,7 +257,18 @@
     "_in {count} photo_::_in {count} photos_": ["in {count} foto", "in {count} foto's"],
     "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personen gesorteerd op de nieuwste passende foto", "Personen gesorteerd op de {count} nieuwste passende foto's"],
     "Pick a folder or type part of its name, e.g. Holidays 2018": "Kies een map of typ een deel van de naam, bijv. Vakantie 2018",
-    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Suggesties gesorteerd op de nieuwste passende foto", "Suggesties gesorteerd op de {count} nieuwste passende foto's"]
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Suggesties gesorteerd op de nieuwste passende foto", "Suggesties gesorteerd op de {count} nieuwste passende foto's"],
+    "Select all photos": "Alle foto's selecteren",
+    "Select photo": "Foto selecteren",
+    "Square grid": "Vierkant raster",
+    "Masonry grid": "Mozaïekraster",
+    "Could not load photos": "Kon foto's niet laden",
+    "Uploading to Immich ({done}/{total})": "Uploaden naar Immich ({done}/{total})",
+    "{count} asset(s) added to album": "{count} item(s) toegevoegd aan album",
+    "Connected, but some permissions are missing (see below).": "Verbonden, maar sommige rechten ontbreken (zie hieronder).",
+    "Connection successful, but the API key is missing required permissions. The following features may not work:": "Verbinding geslaagd, maar de API-sleutel mist vereiste rechten. De volgende functies werken mogelijk niet:",
+    "Please edit the API key in Immich (Account Settings → API Keys) and enable all required permissions, or create a new key with full permissions.": "Bewerk de API-sleutel in Immich (Accountinstellingen → API-sleutels) en schakel alle vereiste rechten in, of maak een nieuwe sleutel met alle rechten.",
+    "Request timed out — Immich may be slow or unreachable. Check your server connection.": "Time-out van het verzoek — Immich is mogelijk traag of onbereikbaar. Controleer de verbinding met de server."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

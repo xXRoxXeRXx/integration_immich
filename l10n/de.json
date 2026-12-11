@@ -257,7 +257,18 @@
     "_in {count} photo_::_in {count} photos_": ["in {count} Foto", "in {count} Fotos"],
     "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Personen sortiert nach dem neuesten passenden Foto", "Personen sortiert nach den {count} neuesten passenden Fotos"],
     "Pick a folder or type part of its name, e.g. Holidays 2018": "Ordner auswählen oder Teil des Namens eingeben, z. B. Urlaub 2018",
-    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Vorschläge sortiert nach dem neuesten passenden Foto", "Vorschläge sortiert nach den {count} neuesten passenden Fotos"]
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Vorschläge sortiert nach dem neuesten passenden Foto", "Vorschläge sortiert nach den {count} neuesten passenden Fotos"],
+    "Select all photos": "Alle Bilder auswählen",
+    "Select photo": "Bild auswählen",
+    "Square grid": "Quadratisches Raster",
+    "Masonry grid": "Mosaik-Raster",
+    "Could not load photos": "Bilder konnten nicht geladen werden",
+    "Uploading to Immich ({done}/{total})": "Wird zu Immich hochgeladen ({done}/{total})",
+    "{count} asset(s) added to album": "{count} Datei(en) zum Album hinzugefügt",
+    "Connected, but some permissions are missing (see below).": "Verbunden, aber einige Berechtigungen fehlen (siehe unten).",
+    "Connection successful, but the API key is missing required permissions. The following features may not work:": "Verbindung erfolgreich, aber dem API Key fehlen erforderliche Berechtigungen. Folgende Funktionen funktionieren möglicherweise nicht:",
+    "Please edit the API key in Immich (Account Settings → API Keys) and enable all required permissions, or create a new key with full permissions.": "Bitte bearbeiten Sie den API Key in Immich (Kontoeinstellungen → API-Schlüssel) und aktivieren Sie alle erforderlichen Berechtigungen, oder erstellen Sie einen neuen Schlüssel mit allen Berechtigungen.",
+    "Request timed out — Immich may be slow or unreachable. Check your server connection.": "Zeitüberschreitung der Anfrage — Immich ist möglicherweise langsam oder nicht erreichbar. Prüfen Sie die Verbindung zum Server."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }
