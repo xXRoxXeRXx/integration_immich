@@ -132,7 +132,6 @@
 				<NcSelect v-model="draft.place"
 					:options="placeOptions"
 					:loading="optionsLoading"
-					:limit="20"
 					label="label"
 					:input-label="t('integration_immich', 'Place')"
 					:placeholder="t('integration_immich', 'Any place')"
@@ -150,7 +149,7 @@
 					:loading="foldersLoading"
 					:taggable="true"
 					:create-option="folderFromText"
-					:limit="20"
+					:limit="FOLDER_LIMIT"
 					label="label"
 					:input-label="t('integration_immich', 'Folder')"
 					:placeholder="t('integration_immich', 'Pick a folder or type part of its name, e.g. Holidays 2018')"
@@ -319,6 +318,8 @@ const props = defineProps({
 
 const MAX_PEOPLE = 10 // same limit as the backend
 const PEOPLE_LIMIT = 20 // options shown at once; unnamed people come after the named ones
+// Folders shown at once (typing searches all of them): thousands of rows would make the list slow.
+const FOLDER_LIMIT = 500
 
 const store = useImmichStore()
 const router = useRouter()
