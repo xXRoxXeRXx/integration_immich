@@ -55,6 +55,20 @@ class ImmichService {
     /** Whether an invalid default_server_url was already logged in this request. */
     private bool $defaultServerUrlWarned = false;
 
+    /**
+     * Per-instance caches of the configured credentials. authHeaders() is called for every
+     * Immich request and the service is used in loops (person buckets, search facets,
+     * folder collection), so without these each call would re-read the user config and
+     * re-decrypt the stored key/token. Invalidated in the mutators below; a clone made
+     * by withSession()/withServerUrl() starts from the cached values and its own writes
+     * do not leak back into the original instance (PHP copies the arrays/strings).
+     */
+    private ?string $cachedServerUrl = null;
+    private ?string $cachedApiKey = null;
+    private ?string $cachedAccountToken = null;
+    private ?array $cachedStoredAccount = null;
+    private bool $accountCacheLoaded = false;
+
     /** TTL (seconds) for caching /view/folder/unique-paths per user. */
     private const UNIQUE_PATHS_CACHE_TTL = 300;
 
@@ -80,19 +94,25 @@ class ImmichService {
         if ($this->serverUrlOverride !== null) {
             return $this->serverUrlOverride;
         }
-        return rtrim(
-            $this->config->getUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_SERVER_URL, ''),
-            '/'
-        );
+        if ($this->cachedServerUrl === null) {
+            $this->cachedServerUrl = rtrim(
+                $this->config->getUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_SERVER_URL, ''),
+                '/'
+            );
+        }
+        return $this->cachedServerUrl;
     }
 
     public function getApiKey(): string {
+        if ($this->cachedApiKey !== null) {
+            return $this->cachedApiKey;
+        }
         $stored = $this->config->getUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_API_KEY, '');
         if ($stored === '') {
-            return '';
+            return $this->cachedApiKey = '';
         }
         try {
-            return $this->crypto->decrypt($stored);
+            return $this->cachedApiKey = $this->crypto->decrypt($stored);
         } catch (\Exception $e) {
             // A key saved before 1.0.2 (plaintext) or encrypted with another instance secret:
             // treat it as not set, so the user is asked to enter it again.
@@ -100,7 +120,7 @@ class ImmichService {
                 'app' => Application::APP_ID,
                 'exception' => $e,
             ]);
-            return '';
+            return $this->cachedApiKey = '';
         }
     }
 
@@ -131,13 +151,17 @@ class ImmichService {
         return ['x-api-key' => $this->getApiKey()];
     }
 
-    /** The account's sign-in as stored: ['server' => ..., 'email' => ..., 'token' => (encrypted)], or null. */
+    /** The account's sign-in as stored: ['server' => ..., 'email' => ..., 'token' => (encrypted)], or null. Cached per instance. */
     private function storedAccount(): ?array {
-        $stored = json_decode(
-            $this->config->getUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_ACCOUNT, ''),
-            true
-        );
-        return is_array($stored) && is_string($stored['token'] ?? null) ? $stored : null;
+        if (!$this->accountCacheLoaded) {
+            $this->accountCacheLoaded = true;
+            $stored = json_decode(
+                $this->config->getUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_ACCOUNT, ''),
+                true
+            );
+            $this->cachedStoredAccount = is_array($stored) && is_string($stored['token'] ?? null) ? $stored : null;
+        }
+        return $this->cachedStoredAccount;
     }
 
     /**
@@ -145,14 +169,17 @@ class ImmichService {
      * have not signed in, or signed in to another server than the configured one.
      */
     public function getAccountToken(): string {
+        if ($this->cachedAccountToken !== null) {
+            return $this->cachedAccountToken;
+        }
         $stored = $this->storedAccount();
         if ($stored === null || ($stored['server'] ?? null) !== $this->getServerUrl()) {
-            return '';
+            return $this->cachedAccountToken = '';
         }
         try {
-            return $this->crypto->decrypt($stored['token']);
+            return $this->cachedAccountToken = $this->crypto->decrypt($stored['token']);
         } catch (\Exception $e) {
-            return '';
+            return $this->cachedAccountToken = '';
         }
     }
 
@@ -176,11 +203,15 @@ class ImmichService {
         $me = $this->withServerUrl($serverUrl)->withSession($token)->getMe();
         $this->signOutAccount();
         $this->setServerUrl($serverUrl);
-        $this->config->setUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_ACCOUNT, json_encode([
+        $account = [
             'server' => $serverUrl,
             'email' => (string)($me['email'] ?? ''),
             'token' => $this->crypto->encrypt($token),
-        ]));
+        ];
+        $this->config->setUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_ACCOUNT, json_encode($account));
+        $this->cachedStoredAccount = $account;
+        $this->cachedAccountToken = $token;
+        $this->accountCacheLoaded = true;
     }
 
     /**
@@ -193,6 +224,9 @@ class ImmichService {
             return;
         }
         $this->config->deleteUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_ACCOUNT);
+        $this->cachedStoredAccount = null;
+        $this->cachedAccountToken = '';
+        $this->accountCacheLoaded = true;
         try {
             $token = $this->crypto->decrypt($stored['token']);
             $this->withServerUrl((string)($stored['server'] ?? ''))->withSession($token)->logout();
@@ -217,11 +251,16 @@ class ImmichService {
         $url = rtrim($url, '/');
         $this->checkServerUrl($url);
         $this->config->setUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_SERVER_URL, $url);
+        $this->cachedServerUrl = $url;
+        // The account token is bound to the server it was made on: forget the cached
+        // token, so the next read re-checks (and rejects) it against the new server.
+        $this->cachedAccountToken = null;
     }
 
     public function setApiKey(string $key): void {
         $encrypted = $this->crypto->encrypt($key);
         $this->config->setUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_API_KEY, $encrypted);
+        $this->cachedApiKey = $key;
     }
 
     public function isConfigured(): bool {
@@ -394,13 +433,32 @@ class ImmichService {
         return $this->request('GET', '/partners', ['query' => ['direction' => 'shared-with']]);
     }
 
-    private function buildTimelineQuery(?string $personId, ?string $albumId, bool $isFavorite, ?string $userId, bool $withPartners, string $visibility, ?string $timeBucket = null): array {
+    public function getSharedWithPartners(): array {
+        return $this->request('GET', '/partners', ['query' => ['direction' => 'shared-by']]);
+    }
+
+    public function createPartner(string $sharedWithId): array {
+        return $this->request('POST', '/partners', ['body' => ['sharedWithId' => $sharedWithId]]);
+    }
+
+    public function updatePartner(string $id, bool $inTimeline): array {
+        return $this->request('PUT', '/partners/' . $id, ['body' => ['inTimeline' => $inTimeline]]);
+    }
+
+    public function removePartner(string $id): array {
+        return $this->request('DELETE', '/partners/' . $id, []);
+    }
+
+    private function buildTimelineQuery(?string $personId, ?string $albumId, bool $isFavorite, ?string $userId, bool $withPartners, string $visibility, ?string $timeBucket = null, bool $isTrashed = false): array {
         // Immich's current timeline API infers bucket grouping and rejects the legacy `size` query parameter.
         $query = [];
         if ($timeBucket !== null) {
             $query['timeBucket'] = $timeBucket;
         }
         $query['visibility'] = $visibility;
+        if ($isTrashed) {
+            $query['isTrashed'] = 'true';
+        }
         $query['withStacked'] = 'true';
 
         if ($personId !== null && $personId !== '') {
@@ -434,18 +492,18 @@ class ImmichService {
         return $query;
     }
 
-    public function getTimelineBuckets(string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline'): array {
-        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility);
+    public function getTimelineBuckets(string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline', bool $isTrashed = false): array {
+        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility, null, $isTrashed);
         return $this->request('GET', '/timeline/buckets', ['query' => $query]);
     }
 
-    public function getTimelineBucket(string $timeBucket, string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline'): array {
+    public function getTimelineBucket(string $timeBucket, string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline', bool $isTrashed = false): array {
         // Immich v2 requires ISO-8601 format (YYYY-MM-DDTHH:MM:SS.000Z) for timeBucket.
         // Older API responses returned short dates (YYYY-MM-DD); normalize them here.
         if (strlen($timeBucket) === 10) {
             $timeBucket .= 'T00:00:00.000Z';
         }
-        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility, $timeBucket);
+        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility, $timeBucket, $isTrashed);
         $raw = $this->request('GET', '/timeline/bucket', ['query' => $query]);
 
         // Debug: log the asset count returned by Immich so we can diagnose empty-bucket issues.
@@ -643,14 +701,166 @@ class ImmichService {
                     'withPartners' => 'true',
                 ],
             ]);
-            $assets = array_merge($assets, $this->transformBucketAssets($raw));
+            foreach ($this->transformBucketAssets($raw) as $asset) {
+                $assets[] = $asset;
+            }
         }
 
         return $assets;
     }
 
+    /**
+     * Reassign faces of one asset (Immich: PUT /people/{id}/reassign,
+     * AssetFaceUpdateDto {data:[{assetId, personId}]}). $fromPersonId is the
+     * person the faces currently belong to (path param), $toPersonId the new one.
+     */
+    public function reassignFaces(string $fromPersonId, string $assetId, string $toPersonId): array {
+        return $this->request('PUT', '/people/' . $fromPersonId . '/reassign', [
+            'body' => ['data' => [['assetId' => $assetId, 'personId' => $toPersonId]]],
+        ]);
+    }
+
+    // ---- Memories ----
+
+    /** Immich GET /memories (optional 'for' date YYYY-MM-DD, 'type' on_this_day/birthday). */
+    public function getMemories(?string $for = null, ?string $type = null): array {
+        $query = [];
+        if ($for !== null && $for !== '') { $query['for'] = $for; }
+        if ($type !== null && $type !== '') { $query['type'] = $type; }
+        $result = $this->request('GET', '/memories', ['query' => $query]);
+        return is_array($result) ? array_values($result) : [];
+    }
+
     public function getPersonThumbnail(string $id): array {
         return $this->requestBinary('/people/' . $id . '/thumbnail');
+    }
+
+    /** Rename a person (Immich: PATCH /people/{id} with PersonUpdateDto.name). */
+    public function renamePerson(string $id, string $name): array {
+        return $this->request('PATCH', '/people/' . $id, ['body' => ['name' => $name]]);
+    }
+
+    /**
+     * Merge people into one (Immich: POST /people/merge with MergePersonDto.ids).
+     * The order matters: the first defined name/birthDate (in list order) wins.
+     * $keepId is placed first so the person the user opened survives with its name.
+     */
+    public function mergePeople(array $ids, string $keepId): array {
+        $ids = array_values(array_unique(array_map('strval', $ids)));
+        $ids = array_values(array_filter($ids, static fn (string $v): bool => $v !== ''));
+        if (!in_array($keepId, $ids, true)) {
+            array_unshift($ids, $keepId);
+        } else {
+            $ids = array_values(array_diff($ids, [$keepId]));
+            array_unshift($ids, $keepId);
+        }
+        return $this->request('POST', '/people/merge', ['body' => ['ids' => $ids]]);
+    }
+
+    // ---- Shared links (album) ----
+
+    public function createAlbumSharedLink(string $albumId, bool $allowDownload = true, bool $allowUpload = false, bool $showMetadata = true): array {
+        return $this->request('POST', '/shared-links', ['body' => [
+            'type' => 'ALBUM', 'albumId' => $albumId,
+            'allowDownload' => $allowDownload, 'allowUpload' => $allowUpload, 'showMetadata' => $showMetadata,
+        ]]);
+    }
+
+    public function getAlbumSharedLinks(string $albumId): array {
+        $result = $this->request('GET', '/shared-links', ['query' => ['albumId' => $albumId]]);
+        return is_array($result) ? $result : [];
+    }
+
+    // ---- Album sharing ----
+
+    public function addAlbumUsers(string $albumId, array $albumUsers): array {
+        return $this->request('PUT', '/albums/' . $albumId . '/users', ['body' => ['albumUsers' => $albumUsers]]);
+    }
+
+    public function removeAlbumUser(string $albumId, string $userId): void {
+        $this->request('DELETE', '/albums/' . $albumId . '/user/' . $userId);
+    }
+
+    public function getUsers(): array {
+        $result = $this->request('GET', '/users');
+        return is_array($result) ? $result : [];
+    }
+
+    // ---- Trash ----
+
+    public function restoreAssets(array $ids): array {
+        return $this->request('POST', '/trash/restore/assets', ['body' => ['ids' => $ids]]);
+    }
+
+    public function restoreAllTrash(): array {
+        return $this->request('POST', '/trash/restore', []);
+    }
+
+    // ---- Tags (create/assign) ----
+
+    public function createTag(string $name, ?string $color = null, ?string $parentId = null): array {
+        $body = ['name' => $name];
+        if ($color !== null && $color !== '') { $body['color'] = $color; }
+        if ($parentId !== null && $parentId !== '') { $body['parentId'] = $parentId; }
+        return $this->request('POST', '/tags', ['body' => $body]);
+    }
+
+    public function tagAssets(array $tagIds, array $assetIds): array {
+        return $this->request('PUT', '/tags/assets', ['body' => ['tagIds' => $tagIds, 'assetIds' => $assetIds]]);
+    }
+
+    public function untagAssets(array $tagIds, array $assetIds): array {
+        return $this->request('DELETE', '/tags/assets', ['body' => ['tagIds' => $tagIds, 'assetIds' => $assetIds]]);
+    }
+
+    // ---- Stacks ----
+
+    public function createStack(array $assetIds): array {
+        return $this->request('POST', '/stacks', ['body' => ['assetIds' => $assetIds]]);
+    }
+
+    public function getStacks(): array {
+        return $this->request('GET', '/stacks', []);
+    }
+
+    public function deleteStack(string $id): array {
+        return $this->request('DELETE', '/stacks/' . $id, []);
+    }
+
+    public function updateStackPrimary(string $id, string $primaryAssetId): array {
+        return $this->request('PATCH', '/stacks/' . $id, ['body' => ['primaryAssetId' => $primaryAssetId]]);
+    }
+
+    // ---- Libraries ----
+
+    public function getLibraries(): array {
+        return $this->request('GET', '/libraries', []);
+    }
+
+    public function createLibrary(string $ownerId, ?string $name, array $importPaths, array $exclusionPatterns): array {
+        $body = ['ownerId' => $ownerId];
+        if ($name !== null && $name !== '') { $body['name'] = $name; }
+        if ($importPaths !== []) { $body['importPaths'] = $importPaths; }
+        if ($exclusionPatterns !== []) { $body['exclusionPatterns'] = $exclusionPatterns; }
+        return $this->request('POST', '/libraries', ['body' => $body]);
+    }
+
+    public function scanLibrary(string $id): array {
+        return $this->request('POST', '/libraries/' . $id . '/scan', []);
+    }
+
+    public function deleteLibrary(string $id): array {
+        return $this->request('DELETE', '/libraries/' . $id, []);
+    }
+
+    // ---- Jobs / queues ----
+
+    public function getJobQueues(): array {
+        return $this->request('GET', '/jobs', []);
+    }
+
+    public function createManualJob(string $name): array {
+        return $this->request('POST', '/jobs', ['body' => ['name' => $name]]);
     }
 
     // ---- Map ----
@@ -676,7 +886,10 @@ class ImmichService {
             'country'          => 'country',
             'state'            => 'state',
         ];
-        $key = $fieldMap[$field] ?? $field;
+        $key = $fieldMap[$field] ?? null;
+        if ($key === null) {
+            throw new \InvalidArgumentException('Invalid location field: ' . $field);
+        }
 
         $body = [
             $key         => $value,
@@ -1421,7 +1634,7 @@ class ImmichService {
      */
     public function getUniqueFolderPaths(): array {
         $cache    = $this->cacheFactory->createLocal(Application::APP_ID);
-        $cacheKey = 'unique_paths_' . $this->getUserId();
+        $cacheKey = 'unique_paths_' . $this->getUserId() . '_' . md5($this->getServerUrl());
         $cached   = $cache->get($cacheKey);
         if (is_array($cached)) {
             return $cached;

@@ -51,9 +51,12 @@
 						</div>
 					</div>
 					<div class="albums-view__info">
-						<h3 class="albums-view__name">
+						<h3 class="albums-view__name" :title="album.albumName">
 							{{ album.albumName }}
 						</h3>
+						<p v-if="albumDescription(album)" class="albums-view__description" :title="albumDescription(album)">
+							{{ albumDescription(album) }}
+						</p>
 						<div class="albums-view__meta">
 							<span class="albums-view__count">
 								{{ n('integration_immich', '{count} photo', '{count} photos', album.assetCount || 0, { count: album.assetCount || 0 }) }}
@@ -203,6 +206,12 @@ function openAlbum(id) {
 	router.push({ name: 'album-detail', params: { id } })
 }
 
+/** Album description as Immich sends it; empty albums simply show none. */
+function albumDescription(album) {
+	const text = typeof album?.description === 'string' ? album.description.trim() : ''
+	return text
+}
+
 function openAssetPicker() {
 	if (!newAlbumName.value.trim()) return
 	showCreateDialog.value = false
@@ -276,22 +285,22 @@ onMounted(() => {
 
 .albums-view__grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
 	gap: 16px;
-	padding: 8px;
 }
 
 .albums-view__item {
 	cursor: pointer;
-	border-radius: 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
 	overflow: hidden;
-	background-color: var(--color-background-dark);
-	transition: box-shadow 0.2s ease;
+	background-color: var(--color-main-background);
+	transition: background 0.15s ease;
 	position: relative;
 }
 
 .albums-view__item:hover {
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+	background: var(--color-background-hover);
 }
 
 .albums-view__item:hover .albums-view__delete-btn {
@@ -323,8 +332,9 @@ onMounted(() => {
 }
 
 .albums-view__cover {
-	aspect-ratio: 1;
+	aspect-ratio: 4 / 3;
 	overflow: hidden;
+	background: var(--color-background-dark);
 }
 
 .albums-view__cover-image {
@@ -343,16 +353,29 @@ onMounted(() => {
 }
 
 .albums-view__info {
-	padding: 12px;
+	padding: 12px 16px 16px;
 }
 
 .albums-view__name {
-	font-size: 16px;
-	font-weight: bold;
-	margin: 0 0 4px;
+	font-size: 18px;
+	font-weight: 700;
+	line-height: 1.25;
+	margin: 0 0 2px;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.albums-view__description {
+	margin: 0 0 6px;
+	font-size: 13px;
+	line-height: 1.35;
+	color: var(--color-text-maxcontrast);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
 }
 
 .albums-view__meta {

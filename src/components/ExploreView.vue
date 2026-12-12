@@ -123,26 +123,28 @@ onMounted(() => {
 
 .explore-view__grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-	gap: 12px;
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	gap: 16px;
 }
 
 .explore-view__item {
 	cursor: pointer;
-	border-radius: 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
 	overflow: hidden;
-	background: var(--color-background-dark);
-	transition: box-shadow 0.2s;
+	background: var(--color-main-background);
+	transition: background 0.15s ease;
 	position: relative;
 }
 
 .explore-view__item:hover {
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+	background: var(--color-background-hover);
 }
 
 .explore-view__cover {
-	aspect-ratio: 1;
+	aspect-ratio: 4 / 3;
 	overflow: hidden;
+	background: var(--color-background-dark);
 }
 
 .explore-view__cover-img {
@@ -153,7 +155,7 @@ onMounted(() => {
 
 .explore-view__label {
 	display: block;
-	padding: 8px 10px;
+	padding: 12px 16px 16px;
 	font-size: 13px;
 	font-weight: 600;
 	white-space: nowrap;

@@ -1189,4 +1189,74 @@ class ImmichServiceTest extends TestCase {
 
 		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $this->serviceWithClient($client, [], $cache)->getCameras());
 	}
+
+	public function testCredentialsAreReadAndDecryptedOnlyOncePerInstance(): void {
+		$reads = [];
+		$this->config->method('getUserValue')->willReturnCallback(
+			function (string $uid, string $app, string $key, string $default) use (&$reads): string {
+				$reads[] = $key;
+				return match ($key) {
+					'server_url' => 'https://photos.example.com',
+					'api_key' => 'my-secret-key',
+					default => $default,
+				};
+			}
+		);
+		$crypto = $this->createMock(ICrypto::class);
+		$crypto->expects($this->once())->method('decrypt')->willReturnArgument(0);
+		$service = new ImmichService(
+			$this->createMock(IClientService::class),
+			$this->config,
+			$this->userSession,
+			$this->createMock(LoggerInterface::class),
+			$crypto,
+			$this->createMock(ICacheFactory::class),
+		);
+
+		$this->assertSame('https://photos.example.com', $service->getServerUrl());
+		$this->assertSame('https://photos.example.com', $service->getServerUrl());
+		$this->assertSame('my-secret-key', $service->getApiKey());
+		$this->assertSame('my-secret-key', $service->getApiKey());
+		$this->assertSame(['server_url', 'api_key'], $reads);
+	}
+
+	public function testAccountTokenIsNotReusedAfterTheServerChanges(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$service = $this->serviceWithClient($client, $this->account());
+
+		$this->assertSame('account-token', $service->getAccountToken());
+		$service->setServerUrl('https://other.example.com');
+		$this->assertSame('', $service->getAccountToken());
+		$this->assertFalse($service->usesAccount());
+	}
+
+	public function testSearchByLocationRefusesAnUnknownField(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->never())->method('post');
+		$service = $this->serviceWithClient($client);
+
+		$this->expectException(\InvalidArgumentException::class);
+		$service->searchByLocation('exifInfo.gps', 'somewhere');
+	}
+
+	public function testUniqueFolderPathsCacheKeyContainsTheServer(): void {
+		$keys = [];
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturnCallback(
+			function (string $key) use (&$keys) {
+				$keys[] = $key;
+				return null;
+			}
+		);
+		$cache->method('set')->willReturnCallback(function (string $key, $value) use (&$keys): bool {
+			$keys[] = $key;
+			return true;
+		});
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('["/DCIM"]'));
+		$service = $this->serviceWithClient($client, [], $cache);
+
+		$this->assertSame(['/DCIM'], $service->getUniqueFolderPaths());
+		$this->assertSame('unique_paths_testuser_' . md5('https://photos.example.com'), $keys[0]);
+	}
 }

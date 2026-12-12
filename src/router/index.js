@@ -15,6 +15,11 @@ import PlaceDetailView from '../components/PlaceDetailView.vue'
 import FoldersView from '../components/FoldersView.vue'
 import PartnersView from '../components/PartnersView.vue'
 import LockedFolderView from '../components/LockedFolderView.vue'
+import MemoriesView from '../components/MemoriesView.vue'
+import TrashView from '../components/TrashView.vue'
+import StacksView from '../components/StacksView.vue'
+import LibrariesView from '../components/LibrariesView.vue'
+import JobsView from '../components/JobsView.vue'
 
 const routes = [
 	{ path: '/', name: 'timeline', component: TimelineView },
@@ -41,6 +46,11 @@ const routes = [
 	{ path: '/explore/:field/:value', name: 'place-detail', component: PlaceDetailView, props: true },
 	{ path: '/folders', name: 'folders', component: FoldersView },
 	{ path: '/partners', name: 'partners', component: PartnersView },
+	{ path: '/memories', name: 'memories', component: MemoriesView },
+	{ path: '/trash', name: 'trash', component: TrashView },
+	{ path: '/stacks', name: 'stacks', component: StacksView },
+	{ path: '/libraries', name: 'libraries', component: LibrariesView },
+	{ path: '/jobs', name: 'jobs', component: JobsView },
 	{ path: '/partners/:id', name: 'partner-detail', component: TimelineView, props: route => ({ userId: route.params.id }) },
 ]
 
