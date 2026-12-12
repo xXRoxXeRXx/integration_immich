@@ -8,6 +8,7 @@ import {
 	groupAssetsByDay,
 	summarizeBucketsByYear,
 	normalizeTimelineGrouping,
+	normalizeDayLayout,
 	findBucketIndexForTimeBucket,
 } from '../../src/services/timelineGrouping.js'
 
@@ -87,8 +88,18 @@ describe('normalizeTimelineGrouping', () => {
 		expect(normalizeTimelineGrouping('year')).toBe('year')
 		expect(normalizeTimelineGrouping('day')).toBe('day')
 		expect(normalizeTimelineGrouping('month')).toBe('month')
-		expect(normalizeTimelineGrouping('bogus')).toBe('month')
-		expect(normalizeTimelineGrouping(null)).toBe('month')
+		expect(normalizeTimelineGrouping('bogus')).toBe('day')
+		expect(normalizeTimelineGrouping(null)).toBe('day')
+		expect(normalizeTimelineGrouping(undefined)).toBe('day')
+	})
+})
+
+describe('normalizeDayLayout', () => {
+	it('keeps known layouts and defaults unknown values to grouped', () => {
+		expect(normalizeDayLayout('grouped')).toBe('grouped')
+		expect(normalizeDayLayout('flat')).toBe('flat')
+		expect(normalizeDayLayout('bogus')).toBe('grouped')
+		expect(normalizeDayLayout(null)).toBe('grouped')
 	})
 })
 

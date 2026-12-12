@@ -8,6 +8,7 @@
 		     photos exist, so Year/Month/Day can be changed from anywhere
 		     (including the year cards). -->
 		<div v-if="buckets.length > 0 && !store.error" class="timeline-view__grouping-bar">
+			<DayLayoutButtons v-if="store.timelineGrouping === 'day'" />
 			<GroupingButtons />
 		</div>
 
@@ -148,7 +149,7 @@
 					<NcLoadingIcon v-if="loadingSet.has(buckets[index].timeBucket)"
 						:size="32"
 						class="timeline-view__bucket-loading" />
-										<PhotoGrid v-else-if="assetsCache[buckets[index].timeBucket] && !isDayGrouping"
+																<PhotoGrid v-else-if="assetsCache[buckets[index].timeBucket] && !isDayGrouped" 
 						:assets="assetsCache[buckets[index].timeBucket]"
 						selectable
 						:layout="store.gridLayout"
@@ -208,9 +209,9 @@ const GroupingButtons = defineComponent({
 	setup() {
 		const s = useImmichStore()
 		const modes = [
-			{ value: 'year', label: t('integration_immich', 'Year'), title: t('integration_immich', 'Year overview: photos per year and month') },
-			{ value: 'month', label: t('integration_immich', 'Month'), title: t('integration_immich', 'Month view: scroll through all months') },
-			{ value: 'day', label: t('integration_immich', 'Day'), title: t('integration_immich', 'Day view: photos grouped by day inside each month') },
+			{ value: 'year', label: t('integration_immich', 'Year'), title: t('integration_immich', 'Year overview: one card per year') },
+			{ value: 'month', label: t('integration_immich', 'Month'), title: t('integration_immich', 'Month overview: one card per month, grouped by year') },
+			{ value: 'day', label: t('integration_immich', 'Day'), title: t('integration_immich', 'Day view: photos in the timeline (default)') },
 		]
 		return () => h('div', { class: 'timeline-view__grouping' }, modes.map(mode => h('button', {
 			key: mode.value,
@@ -218,6 +219,25 @@ const GroupingButtons = defineComponent({
 			title: mode.title,
 			'aria-label': mode.title,
 			onClick: () => s.setTimelineGrouping(mode.value),
+		}, mode.label)))
+	},
+})
+
+// Day sub-layout switch, shown only in the day view: grouped by day with
+// headers, or all photos side by side in one flat grid.
+const DayLayoutButtons = defineComponent({
+	setup() {
+		const s = useImmichStore()
+		const modes = [
+			{ value: 'grouped', label: t('integration_immich', 'Grouped by day'), title: t('integration_immich', 'Group photos by day with day headers') },
+			{ value: 'flat', label: t('integration_immich', 'All side by side'), title: t('integration_immich', 'Show all photos side by side without day grouping') },
+		]
+		return () => h('div', { class: 'timeline-view__grouping timeline-view__day-layout' }, modes.map(mode => h('button', {
+			key: mode.value,
+			class: ['timeline-view__grouping-btn', { 'timeline-view__grouping-btn--active': s.dayLayout === mode.value }],
+			title: mode.title,
+			'aria-label': mode.title,
+			onClick: () => s.setDayLayout(mode.value),
 		}, mode.label)))
 	},
 })
@@ -301,6 +321,7 @@ const bucketGeometry = computed(() => getResponsiveBucketGeometry({
 // day group adds a small header line on top of the plain bucket height.
 const DAY_HEADER_HEIGHT = 24
 const isDayGrouping = computed(() => store.timelineGrouping === 'day')
+const isDayGrouped = computed(() => isDayGrouping.value && store.dayLayout === 'grouped')
 const isYearOverview = computed(() => store.timelineGrouping === 'year')
 const isMonthGrouping = computed(() => store.timelineGrouping === 'month')
 const groupedAssets = computed(() => buckets.value.map(bucket =>
@@ -344,7 +365,7 @@ const bucketHeights = computed(() => {
 		let height = store.gridLayout === 'masonry'
 			? estimateMasonryBucketHeight(b.count, assetsCache.value[b.timeBucket], bucketGeometry.value)
 			: estimateGridBucketHeight(b.count, bucketGeometry.value)
-		if (isDayGrouping.value) {
+		if (isDayGrouped.value) {
 			const groups = groupedAssets.value[bucketIndex] || []
 			height += groups.filter(group => group.assets.length > 0).length * DAY_HEADER_HEIGHT
 		}
@@ -624,11 +645,10 @@ function scrollToTop() {
 .timeline-view__grouping-bar {
 	display: flex;
 	justify-content: flex-end;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
 	padding: 8px 16px 0;
-}
-
-.timeline-view__grouping-bar .timeline-view__grouping {
-	margin-left: 0;
 }
 
 .timeline-view__scroll {
@@ -819,6 +839,14 @@ function scrollToTop() {
 }
 
 /* ---- Grouping toggle (Year / Month / Day) ---- */
+.timeline-view__grouping-bar .timeline-view__grouping {
+	margin-left: 0;
+}
+
+.timeline-view__day-layout {
+	margin-right: 4px;
+}
+
 .timeline-view__grouping {
 	display: flex;
 	gap: 2px;

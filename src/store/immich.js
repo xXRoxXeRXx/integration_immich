@@ -7,12 +7,13 @@ import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
 import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
 import { appStorage } from '../services/storage.js'
-import { normalizeTimelineGrouping } from '../services/timelineGrouping.js'
+import { normalizeTimelineGrouping, normalizeDayLayout } from '../services/timelineGrouping.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
 const BUCKET_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
 const LAYOUT_STORAGE_KEY = 'grid_layout'
-const GROUPING_STORAGE_KEY = 'timeline_grouping'
+const GROUPING_STORAGE_KEY = 'timeline_grouping_v2'
+const DAY_LAYOUT_STORAGE_KEY = 'timeline_day_layout'
 
 // The Locked Folder is read with its unlocked session (locked=1), the archive with the API key.
 const visibilityParams = visibility => visibility === 'locked'
@@ -113,8 +114,11 @@ export const useImmichStore = defineStore('immich', {
 		isSelectionMode: false,
 		// Layout preference ('grid' | 'masonry') — persisted in localStorage
 		gridLayout: appStorage.getItem(LAYOUT_STORAGE_KEY) ?? 'grid',
-		// Timeline grouping ('year' | 'month' | 'day') — persisted in localStorage
-		timelineGrouping: normalizeTimelineGrouping(appStorage.getItem(GROUPING_STORAGE_KEY) ?? 'month'),
+		// Timeline grouping ('year' | 'month' | 'day') — persisted, default 'day'
+		// (storage key v2: an old stored 'month' must not override the new default)
+		timelineGrouping: normalizeTimelineGrouping(appStorage.getItem(GROUPING_STORAGE_KEY)),
+		// Day layout ('grouped' with day headers | 'flat' single grid) — persisted
+		dayLayout: normalizeDayLayout(appStorage.getItem(DAY_LAYOUT_STORAGE_KEY)),
 		// Current Immich user — used to determine album ownership
 		currentUserId: null,
 	}),
@@ -130,6 +134,11 @@ export const useImmichStore = defineStore('immich', {
 		setTimelineGrouping(grouping) {
 			this.timelineGrouping = normalizeTimelineGrouping(grouping)
 			appStorage.setItem(GROUPING_STORAGE_KEY, this.timelineGrouping)
+		},
+
+		setDayLayout(layout) {
+			this.dayLayout = normalizeDayLayout(layout)
+			appStorage.setItem(DAY_LAYOUT_STORAGE_KEY, this.dayLayout)
 		},
 
 		// ---- Timeline ----

@@ -10,8 +10,11 @@
  * assets of a bucket by their local date on the client; no extra request.
  */
 
-/** Grouping modes offered by the timeline. 'month' is the classic bucket view. */
+/** Grouping modes offered by the timeline. 'day' is the default view. */
 export const TIMELINE_GROUPINGS = ['year', 'month', 'day']
+
+/** Layouts inside the day view: headers per day, or one flat grid. */
+export const DAY_LAYOUTS = ['grouped', 'flat']
 
 /** The date an asset belongs to: local date first, then the file/exif dates. */
 export function assetDateValue(asset) {
@@ -94,7 +97,12 @@ export function findBucketIndexForTimeBucket(buckets, timeBucket) {
 	return list.findIndex(bucket => bucket?.timeBucket === timeBucket)
 }
 
-/** Clamp any stored value to a known grouping mode; unknown means 'month'. */
+/** Clamp any stored value to a known grouping mode; unknown means the default 'day'. */
 export function normalizeTimelineGrouping(value) {
-	return TIMELINE_GROUPINGS.includes(value) ? value : 'month'
+	return TIMELINE_GROUPINGS.includes(value) ? value : 'day'
+}
+
+/** Clamp any stored value to a known day layout; unknown means 'grouped'. */
+export function normalizeDayLayout(value) {
+	return DAY_LAYOUTS.includes(value) ? value : 'grouped'
 }
