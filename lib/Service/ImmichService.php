@@ -780,6 +780,23 @@ class ImmichService {
         return $this->request('POST', '/trash/restore', []);
     }
 
+    // ---- Tags (create/assign) ----
+
+    public function createTag(string $name, ?string $color = null, ?string $parentId = null): array {
+        $body = ['name' => $name];
+        if ($color !== null && $color !== '') { $body['color'] = $color; }
+        if ($parentId !== null && $parentId !== '') { $body['parentId'] = $parentId; }
+        return $this->request('POST', '/tags', ['body' => $body]);
+    }
+
+    public function tagAssets(array $tagIds, array $assetIds): array {
+        return $this->request('PUT', '/tags/assets', ['body' => ['tagIds' => $tagIds, 'assetIds' => $assetIds]]);
+    }
+
+    public function untagAssets(array $tagIds, array $assetIds): array {
+        return $this->request('DELETE', '/tags/assets', ['body' => ['tagIds' => $tagIds, 'assetIds' => $assetIds]]);
+    }
+
     // ---- Map ----
 
     public function getMapMarkers(): array {

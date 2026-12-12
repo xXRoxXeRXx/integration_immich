@@ -682,6 +682,53 @@ class AssetsController extends Controller {
     }
 
     #[NoAdminRequired]
+    public function createTag(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $name = trim((string)$this->request->getParam('name', ''));
+        if ($name === '' || mb_strlen($name) > 255) {
+            return new JSONResponse(['error' => 'name is required'], Http::STATUS_BAD_REQUEST);
+        }
+        $color = $this->request->getParam('color');
+        $parentId = $this->request->getParam('parentId');
+        if (($color !== null && $color !== '' && !is_string($color)) || ($parentId !== null && $parentId !== '' && (!is_string($parentId) || !preg_match(ImmichService::UUID_PATTERN, $parentId)))) {
+            return new JSONResponse(['error' => 'Invalid color or parentId'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->createTag($name, is_string($color) ? $color : null, is_string($parentId) ? $parentId : null), Http::STATUS_CREATED);
+        } catch (\Exception $e) {
+            return $this->errorResponse('tag create', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function tagAssets(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $tagIds = $this->request->getParam('tagIds', []);
+        $assetIds = $this->request->getParam('assetIds', []);
+        $remove = $this->request->getParam('remove', false) === true || $this->request->getParam('remove', false) === 'true';
+        if (!is_array($tagIds) || $tagIds === [] || !is_array($assetIds) || $assetIds === []) {
+            return new JSONResponse(['error' => 'tagIds and assetIds must be non-empty arrays'], Http::STATUS_BAD_REQUEST);
+        }
+        foreach (array_merge($tagIds, $assetIds) as $id) {
+            if (!preg_match(ImmichService::UUID_PATTERN, (string)$id)) {
+                return new JSONResponse(['error' => 'Invalid ID format'], Http::STATUS_BAD_REQUEST);
+            }
+        }
+        try {
+            $result = $remove
+                ? $this->immichService->untagAssets(array_values(array_map('strval', $tagIds)), array_values(array_map('strval', $assetIds)))
+                : $this->immichService->tagAssets(array_values(array_map('strval', $tagIds)), array_values(array_map('strval', $assetIds)));
+            return new JSONResponse($result);
+        } catch (\Exception $e) {
+            return $this->errorResponse($remove ? 'tag remove' : 'tag assign', $e);
+        }
+    }
+
+    #[NoAdminRequired]
     #[NoCSRFRequired]
     public function explore(): JSONResponse {
         if (!$this->immichService->isConfigured()) {

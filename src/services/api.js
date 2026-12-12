@@ -191,6 +191,13 @@ export function getSearchCameras() {
  *
  * @return {Promise} [{ id, value }], value = full name, e.g. "People/Ruut"
  */
+export function createTag(name) {
+	return axios.post(`${baseUrl}/tags/create`, { name })
+}
+export function tagAssets(tagIds, assetIds, remove = false) {
+	return axios.post(`${baseUrl}/tags/assets`, { tagIds, assetIds, remove })
+}
+
 export function getSearchTags() {
 	return axios.get(`${baseUrl}/search/tags`)
 }
