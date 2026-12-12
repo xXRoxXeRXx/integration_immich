@@ -92,6 +92,14 @@ export function getPersonAssets(personId) {
 	return axios.get(`${baseUrl}/people/${personId}/assets`)
 }
 
+export function renamePerson(personId, name) {
+	return axios.post(`${baseUrl}/people/${personId}/rename`, { name })
+}
+
+export function mergePeople(personId, ids) {
+	return axios.post(`${baseUrl}/people/${personId}/merge`, { ids })
+}
+
 export function getPersonThumbnailUrl(personId) {
 	return generateUrl(`/apps/integration_immich/api/v1/people/${personId}/thumbnail`)
 }

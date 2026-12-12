@@ -106,4 +106,50 @@ class PeopleController extends Controller {
             return $this->errorResponse('person thumbnail', $e);
         }
     }
+
+    #[NoAdminRequired]
+    public function rename(string $id): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid person ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        $name = trim((string)$this->request->getParam('name', ''));
+        if ($name === '' || mb_strlen($name) > 255) {
+            return new JSONResponse(['error' => 'name is required'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->renamePerson($id, $name));
+        } catch (\Exception $e) {
+            return $this->errorResponse('person rename', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function merge(string $id): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid person ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        $ids = $this->request->getParam('ids', []);
+        if (!is_array($ids) || $ids === []) {
+            return new JSONResponse(['error' => 'ids must be a non-empty array'], Http::STATUS_BAD_REQUEST);
+        }
+        foreach ($ids as $otherId) {
+            if (!preg_match(ImmichService::UUID_PATTERN, (string)$otherId)) {
+                return new JSONResponse(['error' => 'Invalid person ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            if ((string)$otherId === $id) {
+                return new JSONResponse(['error' => 'Cannot merge a person into itself'], Http::STATUS_BAD_REQUEST);
+            }
+        }
+        try {
+            return new JSONResponse($this->immichService->mergePeople(array_map('strval', $ids), $id));
+        } catch (\Exception $e) {
+            return $this->errorResponse('people merge', $e);
+        }
+    }
 }

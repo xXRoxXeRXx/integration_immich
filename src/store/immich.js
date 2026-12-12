@@ -5,12 +5,15 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
+import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, renamePerson as apiRenamePerson, mergePeople as apiMergePeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
 import { appStorage } from '../services/storage.js'
+import { normalizeTimelineGrouping, normalizeDayLayout } from '../services/timelineGrouping.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
 const BUCKET_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
 const LAYOUT_STORAGE_KEY = 'grid_layout'
+const GROUPING_STORAGE_KEY = 'timeline_grouping_v2'
+const DAY_LAYOUT_STORAGE_KEY = 'timeline_day_layout'
 
 // The Locked Folder is read with its unlocked session (locked=1), the archive with the API key.
 const visibilityParams = visibility => visibility === 'locked'
@@ -111,6 +114,11 @@ export const useImmichStore = defineStore('immich', {
 		isSelectionMode: false,
 		// Layout preference ('grid' | 'masonry') — persisted in localStorage
 		gridLayout: appStorage.getItem(LAYOUT_STORAGE_KEY) ?? 'grid',
+		// Timeline grouping ('year' | 'month' | 'day') — persisted, default 'day'
+		// (storage key v2: an old stored 'month' must not override the new default)
+		timelineGrouping: normalizeTimelineGrouping(appStorage.getItem(GROUPING_STORAGE_KEY)),
+		// Day layout ('grouped' with day headers | 'flat' single grid) — persisted
+		dayLayout: normalizeDayLayout(appStorage.getItem(DAY_LAYOUT_STORAGE_KEY)),
 		// Current Immich user — used to determine album ownership
 		currentUserId: null,
 	}),
@@ -121,6 +129,16 @@ export const useImmichStore = defineStore('immich', {
 		setGridLayout(layout) {
 			this.gridLayout = layout
 			appStorage.setItem(LAYOUT_STORAGE_KEY, layout)
+		},
+
+		setTimelineGrouping(grouping) {
+			this.timelineGrouping = normalizeTimelineGrouping(grouping)
+			appStorage.setItem(GROUPING_STORAGE_KEY, this.timelineGrouping)
+		},
+
+		setDayLayout(layout) {
+			this.dayLayout = normalizeDayLayout(layout)
+			appStorage.setItem(DAY_LAYOUT_STORAGE_KEY, this.dayLayout)
 		},
 
 		// ---- Timeline ----
@@ -484,6 +502,20 @@ export const useImmichStore = defineStore('immich', {
 			} finally {
 				this.loading = false
 			}
+		},
+
+		async renamePerson(id, name) {
+			const response = await apiRenamePerson(id, name)
+			const person = this.people.find(p => p.id === id)
+			if (person) person.name = response.data?.name ?? name
+			return response.data
+		},
+
+		async mergePeopleInto(keepId, ids) {
+			const response = await apiMergePeople(keepId, ids)
+			const merged = new Set(ids)
+			this.people = this.people.filter(p => !merged.has(p.id))
+			return response.data
 		},
 
 		// ---- Person detail (lazy buckets) ----
