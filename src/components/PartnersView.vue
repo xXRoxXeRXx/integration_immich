@@ -166,13 +166,14 @@ onMounted(async () => { await store.fetchPartners(); await loadSharing() })
 	align-items: center;
 	gap: 14px;
 	min-height: 84px;
-	padding: 14px;
+	padding: 16px;
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-large);
 	background: var(--color-main-background);
 	color: var(--color-main-text);
 	text-align: left;
 	cursor: pointer;
+	transition: background 0.15s ease;
 }
 
 .partners-view__card:hover {

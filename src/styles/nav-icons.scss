@@ -37,14 +37,11 @@
   mask-size: 20px 20px;
 }
 
-/* Entries nested inside a collapsible group sit only a small step in
-   from the top-level entries. The component itself indents children by
-   --app-navigation-item-child-offset (10px) and sets the link padding to
-   0; both are overridden here (important, or the component's scoped
-   rules win), leaving a 6px step. */
-.app-navigation-entry__children {
-  --app-navigation-item-child-offset: 0px !important;
-}
+/* Entries nested inside a collapsible group sit a clear step in from
+   the top-level entries, but not far: the component indents children by
+   --app-navigation-item-child-offset (10px) and sets link padding to 0;
+   both are overridden here (important, or the component's scoped rules
+   win). The 10px offset is kept, the link adds 8px: 18px in total. */
 .app-navigation-entry-wrapper .app-navigation-entry-wrapper .app-navigation-entry-link {
-  padding-inline-start: 6px !important;
+  padding-inline-start: 8px !important;
 }

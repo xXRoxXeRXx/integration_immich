@@ -285,22 +285,22 @@ onMounted(() => {
 
 .albums-view__grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
 	gap: 16px;
-	padding: 8px;
 }
 
 .albums-view__item {
 	cursor: pointer;
-	border-radius: 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
 	overflow: hidden;
-	background-color: var(--color-background-dark);
-	transition: box-shadow 0.2s ease;
+	background-color: var(--color-main-background);
+	transition: background 0.15s ease;
 	position: relative;
 }
 
 .albums-view__item:hover {
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+	background: var(--color-background-hover);
 }
 
 .albums-view__item:hover .albums-view__delete-btn {
@@ -332,8 +332,9 @@ onMounted(() => {
 }
 
 .albums-view__cover {
-	aspect-ratio: 1;
+	aspect-ratio: 4 / 3;
 	overflow: hidden;
+	background: var(--color-background-dark);
 }
 
 .albums-view__cover-image {
@@ -352,7 +353,7 @@ onMounted(() => {
 }
 
 .albums-view__info {
-	padding: 12px;
+	padding: 12px 16px 16px;
 }
 
 .albums-view__name {

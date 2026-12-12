@@ -91,7 +91,7 @@ onMounted(async () => {
 .stacks-view { height: 100%; overflow-y: auto; padding: 24px 16px 16px; box-sizing: border-box; }
 .stacks-view__loading { display: block; margin: 48px auto; }
 .stacks-view__list { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
-.stacks-view__card { border: 1px solid var(--color-border); border-radius: var(--border-radius-large); padding: 14px; }
+.stacks-view__card { border: 1px solid var(--color-border); border-radius: var(--border-radius-large); padding: 16px; background: var(--color-main-background); }
 .stacks-view__header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 12px; }
 .stacks-view__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .stacks-view__item { position: relative; padding: 0; border: 0; background: none; cursor: pointer; }

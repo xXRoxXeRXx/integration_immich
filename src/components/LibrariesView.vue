@@ -173,7 +173,7 @@ onMounted(async () => {
 .libraries-view__bar h2 { margin: 0; font-size: 18px; }
 .libraries-view__loading { display: block; margin: 48px auto; }
 .libraries-view__list { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-.libraries-view__card { border: 1px solid var(--color-border); border-radius: var(--border-radius-large); padding: 14px; }
+.libraries-view__card { border: 1px solid var(--color-border); border-radius: var(--border-radius-large); padding: 16px; background: var(--color-main-background); }
 .libraries-view__header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .libraries-view__meta, .libraries-view__paths--muted { color: var(--color-text-maxcontrast); }
 .libraries-view__actions { display: flex; gap: 8px; }

@@ -268,8 +268,8 @@ watch(currentPath, load)
 
 .folders-view__grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-	gap: 12px;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: 16px;
 }
 
 .folders-view__item {
@@ -277,10 +277,12 @@ watch(currentPath, load)
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 8px;
-	padding: 12px 8px;
-	border-radius: 8px;
-	transition: background 0.15s;
+	gap: 12px;
+	padding: 16px 12px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	background: var(--color-main-background);
+	transition: background 0.15s ease;
 }
 
 .folders-view__item:hover {
@@ -295,7 +297,8 @@ watch(currentPath, load)
 }
 
 .folders-view__folder-name {
-	font-size: 13px;
+	font-size: 14px;
+	font-weight: 600;
 	text-align: center;
 	word-break: break-word;
 	max-width: 100%;

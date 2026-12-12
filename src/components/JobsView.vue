@@ -263,14 +263,14 @@ onMounted(loadJobs)
 .jobs-view__section { max-width: 1100px; margin: 0 auto 28px; }
 .jobs-view__section h3 { margin: 0 0 10px; font-size: 15px; }
 .jobs-view__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-.jobs-view__card { border: 1px solid var(--color-border); border-radius: var(--border-radius-large); padding: 12px; }
+.jobs-view__card { border: 1px solid var(--color-border); border-radius: var(--border-radius-large); padding: 16px; background: var(--color-main-background); }
 .jobs-view__numbers { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; color: var(--color-text-maxcontrast); }
 .jobs-view__title { display: flex; align-items: center; gap: 8px; }
 .jobs-view__card-head { display: flex; align-items: center; gap: 8px; }
 .jobs-view__queue-icon { flex: 0 0 auto; color: var(--color-text-maxcontrast); }
 .jobs-view__play { margin-left: auto; }
 .jobs-view__queue-desc { margin: 8px 0 0; color: var(--color-text-maxcontrast); font-size: 13px; }
-.jobs-view__job-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-main-background); }
+.jobs-view__job-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--border-radius-large); background: var(--color-main-background); }
 .jobs-view__job-card--danger { border-color: var(--color-error); }
 .jobs-view__job-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .jobs-view__job-name { display: flex; align-items: center; gap: 6px; }

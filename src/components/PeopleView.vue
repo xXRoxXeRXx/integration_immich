@@ -82,7 +82,7 @@ onMounted(() => {
 
 .people-view__grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 	gap: 16px;
 }
 
@@ -91,10 +91,12 @@ onMounted(() => {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 8px;
-	padding: 8px;
-	border-radius: 8px;
-	transition: background 0.15s;
+	gap: 12px;
+	padding: 16px 12px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	background: var(--color-main-background);
+	transition: background 0.15s ease;
 }
 
 .people-view__item:hover {
@@ -104,7 +106,7 @@ onMounted(() => {
 .people-view__face {
 	width: 120px;
 	height: 120px;
-	border-radius: 8px;
+	border-radius: 50%;
 	overflow: hidden;
 	background: var(--color-background-dark);
 }
@@ -117,12 +119,13 @@ onMounted(() => {
 }
 
 .people-view__name {
-	font-size: 13px;
+	font-size: 14px;
+	font-weight: 600;
 	text-align: center;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	max-width: 130px;
+	max-width: 100%;
 	color: var(--color-main-text);
 }
 

@@ -107,7 +107,7 @@ onMounted(async () => {
 <style scoped>
 .memories-view { height: 100%; overflow-y: auto; padding: 24px 16px 16px; box-sizing: border-box; }
 .memories-view__loading { display: block; margin: 48px auto; }
-.memories-view__memory { margin: 0 auto 32px; max-width: 1100px; }
+.memories-view__memory { margin: 0 auto 16px; max-width: 1100px; border: 1px solid var(--color-border); border-radius: var(--border-radius-large); background: var(--color-main-background); padding: 16px; box-sizing: border-box; }
 .memories-view__title { font-size: 20px; margin: 0 0 4px; }
 .memories-view__title { display: flex; align-items: center; gap: 8px; }
 .memories-view__icon { flex: 0 0 auto; color: var(--color-primary-element); }
