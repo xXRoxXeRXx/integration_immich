@@ -694,6 +694,28 @@ class ImmichService {
         return $this->requestBinary('/people/' . $id . '/thumbnail');
     }
 
+    /** Rename a person (Immich: PATCH /people/{id} with PersonUpdateDto.name). */
+    public function renamePerson(string $id, string $name): array {
+        return $this->request('PATCH', '/people/' . $id, ['body' => ['name' => $name]]);
+    }
+
+    /**
+     * Merge people into one (Immich: POST /people/merge with MergePersonDto.ids).
+     * The order matters: the first defined name/birthDate (in list order) wins.
+     * $keepId is placed first so the person the user opened survives with its name.
+     */
+    public function mergePeople(array $ids, string $keepId): array {
+        $ids = array_values(array_unique(array_map('strval', $ids)));
+        $ids = array_values(array_filter($ids, static fn (string $v): bool => $v !== ''));
+        if (!in_array($keepId, $ids, true)) {
+            array_unshift($ids, $keepId);
+        } else {
+            $ids = array_values(array_diff($ids, [$keepId]));
+            array_unshift($ids, $keepId);
+        }
+        return $this->request('POST', '/people/merge', ['body' => ['ids' => $ids]]);
+    }
+
     // ---- Map ----
 
     public function getMapMarkers(): array {

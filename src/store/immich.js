@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
+import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, renamePerson as apiRenamePerson, mergePeople as apiMergePeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
 import { appStorage } from '../services/storage.js'
 import { normalizeTimelineGrouping, normalizeDayLayout } from '../services/timelineGrouping.js'
 
@@ -502,6 +502,20 @@ export const useImmichStore = defineStore('immich', {
 			} finally {
 				this.loading = false
 			}
+		},
+
+		async renamePerson(id, name) {
+			const response = await apiRenamePerson(id, name)
+			const person = this.people.find(p => p.id === id)
+			if (person) person.name = response.data?.name ?? name
+			return response.data
+		},
+
+		async mergePeopleInto(keepId, ids) {
+			const response = await apiMergePeople(keepId, ids)
+			const merged = new Set(ids)
+			this.people = this.people.filter(p => !merged.has(p.id))
+			return response.data
 		},
 
 		// ---- Person detail (lazy buckets) ----

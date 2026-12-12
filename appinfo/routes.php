@@ -60,6 +60,8 @@ return [
         ['name' => 'people#index', 'url' => '/api/v1/people', 'verb' => 'GET'],
         ['name' => 'people#assets', 'url' => '/api/v1/people/{id}/assets', 'verb' => 'GET'],
         ['name' => 'people#thumbnail', 'url' => '/api/v1/people/{id}/thumbnail', 'verb' => 'GET'],
+        ['name' => 'people#rename', 'url' => '/api/v1/people/{id}/rename', 'verb' => 'POST'],
+        ['name' => 'people#merge', 'url' => '/api/v1/people/{id}/merge', 'verb' => 'POST'],
 
         // Folders
         ['name' => 'folders#content', 'url' => '/api/v1/folders/content', 'verb' => 'GET'],
