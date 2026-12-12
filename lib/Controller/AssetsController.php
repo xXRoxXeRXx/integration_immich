@@ -112,13 +112,14 @@ class AssetsController extends Controller {
                 // it returns the timeline and the archive, never the Locked Folder.
                 default => is_string($albumId) && $albumId !== '' ? null : 'timeline',
             };
+            $isTrashed = $this->request->getParam('isTrashed') === 'true';
 
             if ($userId !== null && $userId !== '' && (!is_string($userId) || !preg_match(ImmichService::UUID_PATTERN, $userId))) {
                 return new JSONResponse(['error' => 'Invalid user ID format'], Http::STATUS_BAD_REQUEST);
             }
 
             if ($timeBucket) {
-                $data = $immich->getTimelineBucket($timeBucket, $size, $personId, $albumId, null, $isFavorite, $userId, $withPartners, $visibility);
+                $data = $immich->getTimelineBucket($timeBucket, $size, $personId, $albumId, null, $isFavorite, $userId, $withPartners, $visibility, $isTrashed);
                 // Immich timeline/bucket does not support assetType filtering.
                 // Immich returns isImage (bool) instead of a type field — filter in PHP.
                 if ($assetType === 'IMAGE') {
@@ -133,12 +134,38 @@ class AssetsController extends Controller {
                     ));
                 }
             } else {
-                $data = $immich->getTimelineBuckets($size, $personId, $albumId, null, $isFavorite, $userId, $withPartners, $visibility);
+                $data = $immich->getTimelineBuckets($size, $personId, $albumId, null, $isFavorite, $userId, $withPartners, $visibility, $isTrashed);
             }
 
             return new JSONResponse($data);
         } catch (\Exception $e) {
             return $this->errorResponse('timeline', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function restoreTrash(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $ids = $this->request->getParam('ids', []);
+        if ($ids === null || $ids === '' || $ids === []) {
+            try {
+                return new JSONResponse($this->immichService->restoreAllTrash());
+            } catch (\Exception $e) {
+                return $this->errorResponse('trash restore all', $e);
+            }
+        }
+        if (!is_array($ids)) { $ids = [$ids]; }
+        foreach ($ids as $id) {
+            if (!preg_match(ImmichService::UUID_PATTERN, (string)$id)) {
+                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
+        }
+        try {
+            return new JSONResponse($this->immichService->restoreAssets(array_values(array_map('strval', $ids))));
+        } catch (\Exception $e) {
+            return $this->errorResponse('trash restore assets', $e);
         }
     }
 
