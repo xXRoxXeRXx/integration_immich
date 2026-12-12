@@ -129,6 +129,14 @@
 									</template>
 									{{ t('integration_immich', 'Tags…') }}
 								</NcActionButton>
+								<NcActionButton v-if="!isLockedView"
+									:disabled="!store.selectedAssetsCanEdit || stacking || store.selectedAssetIds.size < 2"
+									@click="createStackFromSelection">
+									<template #icon>
+										<LayersIcon :size="20" />
+									</template>
+									{{ t('integration_immich', 'Create stack') }}
+								</NcActionButton>
 								<NcActionButton v-if="!isAlbumDetailView"
 									type="error"
 									:disabled="!store.selectedAssetsCanEdit || deleting"
@@ -239,7 +247,7 @@ import { NcContent, NcAppContent, NcButton, NcLoadingIcon, NcDialog, NcActions, 
 import { translate as t } from '@nextcloud/l10n'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
-import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, setAssetsVisibility, getSearchTags, createTag, tagAssets } from './services/api.js'
+import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, setAssetsVisibility, getSearchTags, createTag, tagAssets, createStack } from './services/api.js'
 import Navigation from './components/Navigation.vue'
 import LightboxView from './components/LightboxView.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
@@ -255,6 +263,7 @@ import ArchiveArrowUpIcon from 'vue-material-design-icons/ArchiveArrowUpOutline.
 import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import LockOpenIcon from 'vue-material-design-icons/LockOpenVariantOutline.vue'
 import TagIcon from 'vue-material-design-icons/Tag.vue'
+import LayersIcon from 'vue-material-design-icons/LayersOutline.vue'
 
 const store = useImmichStore()
 const route = useRoute()
@@ -278,6 +287,7 @@ const loadingTags = ref(false)
 const newTagName = ref('')
 const creatingTag = ref(false)
 const tagging = ref(false)
+const stacking = ref(false)
 const tagMode = ref('add')
 const albums = ref([])
 const loadingAlbums = ref(false)
@@ -583,6 +593,20 @@ function onDeleteDialogAction(confirmed) {
 	showDeleteConfirm.value = false
 	pendingDeleteResolve?.(confirmed)
 	pendingDeleteResolve = null
+}
+
+async function createStackFromSelection() {
+	if (stacking.value || store.selectedAssetIds.size < 2 || !store.selectedAssetsCanEdit) return
+	stacking.value = true
+	try {
+		await createStack([...store.selectedAssetIds])
+		showSuccess(t('integration_immich', 'Stack created'))
+		store.clearSelection()
+	} catch (e) {
+		showError(t('integration_immich', 'Error creating stack: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		stacking.value = false
+	}
 }
 
 async function openTagDialog() {

@@ -17,6 +17,7 @@ import PartnersView from '../components/PartnersView.vue'
 import LockedFolderView from '../components/LockedFolderView.vue'
 import MemoriesView from '../components/MemoriesView.vue'
 import TrashView from '../components/TrashView.vue'
+import StacksView from '../components/StacksView.vue'
 
 const routes = [
 	{ path: '/', name: 'timeline', component: TimelineView },
@@ -45,6 +46,7 @@ const routes = [
 	{ path: '/partners', name: 'partners', component: PartnersView },
 	{ path: '/memories', name: 'memories', component: MemoriesView },
 	{ path: '/trash', name: 'trash', component: TrashView },
+	{ path: '/stacks', name: 'stacks', component: StacksView },
 	{ path: '/partners/:id', name: 'partner-detail', component: TimelineView, props: route => ({ userId: route.params.id }) },
 ]
 

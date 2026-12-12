@@ -55,6 +55,10 @@ return [
         ['name' => 'assets#explore',         'url' => '/api/v1/explore',                     'verb' => 'GET'],
 
         // Albums
+        ['name' => 'stacks#create', 'url' => '/api/v1/stacks/create', 'verb' => 'POST'],
+        ['name' => 'stacks#index', 'url' => '/api/v1/stacks', 'verb' => 'GET'],
+        ['name' => 'stacks#remove', 'url' => '/api/v1/stacks/{id}/remove', 'verb' => 'POST'],
+        ['name' => 'stacks#setPrimary', 'url' => '/api/v1/stacks/{id}/primary', 'verb' => 'POST'],
         ['name' => 'albums#index',        'url' => '/api/v1/albums',                         'verb' => 'GET'],
         ['name' => 'albums#create',       'url' => '/api/v1/albums/create',                  'verb' => 'POST'],
         ['name' => 'albums#show',         'url' => '/api/v1/albums/{id}/show',               'verb' => 'GET'],

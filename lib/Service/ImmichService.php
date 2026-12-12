@@ -813,6 +813,24 @@ class ImmichService {
         return $this->request('DELETE', '/tags/assets', ['body' => ['tagIds' => $tagIds, 'assetIds' => $assetIds]]);
     }
 
+    // ---- Stacks ----
+
+    public function createStack(array $assetIds): array {
+        return $this->request('POST', '/stacks', ['body' => ['assetIds' => $assetIds]]);
+    }
+
+    public function getStacks(): array {
+        return $this->request('GET', '/stacks', []);
+    }
+
+    public function deleteStack(string $id): array {
+        return $this->request('DELETE', '/stacks/' . $id, []);
+    }
+
+    public function updateStackPrimary(string $id, string $primaryAssetId): array {
+        return $this->request('PATCH', '/stacks/' . $id, ['body' => ['primaryAssetId' => $primaryAssetId]]);
+    }
+
     // ---- Map ----
 
     public function getMapMarkers(): array {

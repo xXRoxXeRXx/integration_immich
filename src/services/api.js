@@ -24,6 +24,19 @@ export function restoreTrash(ids = null) {
 	return axios.post(`${baseUrl}/trash/restore`, ids ? { ids } : {})
 }
 
+export function createStack(assetIds) {
+	return axios.post(`${baseUrl}/stacks/create`, { assetIds })
+}
+export function getStacks() {
+	return axios.get(`${baseUrl}/stacks`)
+}
+export function removeStack(id) {
+	return axios.post(`${baseUrl}/stacks/${id}/remove`, {})
+}
+export function setStackPrimary(id, primaryAssetId) {
+	return axios.post(`${baseUrl}/stacks/${id}/primary`, { primaryAssetId })
+}
+
 export function getMemories(params = {}) {
 	return axios.get(`${baseUrl}/memories`, { params })
 }
