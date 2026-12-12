@@ -20,6 +20,10 @@ export function getTimeline(params = {}, signal = null) {
 	return axios.get(`${baseUrl}/timeline`, { params, signal, timeout: 65000 })
 }
 
+export function getMemories(params = {}) {
+	return axios.get(`${baseUrl}/memories`, { params })
+}
+
 export function getPartners() {
 	return axios.get(`${baseUrl}/partners`)
 }
@@ -92,8 +96,36 @@ export function getPersonAssets(personId) {
 	return axios.get(`${baseUrl}/people/${personId}/assets`)
 }
 
+export function renamePerson(personId, name) {
+	return axios.post(`${baseUrl}/people/${personId}/rename`, { name })
+}
+
+export function mergePeople(personId, ids) {
+	return axios.post(`${baseUrl}/people/${personId}/merge`, { ids })
+}
+
+export function reassignFaces(fromPersonId, assetId, toPersonId) {
+	return axios.post(`${baseUrl}/people/${fromPersonId}/reassign`, { assetId, toPersonId })
+}
+
 export function getPersonThumbnailUrl(personId) {
 	return generateUrl(`/apps/integration_immich/api/v1/people/${personId}/thumbnail`)
+}
+
+export function createAlbumSharedLink(albumId, options = {}) {
+	return axios.post(`${baseUrl}/albums/${albumId}/shared-link/create`, options)
+}
+export function getAlbumSharedLinks(albumId) {
+	return axios.get(`${baseUrl}/albums/${albumId}/shared-links`)
+}
+export function addUsersToAlbum(albumId, users) {
+	return axios.post(`${baseUrl}/albums/${albumId}/users/add`, { users })
+}
+export function removeUserFromAlbum(albumId, userId) {
+	return axios.post(`${baseUrl}/albums/${albumId}/users/remove`, { userId })
+}
+export function getUsers() {
+	return axios.get(`${baseUrl}/users`)
 }
 
 export function getMapMarkers() {
