@@ -110,6 +110,13 @@
 					<LayersIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Duplicates')"
+				:to="{ name: 'duplicates' }"
+				:active="$route.name === 'duplicates'">
+				<template #icon>
+					<ContentCopyIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Explore')"
 				:to="{ name: 'explore' }"
 				:active="$route.name === 'explore' || $route.name === 'place-detail'">

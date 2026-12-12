@@ -55,6 +55,9 @@ return [
         ['name' => 'assets#explore',         'url' => '/api/v1/explore',                     'verb' => 'GET'],
 
         // Albums
+        ['name' => 'duplicates#index', 'url' => '/api/v1/duplicates', 'verb' => 'GET'],
+        ['name' => 'duplicates#resolve', 'url' => '/api/v1/duplicates/resolve', 'verb' => 'POST'],
+        ['name' => 'duplicates#dismiss', 'url' => '/api/v1/duplicates/{id}/dismiss', 'verb' => 'POST'],
         ['name' => 'stacks#create', 'url' => '/api/v1/stacks/create', 'verb' => 'POST'],
         ['name' => 'stacks#index', 'url' => '/api/v1/stacks', 'verb' => 'GET'],
         ['name' => 'stacks#remove', 'url' => '/api/v1/stacks/{id}/remove', 'verb' => 'POST'],

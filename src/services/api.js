@@ -37,6 +37,16 @@ export function setStackPrimary(id, primaryAssetId) {
 	return axios.post(`${baseUrl}/stacks/${id}/primary`, { primaryAssetId })
 }
 
+export function getDuplicates() {
+	return axios.get(`${baseUrl}/duplicates`)
+}
+export function resolveDuplicates(groups) {
+	return axios.post(`${baseUrl}/duplicates/resolve`, { groups })
+}
+export function dismissDuplicate(id) {
+	return axios.post(`${baseUrl}/duplicates/${id}/dismiss`, {})
+}
+
 export function getMemories(params = {}) {
 	return axios.get(`${baseUrl}/memories`, { params })
 }

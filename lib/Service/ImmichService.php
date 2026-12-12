@@ -831,6 +831,20 @@ class ImmichService {
         return $this->request('PATCH', '/stacks/' . $id, ['body' => ['primaryAssetId' => $primaryAssetId]]);
     }
 
+    // ---- Duplicates ----
+
+    public function getDuplicates(): array {
+        return $this->request('GET', '/duplicates', []);
+    }
+
+    public function resolveDuplicates(array $groups): array {
+        return $this->request('POST', '/duplicates/resolve', ['body' => ['groups' => $groups]]);
+    }
+
+    public function dismissDuplicate(string $id): array {
+        return $this->request('DELETE', '/duplicates/' . $id, []);
+    }
+
     // ---- Map ----
 
     public function getMapMarkers(): array {
