@@ -31,6 +31,24 @@
 			<div class="timeline-view__overview-bar">
 				<GroupingButtons />
 			</div>
+						<section v-if="isMainTimeline && memoryCards.length > 0" class="timeline-view__memories" aria-label="memories">
+				<div class="timeline-view__memories-head">
+					<strong>{{ t('integration_immich', 'On this day') }}</strong>
+					<router-link :to="{ name: 'memories' }" class="timeline-view__memories-link">{{ t('integration_immich', 'All memories') }}</router-link>
+				</div>
+				<div class="timeline-view__memory-cards">
+					<button v-for="memory in memoryCards" :key="memory.id" type="button" class="timeline-view__memory-card"
+						:title="memoryCardTitle(memory)" @click="openMemoryCard(memory)">
+						<img v-if="memory.assets?.[0]" :src="getThumbnailUrl(memory.assets[0].id)" :alt="memoryCardTitle(memory)" loading="lazy" class="timeline-view__memory-cover">
+						<div v-else class="timeline-view__memory-placeholder"><HistoryIcon :size="32" /></div>
+						<span class="timeline-view__memory-overlay">
+							<CakeIcon v-if="memory.type === 'birthday'" :size="16" />
+							<HistoryIcon v-else :size="16" />
+							{{ memoryCardTitle(memory) }}
+						</span>
+					</button>
+				</div>
+			</section>
 			<div class="timeline-view__year-cards">
 				<article v-for="row in yearSummary" :key="row.year" class="timeline-view__year-card">
 					<button class="timeline-view__year-cover"
@@ -65,6 +83,24 @@
 			<div class="timeline-view__overview-bar">
 				<GroupingButtons />
 			</div>
+						<section v-if="isMainTimeline && memoryCards.length > 0" class="timeline-view__memories" aria-label="memories">
+				<div class="timeline-view__memories-head">
+					<strong>{{ t('integration_immich', 'On this day') }}</strong>
+					<router-link :to="{ name: 'memories' }" class="timeline-view__memories-link">{{ t('integration_immich', 'All memories') }}</router-link>
+				</div>
+				<div class="timeline-view__memory-cards">
+					<button v-for="memory in memoryCards" :key="memory.id" type="button" class="timeline-view__memory-card"
+						:title="memoryCardTitle(memory)" @click="openMemoryCard(memory)">
+						<img v-if="memory.assets?.[0]" :src="getThumbnailUrl(memory.assets[0].id)" :alt="memoryCardTitle(memory)" loading="lazy" class="timeline-view__memory-cover">
+						<div v-else class="timeline-view__memory-placeholder"><HistoryIcon :size="32" /></div>
+						<span class="timeline-view__memory-overlay">
+							<CakeIcon v-if="memory.type === 'birthday'" :size="16" />
+							<HistoryIcon v-else :size="16" />
+							{{ memoryCardTitle(memory) }}
+						</span>
+					</button>
+				</div>
+			</section>
 			<section v-for="row in yearSummary" :key="row.year" class="timeline-view__month-year">
 				<h2 class="timeline-view__month-year-title">{{ row.year }}</h2>
 				<div class="timeline-view__month-cards">
@@ -129,6 +165,24 @@
 					</svg>
 				</button>
 			</Transition>
+			<section v-if="isMainTimeline && memoryCards.length > 0" class="timeline-view__memories" aria-label="memories">
+				<div class="timeline-view__memories-head">
+					<strong>{{ t('integration_immich', 'On this day') }}</strong>
+					<router-link :to="{ name: 'memories' }" class="timeline-view__memories-link">{{ t('integration_immich', 'All memories') }}</router-link>
+				</div>
+				<div class="timeline-view__memory-cards">
+					<button v-for="memory in memoryCards" :key="memory.id" type="button" class="timeline-view__memory-card"
+						:title="memoryCardTitle(memory)" @click="openMemoryCard(memory)">
+						<img v-if="memory.assets?.[0]" :src="getThumbnailUrl(memory.assets[0].id)" :alt="memoryCardTitle(memory)" loading="lazy" class="timeline-view__memory-cover">
+						<div v-else class="timeline-view__memory-placeholder"><HistoryIcon :size="32" /></div>
+						<span class="timeline-view__memory-overlay">
+							<CakeIcon v-if="memory.type === 'birthday'" :size="16" />
+							<HistoryIcon v-else :size="16" />
+							{{ memoryCardTitle(memory) }}
+						</span>
+					</button>
+				</div>
+			</section>
 			<!-- Spacer to create full scrollable height -->
 			<div class="timeline-view__runway" :style="{ height: totalHeight + 'px' }">
 				<!-- Only render buckets in the sliding window -->
@@ -195,13 +249,15 @@ import {
 	getVirtualWindowIndices,
 } from '../services/virtualScrollGeometry.js'
 import { groupAssetsByDay, summarizeBucketsByYear, findBucketIndexForTimeBucket } from '../services/timelineGrouping.js'
-import { getThumbnailUrl, isLockedAsset } from '../services/api.js'
+import { getThumbnailUrl, isLockedAsset, getMemories } from '../services/api.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
 import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
 import ViewQuiltIcon from 'vue-material-design-icons/ViewQuilt.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
+import HistoryIcon from 'vue-material-design-icons/History.vue'
+import CakeIcon from 'vue-material-design-icons/CakeVariant.vue'
 
 // Small grouping switch (year / month / day) next to the layout toggle. Defined
 // here so it shares the store instance without a new file.
@@ -251,6 +307,47 @@ const props = defineProps({
 })
 
 const store = useImmichStore()
+
+// "On this day" memory cards, shown at the top of the main timeline
+// (all media only). Loaded once per mount; clicking opens the full
+// memories page, clicking a cover opens that memory in the lightbox.
+const memoryCards = ref([])
+const isMainTimeline = computed(() => !props.assetType && !props.isFavorite && !props.userId && !props.visibility)
+function memoryCardYears(memory) {
+	const y = Number(memory?.data?.year)
+	return Number.isFinite(y) && y > 0 ? Math.round(y) : null
+}
+function memoryCardTitle(memory) {
+	const years = memoryCardYears(memory)
+	if (memory?.type === 'birthday') {
+		return years === 1
+			? t('integration_immich', 'Birthday today — 1 year ago')
+			: years
+				? t('integration_immich', 'Birthday today — {count} years ago', { count: years })
+				: t('integration_immich', 'Birthday today')
+	}
+	return years === 1
+		? t('integration_immich', 'On this day — 1 year ago')
+		: years
+			? t('integration_immich', 'On this day — {count} years ago', { count: years })
+			: t('integration_immich', 'On this day')
+}
+function openMemoryCard(memory) {
+	const assets = (memory?.assets || []).filter(a => a?.id)
+	if (assets.length === 0) return
+	store.openLightbox(assets, 0)
+}
+async function loadMemoryCards() {
+	if (!isMainTimeline.value) return
+	try {
+		const res = await getMemories({ for: new Date().toISOString().slice(0, 10), size: 12 })
+		memoryCards.value = (Array.isArray(res.data) ? res.data : []).filter(m => (m.assets || []).some(a => a?.id))
+	} catch {
+		memoryCards.value = []
+	}
+}
+
+onMounted(loadMemoryCards)
 
 const emptyDescription = computed(() => props.visibility === 'archive'
 	? t('integration_immich', 'Archived photos and videos are hidden from the timeline and show up here.')
@@ -1030,5 +1127,17 @@ function scrollToTop() {
 	font-size: 12px;
 	opacity: 0.92;
 }
+
+
+/* ---- "On this day" memory cards (main timeline only) ---- */
+.timeline-view__memories { padding: 12px 24px 0; max-width: 1400px; }
+.timeline-view__memories-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.timeline-view__memories-link { color: var(--color-primary-element); text-decoration: none; font-weight: 600; }
+.timeline-view__memory-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.timeline-view__memory-card { all: unset; box-sizing: border-box; position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; cursor: pointer; background: var(--color-background-dark); }
+.timeline-view__memory-card:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.timeline-view__memory-cover { width: 100%; height: 100%; object-fit: cover; display: block; }
+.timeline-view__memory-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--color-text-maxcontrast); background: var(--color-background-hover); }
+.timeline-view__memory-overlay { position: absolute; inset-inline: 0; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 24px 10px 8px; background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent); color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; text-align: left; }
 
 </style>

@@ -833,8 +833,40 @@ class ImmichService {
 
     // ---- Duplicates ----
 
+    /**
+     * Duplicate groups with slim assets (id + file name + date + size).
+     * The full AssetResponseDto list can exceed the PHP memory limit on
+     * large libraries, so only the fields the duplicates view needs are
+     * passed through.
+     */
     public function getDuplicates(): array {
-        return $this->request('GET', '/duplicates', []);
+        $result = $this->request('GET', '/duplicates', []);
+        $groups = [];
+        foreach ((is_array($result) ? $result : []) as $group) {
+            if (!is_array($group) || !isset($group['duplicateId'])) {
+                continue;
+            }
+            $assets = [];
+            foreach (($group['assets'] ?? []) as $asset) {
+                if (!is_array($asset) || !isset($asset['id'])) {
+                    continue;
+                }
+                $slim = [];
+                foreach (['id', 'originalFileName', 'originalMimeType', 'type', 'fileCreatedAt', 'localDateTime', 'width', 'height', 'isFavorite', 'isArchived', 'isTrashed', 'visibility', 'stack'] as $field) {
+                    if (array_key_exists($field, $asset)) {
+                        $slim[$field] = $asset[$field];
+                    }
+                }
+                $slim['stack'] = $asset['stack']['id'] ?? null;
+                $assets[] = $slim;
+            }
+            $groups[] = [
+                'duplicateId' => $group['duplicateId'],
+                'assets' => $assets,
+                'suggestedKeepAssetIds' => array_values($group['suggestedKeepAssetIds'] ?? []),
+            ];
+        }
+        return $groups;
     }
 
     public function resolveDuplicates(array $groups): array {

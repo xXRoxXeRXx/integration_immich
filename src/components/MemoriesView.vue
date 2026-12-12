@@ -13,10 +13,12 @@
 		</NcEmptyContent>
 		<template v-else>
 			<section v-for="memory in memories" :key="memory.id" class="memories-view__memory">
-				<h2 class="memories-view__title">{{ memoryTitle(memory) }}</h2>
-				<p v-if="memory.data?.personName" class="memories-view__sub">
-					{{ t('integration_immich', 'With {name}', { name: memory.data.personName }) }}
-				</p>
+				<h2 class="memories-view__title">
+					<CakeIcon v-if="memory.type === 'birthday'" :size="22" class="memories-view__icon" />
+					<CalendarHeartIcon v-else :size="22" class="memories-view__icon" />
+					{{ memoryTitle(memory) }}
+				</h2>
+				<p class="memories-view__sub">{{ memorySubtitle(memory) }}</p>
 				<div class="memories-view__grid">
 					<button v-for="(asset, i) in memory.assets || []" :key="asset.id" type="button" class="memories-view__thumb" @click="openMemory(memory, i)">
 						<img :src="getThumbnailUrl(asset.id)" :alt="asset.originalFileName || ''" loading="lazy">
@@ -30,26 +32,54 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { getMemories, getThumbnailUrl } from '../services/api.js'
 import { useImmichStore } from '../store/immich.js'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import HistoryIcon from 'vue-material-design-icons/History.vue'
+import CakeIcon from 'vue-material-design-icons/CakeVariant.vue'
+import CalendarHeartIcon from 'vue-material-design-icons/CalendarHeart.vue'
 
 const store = useImmichStore()
 const loading = ref(true)
 const error = ref('')
 const memories = ref([])
 
+function memoryYears(memory) {
+	const year = Number(memory.data?.year)
+	return Number.isFinite(year) && year > 0 ? Math.round(year) : null
+}
+
 function memoryTitle(memory) {
-	const year = memory.data?.year
-	if (memory.type === 'birthday' && year) {
-		return t('integration_immich', '{count} years ago today', { count: year })
+	const years = memoryYears(memory)
+	if (memory.type === 'birthday') {
+		if (years === 1) return t('integration_immich', 'Birthday today — 1 year ago')
+		if (years) return t('integration_immich', 'Birthday today — {count} years ago', { count: years })
+		return t('integration_immich', 'Birthday today')
 	}
-	if (year) {
-		return t('integration_immich', '{count} years ago', { count: year })
-	}
+	if (years === 1) return t('integration_immich', 'On this day — 1 year ago')
+	if (years) return t('integration_immich', 'On this day — {count} years ago', { count: years })
 	return t('integration_immich', 'On this day')
+}
+
+function memorySubtitle(memory) {
+	const parts = []
+	const years = memoryYears(memory)
+	if (years === 1) {
+		parts.push(t('integration_immich', 'Photos taken today, 1 year ago'))
+	} else if (years) {
+		parts.push(t('integration_immich', 'Photos taken today, {count} years ago', { count: years }))
+	} else {
+		parts.push(t('integration_immich', 'Photos taken today in earlier years'))
+	}
+	if (memory.data?.personName) {
+		parts.push(t('integration_immich', 'With {name}', { name: memory.data.personName }))
+	}
+	const count = memory.assets?.length || 0
+	if (count) {
+		parts.push(n('integration_immich', '{count} photo', '{count} photos', count, { count }))
+	}
+	return parts.join(' · ')
 }
 
 function openMemory(memory, index) {
@@ -75,6 +105,8 @@ onMounted(async () => {
 .memories-view__loading { display: block; margin: 48px auto; }
 .memories-view__memory { margin: 0 auto 32px; max-width: 1100px; }
 .memories-view__title { font-size: 20px; margin: 0 0 4px; }
+.memories-view__title { display: flex; align-items: center; gap: 8px; }
+.memories-view__icon { flex: 0 0 auto; color: var(--color-primary-element); }
 .memories-view__sub { margin: 0 0 12px; color: var(--color-text-maxcontrast); }
 .memories-view__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .memories-view__thumb { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; overflow: hidden; aspect-ratio: 1; }
