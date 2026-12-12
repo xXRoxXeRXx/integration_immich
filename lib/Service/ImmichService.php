@@ -701,6 +701,17 @@ class ImmichService {
         ]);
     }
 
+    // ---- Memories ----
+
+    /** Immich GET /memories (optional 'for' date YYYY-MM-DD, 'type' on_this_day/birthday). */
+    public function getMemories(?string $for = null, ?string $type = null): array {
+        $query = [];
+        if ($for !== null && $for !== '') { $query['for'] = $for; }
+        if ($type !== null && $type !== '') { $query['type'] = $type; }
+        $result = $this->request('GET', '/memories', ['query' => $query]);
+        return is_array($result) ? array_values($result) : [];
+    }
+
     public function getPersonThumbnail(string $id): array {
         return $this->requestBinary('/people/' . $id . '/thumbnail');
     }
