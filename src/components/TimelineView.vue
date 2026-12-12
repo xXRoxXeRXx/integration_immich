@@ -24,7 +24,71 @@
 			</template>
 		</NcEmptyContent>
 
-		<!-- Virtual scroll container -->
+		<!-- Virtual scroll container (month/day). The year overview needs no
+		     extra request: it is summed from the month buckets already loaded. -->
+		<div v-else-if="isYearOverview"
+			class="timeline-view__year-overview">
+			<div class="timeline-view__overview-bar">
+				<GroupingButtons />
+			</div>
+			<div class="timeline-view__year-cards">
+				<article v-for="row in yearSummary" :key="row.year" class="timeline-view__year-card">
+					<button class="timeline-view__year-cover"
+						:title="t('integration_immich', 'Open {year}', { year: row.year })"
+						@click="jumpToMonth(row.coverTimeBucket)">
+						<img v-if="yearCoverAsset(row)"
+							:src="getThumbnailUrl(yearCoverAsset(row).id, isLockedAsset(yearCoverAsset(row)))"
+							:alt="String(row.year)"
+							loading="lazy"
+							class="timeline-view__year-cover-image">
+						<div v-else class="timeline-view__year-cover-placeholder">
+							<ImageIcon :size="48" />
+						</div>
+						<div class="timeline-view__year-cover-overlay">
+							<span class="timeline-view__year-label">{{ row.year }}</span>
+							<span class="timeline-view__year-count">{{ n('integration_immich', '{count} photo', '{count} photos', row.count, { count: row.count }) }}</span>
+						</div>
+					</button>
+				</article>
+			</div>
+			<NcEmptyContent v-if="yearSummary.length === 0"
+				:name="t('integration_immich', 'No photos')"
+				:description="emptyDescription">
+				<template #icon><ImageIcon :size="64" /></template>
+			</NcEmptyContent>
+		</div>
+
+		<!-- Month grouping: one card per month, grouped by year. Clicking a
+		     card opens that month in the day view (photos grouped by day). -->
+		<div v-else-if="isMonthGrouping"
+			class="timeline-view__month-overview">
+			<div class="timeline-view__overview-bar">
+				<GroupingButtons />
+			</div>
+			<section v-for="row in yearSummary" :key="row.year" class="timeline-view__month-year">
+				<h2 class="timeline-view__month-year-title">{{ row.year }}</h2>
+				<div class="timeline-view__month-cards">
+					<button v-for="month in row.months" :key="month.timeBucket"
+						class="timeline-view__month-card"
+						:title="formatBucketDate(month.timeBucket)"
+						@click="openMonthInDayView(month.timeBucket)">
+						<img v-if="monthCoverAsset(month)"
+							:src="getThumbnailUrl(monthCoverAsset(month).id, isLockedAsset(monthCoverAsset(month)))"
+							:alt="formatBucketDate(month.timeBucket)"
+							loading="lazy"
+							class="timeline-view__month-cover-image">
+						<div v-else class="timeline-view__month-cover-placeholder">
+							<ImageIcon :size="40" />
+						</div>
+						<div class="timeline-view__month-cover-overlay">
+							<span class="timeline-view__month-label">{{ formatMonthName(month.timeBucket) }}</span>
+							<span class="timeline-view__month-count">{{ n('integration_immich', '{count} photo', '{count} photos', month.count, { count: month.count }) }}</span>
+						</div>
+					</button>
+				</div>
+			</section>
+		</div>
+
 		<div v-else
 			ref="scrollContainer"
 			class="timeline-view__scroll"
@@ -33,8 +97,9 @@
 			<div ref="stickyDate" class="timeline-view__sticky-date">
 				<span class="timeline-view__sticky-label">{{ currentBucketLabel }}</span>
 				<span class="timeline-view__sticky-count">{{ currentBucketCount }}</span>
-				<!-- Layout toggle: square grid vs. masonry -->
 				<div class="timeline-view__layout-toggle">
+					<DayLayoutButtons v-if="store.timelineGrouping === 'day'" />
+					<GroupingButtons />
 					<button
 						class="timeline-view__layout-btn"
 						:class="{ 'timeline-view__layout-btn--active': store.gridLayout === 'grid' }"
@@ -84,11 +149,23 @@
 					<NcLoadingIcon v-if="loadingSet.has(buckets[index].timeBucket)"
 						:size="32"
 						class="timeline-view__bucket-loading" />
-					<PhotoGrid v-else-if="assetsCache[buckets[index].timeBucket]"
+																<PhotoGrid v-else-if="assetsCache[buckets[index].timeBucket] && !isDayGrouped" 
 						:assets="assetsCache[buckets[index].timeBucket]"
 						selectable
 						:layout="store.gridLayout"
-					@click="(_, idx) => openLightboxFromBucket(idx, index)" />
+						@click="(_, idx) => openLightboxFromBucket(idx, index)" />
+					<template v-else-if="assetsCache[buckets[index].timeBucket]">
+						<div v-for="(group, groupIndex) in groupedAssets[index]"
+							:key="group.dayKey ?? 'undated-' + groupIndex"
+							class="timeline-view__day-group">
+							<div class="timeline-view__day-label">{{ formatDayLabel(group.dayKey) }}</div>
+							<PhotoGrid v-if="group.assets.length > 0"
+								:assets="group.assets"
+								selectable
+								:layout="store.gridLayout"
+								@click="(_, localIdx) => openLightboxFromDayGroup(index, group, localIdx)" />
+						</div>
+					</template>
 					<div v-else
 						class="timeline-view__bucket-placeholder"
 						:style="{ height: Math.max(0, bucketHeights[index] - bucketGeometry.verticalChrome) + 'px' }" />
@@ -99,9 +176,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, defineComponent, h } from 'vue'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
@@ -117,12 +194,53 @@ import {
 	getWindowPriority,
 	getVirtualWindowIndices,
 } from '../services/virtualScrollGeometry.js'
+import { groupAssetsByDay, summarizeBucketsByYear, findBucketIndexForTimeBucket } from '../services/timelineGrouping.js'
+import { getThumbnailUrl, isLockedAsset } from '../services/api.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
 import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
 import ViewQuiltIcon from 'vue-material-design-icons/ViewQuilt.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
+
+// Small grouping switch (year / month / day) next to the layout toggle. Defined
+// here so it shares the store instance without a new file.
+const GroupingButtons = defineComponent({
+	setup() {
+		const s = useImmichStore()
+		const modes = [
+			{ value: 'year', label: t('integration_immich', 'Year'), title: t('integration_immich', 'Year overview: one card per year') },
+			{ value: 'month', label: t('integration_immich', 'Month'), title: t('integration_immich', 'Month overview: one card per month, grouped by year') },
+			{ value: 'day', label: t('integration_immich', 'Day'), title: t('integration_immich', 'Day view: photos in the timeline (default)') },
+		]
+		return () => h('div', { class: 'timeline-view__grouping' }, modes.map(mode => h('button', {
+			key: mode.value,
+			class: ['timeline-view__grouping-btn', { 'timeline-view__grouping-btn--active': s.timelineGrouping === mode.value }],
+			title: mode.title,
+			'aria-label': mode.title,
+			onClick: () => s.setTimelineGrouping(mode.value),
+		}, mode.label)))
+	},
+})
+
+// Day sub-layout switch, shown only in the day view: grouped by day with
+// headers, or all photos side by side in one flat grid.
+const DayLayoutButtons = defineComponent({
+	setup() {
+		const s = useImmichStore()
+		const modes = [
+			{ value: 'grouped', label: t('integration_immich', 'Grouped by day'), title: t('integration_immich', 'Group photos by day with day headers') },
+			{ value: 'flat', label: t('integration_immich', 'All side by side'), title: t('integration_immich', 'Show all photos side by side without day grouping') },
+		]
+		return () => h('div', { class: 'timeline-view__grouping timeline-view__day-layout' }, modes.map(mode => h('button', {
+			key: mode.value,
+			class: ['timeline-view__grouping-btn', { 'timeline-view__grouping-btn--active': s.dayLayout === mode.value }],
+			title: mode.title,
+			'aria-label': mode.title,
+			onClick: () => s.setDayLayout(mode.value),
+		}, mode.label)))
+	},
+})
 
 const props = defineProps({
 	assetType: { type: String, default: null },
@@ -199,13 +317,59 @@ const bucketGeometry = computed(() => getResponsiveBucketGeometry({
 	mobileVerticalChrome: 53,
 }))
 
-// Track actual measured heights (initially estimated)
-const bucketHeights = computed(() => {
-	return buckets.value.map(b => {
-		if (store.gridLayout === 'masonry') {
-			return estimateMasonryBucketHeight(b.count, assetsCache.value[b.timeBucket], bucketGeometry.value)
+// Track actual measured heights (initially estimated). In day grouping each
+// day group adds a small header line on top of the plain bucket height.
+const DAY_HEADER_HEIGHT = 24
+const isDayGrouping = computed(() => store.timelineGrouping === 'day')
+const isDayGrouped = computed(() => isDayGrouping.value && store.dayLayout === 'grouped')
+const isYearOverview = computed(() => store.timelineGrouping === 'year')
+const isMonthGrouping = computed(() => store.timelineGrouping === 'month')
+const groupedAssets = computed(() => buckets.value.map(bucket =>
+	groupAssetsByDay(assetsCache.value[bucket.timeBucket] || [])))
+const yearSummary = computed(() => summarizeBucketsByYear(buckets.value))
+
+// Cover photo per year card: the first photo of the year's newest month.
+// Reuses already loaded bucket assets; otherwise loads only that one month
+// (through the scheduler, max. 2 at a time) and unloads it again afterwards,
+// so the year view does not keep a whole month per year in memory.
+const yearCoverAssets = ref({})
+const yearCoverLoading = new Set()
+
+function yearCoverAsset(row) {
+	return yearCoverAssets.value[row.year]
+		|| (assetsCache.value[row.coverTimeBucket] || []).find(asset => asset?.id)
+		|| null
+}
+
+async function ensureYearCovers() {
+	if (!isYearOverview.value) return
+	for (const row of yearSummary.value) {
+		if (yearCoverAsset(row) || yearCoverLoading.has(row.year)) continue
+		yearCoverLoading.add(row.year)
+		try {
+			const datasetId = getDatasetId()
+			const loaded = await loadBucket(row.coverTimeBucket, { priority: 0, retain: true })
+			if (!loaded || datasetId !== getDatasetId()) continue
+			const first = (assetsCache.value[row.coverTimeBucket] || []).find(asset => asset?.id)
+			if (first) yearCoverAssets.value = { ...yearCoverAssets.value, [row.year]: first }
+			unloadBucket(row.coverTimeBucket)
+		} catch { /* keep the placeholder; the month view still works */ } finally {
+			yearCoverLoading.delete(row.year)
 		}
-		return estimateGridBucketHeight(b.count, bucketGeometry.value)
+	}
+}
+
+watch([isYearOverview, yearSummary], () => { ensureYearCovers() }, { immediate: true })
+const bucketHeights = computed(() => {
+	return buckets.value.map((b, bucketIndex) => {
+		let height = store.gridLayout === 'masonry'
+			? estimateMasonryBucketHeight(b.count, assetsCache.value[b.timeBucket], bucketGeometry.value)
+			: estimateGridBucketHeight(b.count, bucketGeometry.value)
+		if (isDayGrouped.value) {
+			const groups = groupedAssets.value[bucketIndex] || []
+			height += groups.filter(group => group.assets.length > 0).length * DAY_HEADER_HEIGHT
+		}
+		return height
 	})
 })
 
@@ -318,9 +482,91 @@ function openLightboxFromBucket(localIdx, bucketIndex) {
 	store.openLightbox(assets, index)
 }
 
+// Day grouping reorders the assets inside one bucket (newest day first), so
+// the click index inside a day group must be mapped back to the bucket order
+// that the lightbox walk uses.
+function openLightboxFromDayGroup(bucketIndex, group, localIdx) {
+	const bucketAssets = assetsCache.value[buckets.value[bucketIndex]?.timeBucket] || []
+	const clicked = group.assets[localIdx]
+	const bucketLocalIdx = clicked ? bucketAssets.indexOf(clicked) : localIdx
+	openLightboxFromBucket(bucketLocalIdx >= 0 ? bucketLocalIdx : 0, bucketIndex)
+}
+
 function formatBucketDate(timeBucket) {
 	const date = new Date(timeBucket)
 	return date.toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
+}
+
+function formatMonthName(timeBucket) {
+	return new Date(timeBucket).toLocaleDateString(undefined, { month: 'long' })
+}
+
+// Cover photo per month card (first photo of that month, same loading idea
+// as the year cards: reuse loaded assets, else load just this month once).
+const monthCoverAssets = ref({})
+const monthCoverLoading = new Set()
+
+function monthCoverAsset(month) {
+	return monthCoverAssets.value[month.timeBucket]
+		|| (assetsCache.value[month.timeBucket] || []).find(asset => asset?.id)
+		|| null
+}
+
+async function ensureMonthCovers() {
+	if (!isMonthGrouping.value) return
+	for (const row of yearSummary.value) {
+		for (const month of row.months) {
+			const key = month.timeBucket
+			if (monthCoverAsset(month) || monthCoverLoading.has(key)) continue
+			monthCoverLoading.add(key)
+			try {
+				const datasetId = getDatasetId()
+				const loaded = await loadBucket(key, { priority: 0, retain: true })
+				if (!loaded || datasetId !== getDatasetId()) continue
+				const first = (assetsCache.value[key] || []).find(asset => asset?.id)
+				if (first) monthCoverAssets.value = { ...monthCoverAssets.value, [key]: first }
+				unloadBucket(key)
+			} catch { /* keep the placeholder */ } finally {
+				monthCoverLoading.delete(key)
+			}
+		}
+	}
+}
+
+watch([isMonthGrouping, yearSummary], () => { ensureMonthCovers() }, { immediate: true })
+
+function openMonthInDayView(timeBucket) {
+	jumpToMonth(timeBucket)
+}
+
+function formatDayLabel(dayKey) {
+	if (!dayKey) return t('integration_immich', 'No date')
+	return new Date(dayKey + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'long', year: 'numeric' })
+}
+
+let pendingJumpTimeBucket = null
+let pendingJumpGrouping = null
+
+function jumpToMonth(timeBucket) {
+	pendingJumpTimeBucket = timeBucket
+	pendingJumpGrouping = 'day'
+	store.setTimelineGrouping('day')
+	restoreJumpIfPending()
+}
+
+async function restoreJumpIfPending() {
+	if (!pendingJumpTimeBucket || pendingJumpGrouping !== store.timelineGrouping) return
+	await nextTick()
+	requestAnimationFrame(() => {
+		if (!pendingJumpTimeBucket || pendingJumpGrouping !== store.timelineGrouping) return
+		const index = findBucketIndexForTimeBucket(buckets.value, pendingJumpTimeBucket)
+		if (index >= 0 && scrollContainer.value) {
+			const top = (bucketOffsets.value[index] ?? 0) + stickyOffset.value
+			scrollContainer.value.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+		}
+		pendingJumpTimeBucket = null
+		pendingJumpGrouping = null
+	})
 }
 
 async function selectBucket(index) {
@@ -369,6 +615,10 @@ watch(() => store.favoriteBuckets.length, (newLen, oldLen) => {
 	}
 })
 
+// When grouping changes (year -> month/day), run a pending jump-to-month once
+// the scroll container is mounted again.
+watch(() => store.timelineGrouping, () => { restoreJumpIfPending() })
+
 onBeforeUnmount(() => {
 	scheduler.destroy()
 })
@@ -389,6 +639,14 @@ function scrollToTop() {
 	display: flex;
 	justify-content: center;
 	margin-top: 64px;
+}
+
+/* Slim bar above the year/month overviews (the day view uses the sticky bar) */
+.timeline-view__overview-bar {
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	padding: 8px 16px 0;
 }
 
 .timeline-view__scroll {
@@ -577,4 +835,200 @@ function scrollToTop() {
 	border-radius: 8px;
 	opacity: 0.15;
 }
+
+/* ---- Grouping toggle (Year / Month / Day) ---- */
+.timeline-view__day-layout {
+	margin-right: 4px;
+}
+
+.timeline-view__grouping {
+	display: flex;
+	gap: 2px;
+	margin-left: 8px;
+	pointer-events: auto;
+}
+
+.timeline-view__grouping-btn {
+	all: unset;
+	box-sizing: border-box;
+	min-height: 28px;
+	padding: 0 8px;
+	border-radius: 6px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	color: var(--color-text-maxcontrast);
+	font-size: 12px;
+	font-weight: 600;
+	transition: color 0.15s ease, background 0.15s ease;
+}
+
+.timeline-view__grouping-btn:hover {
+	color: var(--color-main-text);
+	background: var(--color-background-hover);
+}
+
+.timeline-view__grouping-btn--active {
+	color: var(--color-primary);
+	background: var(--color-primary-element-light);
+}
+
+/* ---- Day groups inside a month bucket ---- */
+.timeline-view__day-label {
+	padding: 10px 0 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--color-text-maxcontrast);
+}
+
+/* ---- Year overview: one card per year, with a cover photo ---- */
+.timeline-view__year-overview {
+	flex: 1;
+	overflow-y: auto;
+	padding: 16px 24px 32px;
+}
+
+.timeline-view__year-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	gap: 16px;
+}
+
+.timeline-view__year-card {
+	border-radius: 10px;
+	overflow: hidden;
+	background: var(--color-background-dark);
+}
+
+.timeline-view__year-cover {
+	all: unset;
+	box-sizing: border-box;
+	position: relative;
+	display: block;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.timeline-view__year-cover-image {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.timeline-view__year-cover-placeholder {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-text-maxcontrast);
+	background: var(--color-background-hover);
+}
+
+.timeline-view__year-cover-overlay {
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	padding: 28px 12px 10px;
+	background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent);
+	color: #fff;
+	pointer-events: none;
+}
+
+.timeline-view__year-label {
+	font-size: 26px;
+	font-weight: 700;
+	line-height: 1.1;
+}
+
+.timeline-view__year-count {
+	font-size: 12px;
+	opacity: 0.92;
+}
+
+/* ---- Month cards, grouped by year ---- */
+.timeline-view__month-overview {
+	flex: 1;
+	overflow-y: auto;
+	padding: 8px 24px 32px;
+}
+
+.timeline-view__month-year {
+	margin-bottom: 24px;
+}
+
+.timeline-view__month-year-title {
+	font-size: 20px;
+	font-weight: 700;
+	margin: 8px 0 12px;
+	color: var(--color-main-text);
+}
+
+.timeline-view__month-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 14px;
+}
+
+.timeline-view__month-card {
+	all: unset;
+	box-sizing: border-box;
+	position: relative;
+	display: block;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	border-radius: 10px;
+	overflow: hidden;
+	cursor: pointer;
+	background: var(--color-background-dark);
+}
+
+.timeline-view__month-cover-image {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.timeline-view__month-cover-placeholder {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-text-maxcontrast);
+	background: var(--color-background-hover);
+}
+
+.timeline-view__month-cover-overlay {
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	padding: 26px 12px 10px;
+	background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent);
+	color: #fff;
+	pointer-events: none;
+}
+
+.timeline-view__month-label {
+	font-size: 19px;
+	font-weight: 700;
+	line-height: 1.15;
+}
+
+.timeline-view__month-count {
+	font-size: 12px;
+	opacity: 0.92;
+}
+
 </style>
