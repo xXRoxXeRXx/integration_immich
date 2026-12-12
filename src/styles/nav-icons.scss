@@ -37,7 +37,8 @@
   mask-size: 20px 20px;
 }
 
-/* Entries nested inside a collapsible group */
+/* Entries nested inside a collapsible group: only a small step in,
+   so they stay close to the parent entries. */
 .app-navigation-entry-wrapper .app-navigation-entry-wrapper .app-navigation-entry-link {
-  padding-inline-start: 44px;
+  padding-inline-start: 28px;
 }

@@ -1129,9 +1129,9 @@ function scrollToTop() {
 /* Year/month overviews have 24px side padding; cancel it here so the strip runs edge to edge */
 .timeline-view__year-overview .timeline-view__memories,
 .timeline-view__month-overview .timeline-view__memories { margin-inline: -24px; width: auto; }
-.timeline-view__memories-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding-inline: 24px; }
+.timeline-view__memories-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding-inline: 16px; }
 .timeline-view__memories-link { color: var(--color-primary-element); text-decoration: none; font-weight: 600; }
-.timeline-view__memory-cards { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 0 24px 10px; box-sizing: border-box; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.timeline-view__memory-cards { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 0 16px 10px; box-sizing: border-box; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .timeline-view__memory-cards::-webkit-scrollbar { height: 8px; }
 .timeline-view__memory-cards::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 4px; }
 .timeline-view__memory-card { all: unset; box-sizing: border-box; position: relative; display: block; flex: 0 0 240px; width: 240px; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; cursor: pointer; background: var(--color-background-dark); scroll-snap-align: start; }
