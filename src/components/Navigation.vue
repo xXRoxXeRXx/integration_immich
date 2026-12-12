@@ -89,6 +89,20 @@
 					<MapIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Memories')"
+				:to="{ name: 'memories' }"
+				:active="$route.name === 'memories'">
+				<template #icon>
+					<HistoryIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Trash')"
+				:to="{ name: 'trash' }"
+				:active="$route.name === 'trash'">
+				<template #icon>
+					<DeleteIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Explore')"
 				:to="{ name: 'explore' }"
 				:active="$route.name === 'explore' || $route.name === 'place-detail'">
@@ -130,6 +144,8 @@ import AccountGroupIcon from 'vue-material-design-icons/FaceWomanShimmerOutline.
 import AccountMultipleIcon from 'vue-material-design-icons/AccountMultiple.vue'
 import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import CompassIcon from 'vue-material-design-icons/Telescope.vue'
+import HistoryIcon from 'vue-material-design-icons/History.vue'
+import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 
