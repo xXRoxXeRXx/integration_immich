@@ -738,6 +738,35 @@ class ImmichService {
         return $this->request('POST', '/people/merge', ['body' => ['ids' => $ids]]);
     }
 
+    // ---- Shared links (album) ----
+
+    public function createAlbumSharedLink(string $albumId, bool $allowDownload = true, bool $allowUpload = false, bool $showMetadata = true): array {
+        return $this->request('POST', '/shared-links', ['body' => [
+            'type' => 'ALBUM', 'albumId' => $albumId,
+            'allowDownload' => $allowDownload, 'allowUpload' => $allowUpload, 'showMetadata' => $showMetadata,
+        ]]);
+    }
+
+    public function getAlbumSharedLinks(string $albumId): array {
+        $result = $this->request('GET', '/shared-links', ['query' => ['albumId' => $albumId]]);
+        return is_array($result) ? $result : [];
+    }
+
+    // ---- Album sharing ----
+
+    public function addAlbumUsers(string $albumId, array $albumUsers): array {
+        return $this->request('PUT', '/albums/' . $albumId . '/users', ['body' => ['albumUsers' => $albumUsers]]);
+    }
+
+    public function removeAlbumUser(string $albumId, string $userId): void {
+        $this->request('DELETE', '/albums/' . $albumId . '/user/' . $userId);
+    }
+
+    public function getUsers(): array {
+        $result = $this->request('GET', '/users');
+        return is_array($result) ? $result : [];
+    }
+
     // ---- Map ----
 
     public function getMapMarkers(): array {

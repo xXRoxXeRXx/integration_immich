@@ -112,6 +112,22 @@ export function getPersonThumbnailUrl(personId) {
 	return generateUrl(`/apps/integration_immich/api/v1/people/${personId}/thumbnail`)
 }
 
+export function createAlbumSharedLink(albumId, options = {}) {
+	return axios.post(`${baseUrl}/albums/${albumId}/shared-link/create`, options)
+}
+export function getAlbumSharedLinks(albumId) {
+	return axios.get(`${baseUrl}/albums/${albumId}/shared-links`)
+}
+export function addUsersToAlbum(albumId, users) {
+	return axios.post(`${baseUrl}/albums/${albumId}/users/add`, { users })
+}
+export function removeUserFromAlbum(albumId, userId) {
+	return axios.post(`${baseUrl}/albums/${albumId}/users/remove`, { userId })
+}
+export function getUsers() {
+	return axios.get(`${baseUrl}/users`)
+}
+
 export function getMapMarkers() {
 	return axios.get(`${baseUrl}/map/markers`)
 }

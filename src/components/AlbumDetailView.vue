@@ -42,6 +42,10 @@
 							</template>
 							{{ t('integration_immich', 'Add photos') }}
 						</NcButton>
+						<NcButton v-if="canEdit" variant="tertiary" @click="openShareDialog">
+							<template #icon><ShareVariantIcon :size="20" /></template>
+							{{ t('integration_immich', 'Share') }}
+						</NcButton>
 					</div>
 
 					<!-- Mobile: NcActions dropdown -->
@@ -59,6 +63,10 @@
 									<ImagePlusIcon :size="20" />
 								</template>
 								{{ t('integration_immich', 'Add photos') }}
+							</NcActionButton>
+							<NcActionButton v-if="canEdit" @click="openShareDialog">
+								<template #icon><ShareVariantIcon :size="20" /></template>
+								{{ t('integration_immich', 'Share album') }}
 							</NcActionButton>
 						</NcActions>
 					</div>
@@ -114,6 +122,48 @@
 						</template>
 						{{ t('integration_immich', 'Save') }}
 					</NcButton>
+				</template>
+			</NcDialog>
+
+			<!-- Share dialog: public link + share with Immich users -->
+			<NcDialog v-if="showShareDialog" :name="t('integration_immich', 'Share album')" @closing="showShareDialog = false">
+				<div class="album-share">
+					<h3>{{ t('integration_immich', 'Public link') }}</h3>
+					<p v-if="loadingShareLinks">{{ t('integration_immich', 'Loading…') }}</p>
+					<template v-else>
+						<p v-for="link in shareLinks" :key="link.id" class="album-share__link">
+							<LinkVariantIcon :size="16" /> {{ link.sanitizedUrl || shareUrl(link) }}
+						</p>
+						<p v-if="createdLinkUrl" class="album-share__link album-share__link--new">{{ createdLinkUrl }}</p>
+						<NcButton variant="primary" :disabled="creatingLink" @click="createPublicLink">
+							<template #icon><LinkVariantIcon :size="20" /></template>
+							{{ t('integration_immich', 'Create public link') }}
+						</NcButton>
+					</template>
+					<h3>{{ t('integration_immich', 'Share with people') }}</h3>
+					<div v-if="albumUsers.length" class="album-share__users">
+						<div v-for="entry in albumUsers" :key="entry.user.id" class="album-share__user">
+							<span>{{ entry.user.name || entry.user.email }} ({{ entry.role }})</span>
+							<NcButton v-if="canAdmin && entry.user.id !== store.currentUserId" variant="tertiary" :disabled="removingUserId === entry.user.id" @click="removeAlbumUser(entry.user.id)">{{ t('integration_immich', 'Remove') }}</NcButton>
+						</div>
+					</div>
+					<div class="album-share__add">
+						<select v-model="shareUserId" :aria-label="t('integration_immich', 'Person')">
+							<option value="">{{ t('integration_immich', 'Choose a person') }}</option>
+							<option v-for="u in shareableUsers" :key="u.id" :value="u.id">{{ u.name || u.email }}</option>
+						</select>
+						<select v-model="shareRole" :aria-label="t('integration_immich', 'Role')">
+							<option value="viewer">{{ t('integration_immich', 'Viewer') }}</option>
+							<option value="editor">{{ t('integration_immich', 'Editor') }}</option>
+						</select>
+						<NcButton variant="secondary" :disabled="!shareUserId || sharing" @click="shareWithUser">
+							<template #icon><AccountPlusIcon :size="20" /></template>
+							{{ t('integration_immich', 'Share') }}
+						</NcButton>
+					</div>
+				</div>
+				<template #actions>
+					<NcButton variant="tertiary" @click="showShareDialog = false">{{ t('integration_immich', 'Close') }}</NcButton>
 				</template>
 			</NcDialog>
 
@@ -194,7 +244,7 @@ import { showSuccess, showError } from '@nextcloud/dialogs'
 import { useImmichStore } from '../store/immich.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
-import { addAssetsToAlbum as apiAddAssetsToAlbum, renameAlbum as apiRenameAlbum } from '../services/api.js'
+import { addAssetsToAlbum as apiAddAssetsToAlbum, renameAlbum as apiRenameAlbum, createAlbumSharedLink, getAlbumSharedLinks, addUsersToAlbum, removeUserFromAlbum, getUsers } from '../services/api.js'
 import {
 	estimateGridBucketHeight,
 	estimateMasonryBucketHeight,
@@ -217,6 +267,9 @@ import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
 import ViewQuiltIcon from 'vue-material-design-icons/ViewQuilt.vue'
+import ShareVariantIcon from 'vue-material-design-icons/ShareVariant.vue'
+import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
+import AccountPlusIcon from 'vue-material-design-icons/AccountPlus.vue'
 
 const props = defineProps({
 	id: {
@@ -232,6 +285,21 @@ const addingAssets = ref(false)
 const showRenameDialog = ref(false)
 const renameValue = ref('')
 const renaming = ref(false)
+const showShareDialog = ref(false)
+const shareLinks = ref([])
+const loadingShareLinks = ref(false)
+const creatingLink = ref(false)
+const createdLinkUrl = ref('')
+const allUsers = ref([])
+const shareUserId = ref('')
+const shareRole = ref('viewer')
+const sharing = ref(false)
+const removingUserId = ref('')
+const albumUsers = computed(() => currentAlbumDetails.value?.albumUsers || [])
+const shareableUsers = computed(() => {
+	const memberIds = new Set(albumUsers.value.map(e => e.user?.id))
+	return allUsers.value.filter(u => !memberIds.has(u.id) && u.id !== store.currentUserId)
+})
 const currentAlbumDetails = computed(() =>
 	store.currentAlbumDetailId === props.id ? store.currentAlbum : null,
 )
@@ -423,6 +491,71 @@ async function confirmRename() {
 		showError(t('integration_immich', 'Error renaming: {msg}', { msg: e.message }))
 	} finally {
 		renaming.value = false
+	}
+}
+
+function shareUrl(link) {
+	const base = window.location.origin + window.location.pathname
+	return link.slug ? `${base}#/share/${link.slug}` : `${base}#/share/${link.key}`
+}
+
+async function openShareDialog() {
+	showShareDialog.value = true
+	createdLinkUrl.value = ''
+	loadingShareLinks.value = true
+	try {
+		const [linksRes, usersRes] = await Promise.all([getAlbumSharedLinks(props.id), getUsers()])
+		shareLinks.value = Array.isArray(linksRes.data) ? linksRes.data : []
+		allUsers.value = Array.isArray(usersRes.data) ? usersRes.data : []
+	} catch (e) {
+		showError(t('integration_immich', 'Error loading sharing options: {msg}', { msg: e.message }))
+	} finally {
+		loadingShareLinks.value = false
+	}
+}
+
+async function createPublicLink() {
+	if (creatingLink.value) return
+	creatingLink.value = true
+	try {
+		const response = await createAlbumSharedLink(props.id, {})
+		const link = response.data
+		createdLinkUrl.value = link?.sanitizedUrl || (link ? shareUrl(link) : '')
+		if (link) shareLinks.value = [link, ...shareLinks.value]
+		showSuccess(t('integration_immich', 'Public link created'))
+	} catch (e) {
+		showError(t('integration_immich', 'Error creating link: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		creatingLink.value = false
+	}
+}
+
+async function shareWithUser() {
+	if (!shareUserId.value || sharing.value) return
+	sharing.value = true
+	try {
+		await addUsersToAlbum(props.id, [{ userId: shareUserId.value, role: shareRole.value }])
+		shareUserId.value = ''
+		showSuccess(t('integration_immich', 'Album shared'))
+		await store.fetchAlbum(props.id)
+	} catch (e) {
+		showError(t('integration_immich', 'Error sharing album: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		sharing.value = false
+	}
+}
+
+async function removeAlbumUser(userId) {
+	if (removingUserId.value) return
+	removingUserId.value = userId
+	try {
+		await removeUserFromAlbum(props.id, userId)
+		showSuccess(t('integration_immich', 'User removed from album'))
+		await store.fetchAlbum(props.id)
+	} catch (e) {
+		showError(t('integration_immich', 'Error removing user: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		removingUserId.value = ''
 	}
 }
 
@@ -691,4 +824,10 @@ onBeforeUnmount(() => {
 		display: block;
 	}
 }
+.album-share { padding: 8px 0; min-width: 320px; display: flex; flex-direction: column; gap: 8px; }
+.album-share h3 { margin: 8px 0 0; font-size: 14px; }
+.album-share__link { word-break: break-all; display: flex; gap: 6px; align-items: center; }
+.album-share__link--new { font-weight: 700; }
+.album-share__user { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.album-share__add { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 </style>

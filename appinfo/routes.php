@@ -56,6 +56,11 @@ return [
         ['name' => 'albums#removeAssets', 'url' => '/api/v1/albums/{id}/assets/remove',      'verb' => 'POST'],
         ['name' => 'albums#rename',       'url' => '/api/v1/albums/{id}/rename',             'verb' => 'POST'],
         ['name' => 'albums#thumbnail',    'url' => '/api/v1/albums/{id}/thumbnail',          'verb' => 'GET'],
+        ['name' => 'albums#createSharedLink', 'url' => '/api/v1/albums/{id}/shared-link/create', 'verb' => 'POST'],
+        ['name' => 'albums#sharedLinks', 'url' => '/api/v1/albums/{id}/shared-links', 'verb' => 'GET'],
+        ['name' => 'albums#addUsers', 'url' => '/api/v1/albums/{id}/users/add', 'verb' => 'POST'],
+        ['name' => 'albums#removeUser', 'url' => '/api/v1/albums/{id}/users/remove', 'verb' => 'POST'],
+        ['name' => 'albums#users', 'url' => '/api/v1/users', 'verb' => 'GET'],
 
         // People / Personen
         ['name' => 'people#index', 'url' => '/api/v1/people', 'verb' => 'GET'],
