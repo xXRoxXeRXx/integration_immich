@@ -5,8 +5,8 @@
 <template>
 	<div class="jobs-view">
 		<div class="jobs-view__bar">
-			<h2>{{ t('integration_immich', 'Jobs and queues') }}</h2>
-			<NcButton variant="secondary" :disabled="loading" @click="loadJobs">{{ t('integration_immich', 'Refresh') }}</NcButton>
+			<h2 class="jobs-view__title"><CogIcon :size="22" />{{ t('integration_immich', 'Jobs and queues') }}</h2>
+			<NcButton variant="secondary" :disabled="loading" @click="loadJobs"><template #icon><RefreshIcon :size="18" /></template>{{ t('integration_immich', 'Refresh') }}</NcButton>
 		</div>
 		<NcLoadingIcon v-if="loading && queueEntries.length === 0" :size="64" class="jobs-view__loading" />
 		<NcEmptyContent v-else-if="error" :name="t('integration_immich', 'Error')" :description="error">
@@ -18,7 +18,17 @@
 				<div v-if="queueEntries.length === 0" class="jobs-view__hint">{{ t('integration_immich', 'No queue data returned.') }}</div>
 				<div v-else class="jobs-view__grid">
 					<div v-for="entry in queueEntries" :key="entry.name" class="jobs-view__card">
-						<strong>{{ entry.label }}</strong>
+						<div class="jobs-view__card-head">
+							<component :is="queueIcon(entry.name)" :size="20" class="jobs-view__queue-icon" />
+							<strong>{{ entry.label }}</strong>
+							<NcButton v-if="manualJobForQueue(entry.name)" variant="primary" class="jobs-view__play"
+								:disabled="startingJob === manualJobForQueue(entry.name)"
+								:title="t('integration_immich', 'Start job: {job}', { job: jobLabel(manualJobForQueue(entry.name)) })"
+								:aria-label="t('integration_immich', 'Start job: {job}', { job: jobLabel(manualJobForQueue(entry.name)) })"
+								@click="startJob(manualJobForQueue(entry.name))">
+								<template #icon><PlayIcon :size="18" /></template>
+							</NcButton>
+						</div>
 						<div class="jobs-view__numbers">
 							<span>{{ entry.value.waiting ?? 0 }} {{ t('integration_immich', 'waiting') }}</span>
 							<span>{{ entry.value.active ?? 0 }} {{ t('integration_immich', 'active') }}</span>
@@ -32,7 +42,7 @@
 				<h3>{{ t('integration_immich', 'Start a manual job') }}</h3>
 				<p class="jobs-view__hint">{{ t('integration_immich', 'These run Immich maintenance tasks such as face cleanup, memory creation or integrity checks. Some need Immich admin rights.') }}</p>
 				<div class="jobs-view__actions">
-					<NcButton v-for="job in manualJobs" :key="job" variant="secondary" :disabled="startingJob === job" @click="startJob(job)">{{ jobLabel(job) }}</NcButton>
+					<NcButton v-for="job in manualJobs" :key="job" variant="secondary" :disabled="startingJob === job" @click="startJob(job)"><template #icon><PlayIcon :size="18" /></template>{{ jobLabel(job) }}</NcButton>
 				</div>
 			</section>
 		</template>
@@ -47,6 +57,24 @@ import { showSuccess, showError } from '@nextcloud/dialogs'
 import { getJobQueues, createManualJob, getManualJobNames } from '../services/api.js'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import CogIcon from 'vue-material-design-icons/CogOutline.vue'
+import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
+import PlayIcon from 'vue-material-design-icons/Play.vue'
+import ImageSearchIcon from 'vue-material-design-icons/ImageSearchOutline.vue'
+import TextSearchIcon from 'vue-material-design-icons/TextSearch.vue'
+import DatabaseIcon from 'vue-material-design-icons/Database.vue'
+import ShieldCheckIcon from 'vue-material-design-icons/ShieldCheckOutline.vue'
+import FolderSearchIcon from 'vue-material-design-icons/FolderSearchOutline.vue'
+import FileSearchIcon from 'vue-material-design-icons/FileSearchOutline.vue'
+import FaceIcon from 'vue-material-design-icons/FaceWomanShimmerOutline.vue'
+import AccountSearchIcon from 'vue-material-design-icons/AccountSearchOutline.vue'
+import ImageMultipleIcon from 'vue-material-design-icons/ImageMultipleOutline.vue'
+import TextBoxIcon from 'vue-material-design-icons/TextBoxOutline.vue'
+import BellIcon from 'vue-material-design-icons/BellOutline.vue'
+import WrenchIcon from 'vue-material-design-icons/Wrench.vue'
+import VideoCheckIcon from 'vue-material-design-icons/VideoCheckOutline.vue'
+import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
+import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import ProgressWrenchIcon from 'vue-material-design-icons/ProgressWrench.vue'
 
 const loading = ref(true)
 const error = ref('')
@@ -83,6 +111,49 @@ const queueEntries = computed(() => {
 		.filter(([, value]) => value && typeof value === 'object')
 		.map(([name, value]) => ({ name, value, label: queueLabels[name] || name }))
 })
+
+
+const queueIcons = {
+	backgroundTask: CogIcon,
+	backupDatabase: DatabaseIcon,
+	duplicateDetection: ContentCopyIcon,
+	editor: PencilIcon,
+	faceDetection: FaceIcon,
+	facialRecognition: AccountSearchIcon,
+	integrityCheck: ShieldCheckIcon,
+	library: FolderSearchIcon,
+	metadataExtraction: TextBoxIcon,
+	migration: ProgressWrenchIcon,
+	notifications: BellIcon,
+	ocr: TextSearchIcon,
+	search: ImageSearchIcon,
+	sidecar: FileSearchIcon,
+	smartSearch: ImageSearchIcon,
+	storageTemplateMigration: FolderSearchIcon,
+	thumbnailGeneration: ImageMultipleIcon,
+	videoConversion: VideoCheckIcon,
+	workflow: WrenchIcon,
+}
+
+// Which manual job starts work for a queue. Queues without a safe manual
+// counterpart get no play button (face detection and similar run automatically).
+const queueManualJobs = {
+	backupDatabase: 'backup-database',
+	integrityCheck: 'integrity-missing-files',
+	library: 'integrity-missing-files',
+	migration: 'backup-database',
+	search: 'memory-create',
+	storageTemplateMigration: 'integrity-missing-files',
+}
+
+function queueIcon(name) {
+	return queueIcons[name] || CogIcon
+}
+
+function manualJobForQueue(name) {
+	const job = queueManualJobs[name]
+	return job && manualJobs.value.includes(job) ? job : null
+}
 
 function jobLabel(job) {
 	return job
@@ -132,6 +203,10 @@ onMounted(loadJobs)
 .jobs-view__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .jobs-view__card { border: 1px solid var(--color-border); border-radius: var(--border-radius-large); padding: 12px; }
 .jobs-view__numbers { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; color: var(--color-text-maxcontrast); }
+.jobs-view__title { display: flex; align-items: center; gap: 8px; }
+.jobs-view__card-head { display: flex; align-items: center; gap: 8px; }
+.jobs-view__queue-icon { flex: 0 0 auto; color: var(--color-text-maxcontrast); }
+.jobs-view__play { margin-left: auto; }
 .jobs-view__hint { color: var(--color-text-maxcontrast); }
 .jobs-view__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

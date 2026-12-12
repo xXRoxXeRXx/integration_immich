@@ -4,6 +4,9 @@
 -->
 <template>
 	<div class="duplicates-view">
+		<div class="duplicates-view__bar">
+			<h2 class="duplicates-view__title"><ContentCopyIcon :size="22" />{{ t('integration_immich', 'Duplicates') }}</h2>
+		</div>
 		<NcLoadingIcon v-if="loading && groups.length === 0" :size="64" class="duplicates-view__loading" />
 		<NcEmptyContent v-else-if="error" :name="t('integration_immich', 'Error')" :description="error">
 			<template #icon><AlertIcon :size="64" /></template>
@@ -14,11 +17,11 @@
 		<div v-else class="duplicates-view__list">
 			<section v-for="group in groups" :key="group.duplicateId" class="duplicates-view__card">
 				<div class="duplicates-view__header">
-					<strong>{{ n('integration_immich', '{count} similar photos', '{count} similar photos', group.assets?.length || 0, { count: group.assets?.length || 0 }) }}</strong>
+					<strong class="duplicates-view__group-title"><ContentCopyIcon :size="18" />{{ n('integration_immich', '{count} similar photos', '{count} similar photos', group.assets?.length || 0, { count: group.assets?.length || 0 }) }}</strong>
 					<div class="duplicates-view__header-actions">
-						<NcButton variant="tertiary" :disabled="busyId === group.duplicateId" @click="useSuggested(group)">{{ t('integration_immich', 'Use recommendation') }}</NcButton>
-						<NcButton variant="tertiary" :disabled="busyId === group.duplicateId" @click="dismissGroup(group.duplicateId)">{{ t('integration_immich', 'Dismiss') }}</NcButton>
-						<NcButton variant="primary" :disabled="busyId === group.duplicateId || !canResolve(group)" @click="resolveGroup(group)">{{ t('integration_immich', 'Resolve duplicates') }}</NcButton>
+						<NcButton variant="tertiary" :disabled="busyId === group.duplicateId" @click="useSuggested(group)"><template #icon><CheckAllIcon :size="18" /></template>{{ t('integration_immich', 'Use recommendation') }}</NcButton>
+						<NcButton variant="tertiary" :disabled="busyId === group.duplicateId" @click="dismissGroup(group.duplicateId)"><template #icon><EyeOffIcon :size="18" /></template>{{ t('integration_immich', 'Dismiss') }}</NcButton>
+						<NcButton variant="primary" :disabled="busyId === group.duplicateId || !canResolve(group)" @click="resolveGroup(group)"><template #icon><CheckIcon :size="18" /></template>{{ t('integration_immich', 'Resolve duplicates') }}</NcButton>
 					</div>
 				</div>
 				<p class="duplicates-view__hint">{{ t('integration_immich', 'Checked photos are kept. All others in this group will be moved to trash when you resolve.') }}</p>
@@ -29,7 +32,7 @@
 							<input type="checkbox" :checked="selectedKeep[group.duplicateId]?.includes(asset.id)" @change="toggleKeep(group.duplicateId, asset.id, $event.target.checked)">
 							<span>{{ asset.originalFileName || asset.id }}</span>
 						</span>
-						<span v-if="group.suggestedKeepAssetIds?.includes(asset.id)" class="duplicates-view__badge">{{ t('integration_immich', 'Recommended') }}</span>
+						<span v-if="group.suggestedKeepAssetIds?.includes(asset.id)" class="duplicates-view__badge"><StarIcon :size="14" />{{ t('integration_immich', 'Recommended') }}</span>
 					</label>
 				</div>
 			</section>
@@ -45,6 +48,10 @@ import { showSuccess, showError } from '@nextcloud/dialogs'
 import { getDuplicates, resolveDuplicates, dismissDuplicate, getThumbnailUrl } from '../services/api.js'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
+import CheckAllIcon from 'vue-material-design-icons/CheckAll.vue'
+import CheckIcon from 'vue-material-design-icons/Check.vue'
+import EyeOffIcon from 'vue-material-design-icons/EyeOffOutline.vue'
+import StarIcon from 'vue-material-design-icons/Star.vue'
 
 const loading = ref(true)
 const error = ref('')
@@ -138,4 +145,8 @@ onMounted(async () => {
 .duplicates-view__meta { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .duplicates-view__meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .duplicates-view__badge { position: absolute; top: 6px; left: 6px; background: var(--color-primary-element); color: var(--color-primary-text); border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+.duplicates-view__bar { max-width: 1100px; margin: 0 auto 16px; }
+.duplicates-view__title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
+.duplicates-view__group-title { display: inline-flex; align-items: center; gap: 6px; }
+.duplicates-view__badge { display: inline-flex; align-items: center; gap: 4px; }
 </style>

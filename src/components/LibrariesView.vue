@@ -5,8 +5,8 @@
 <template>
 	<div class="libraries-view">
 		<div class="libraries-view__bar">
-			<h2>{{ t('integration_immich', 'External libraries') }}</h2>
-			<NcButton variant="primary" @click="showCreate = true">{{ t('integration_immich', 'New library') }}</NcButton>
+			<h2 class="libraries-view__title"><BookshelfIcon :size="22" />{{ t('integration_immich', 'External libraries') }}</h2>
+			<NcButton variant="primary" @click="showCreate = true"><template #icon><PlusIcon :size="18" /></template>{{ t('integration_immich', 'New library') }}</NcButton>
 		</div>
 		<NcLoadingIcon v-if="loading && libraries.length === 0" :size="64" class="libraries-view__loading" />
 		<NcEmptyContent v-else-if="error" :name="t('integration_immich', 'Error')" :description="error">
@@ -18,13 +18,16 @@
 		<div v-else class="libraries-view__list">
 			<section v-for="library in libraries" :key="library.id" class="libraries-view__card">
 				<div class="libraries-view__header">
-					<div>
+					<div class="libraries-view__heading">
+						<FolderMultipleImageIcon :size="28" class="libraries-view__card-icon" />
+						<div>
 						<strong>{{ library.name || t('integration_immich', 'Untitled library') }}</strong>
 						<div class="libraries-view__meta">{{ n('integration_immich', '{count} photo', '{count} photos', library.assetCount || 0, { count: library.assetCount || 0 }) }}</div>
+						</div>
 					</div>
 					<div class="libraries-view__actions">
-						<NcButton variant="secondary" :disabled="scanningId === library.id" @click="scanLibraryAction(library.id)">{{ t('integration_immich', 'Scan now') }}</NcButton>
-						<NcButton variant="tertiary" :disabled="removingId === library.id" @click="removeLibraryAction(library.id)">{{ t('integration_immich', 'Delete') }}</NcButton>
+						<NcButton variant="secondary" :disabled="scanningId === library.id" @click="scanLibraryAction(library.id)"><template #icon><PlayIcon :size="18" /></template>{{ t('integration_immich', 'Scan now') }}</NcButton>
+						<NcButton variant="tertiary" :disabled="removingId === library.id" @click="removeLibraryAction(library.id)"><template #icon><DeleteIcon :size="18" /></template>{{ t('integration_immich', 'Delete') }}</NcButton>
 					</div>
 				</div>
 				<div v-if="library.importPaths?.length" class="libraries-view__paths">
@@ -75,6 +78,11 @@ import { getLibraries, createLibrary, scanLibrary, deleteLibrary, getUsers } fro
 import { useImmichStore } from '../store/immich.js'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import FolderOutlineIcon from 'vue-material-design-icons/FolderOutline.vue'
+import BookshelfIcon from 'vue-material-design-icons/Bookshelf.vue'
+import FolderMultipleImageIcon from 'vue-material-design-icons/FolderMultipleImage.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import PlayIcon from 'vue-material-design-icons/Play.vue'
+import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 
 const store = useImmichStore()
 const loading = ref(true)
@@ -173,4 +181,7 @@ onMounted(async () => {
 .libraries-view__form { display: flex; flex-direction: column; gap: 12px; min-width: 320px; }
 .libraries-view__form label { display: flex; flex-direction: column; gap: 4px; }
 .libraries-view__form input, .libraries-view__form select, .libraries-view__form textarea { width: 100%; box-sizing: border-box; }
+.libraries-view__title { display: flex; align-items: center; gap: 8px; }
+.libraries-view__heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.libraries-view__card-icon { flex: 0 0 auto; color: var(--color-text-maxcontrast); }
 </style>
