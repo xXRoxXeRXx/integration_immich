@@ -55,6 +55,10 @@ return [
         ['name' => 'assets#explore',         'url' => '/api/v1/explore',                     'verb' => 'GET'],
 
         // Albums
+        ['name' => 'libraries#index', 'url' => '/api/v1/libraries', 'verb' => 'GET'],
+        ['name' => 'libraries#create', 'url' => '/api/v1/libraries/create', 'verb' => 'POST'],
+        ['name' => 'libraries#scan', 'url' => '/api/v1/libraries/{id}/scan', 'verb' => 'POST'],
+        ['name' => 'libraries#remove', 'url' => '/api/v1/libraries/{id}/remove', 'verb' => 'POST'],
         ['name' => 'duplicates#index', 'url' => '/api/v1/duplicates', 'verb' => 'GET'],
         ['name' => 'duplicates#resolve', 'url' => '/api/v1/duplicates/resolve', 'verb' => 'POST'],
         ['name' => 'duplicates#dismiss', 'url' => '/api/v1/duplicates/{id}/dismiss', 'verb' => 'POST'],

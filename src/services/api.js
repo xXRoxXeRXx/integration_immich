@@ -47,6 +47,19 @@ export function dismissDuplicate(id) {
 	return axios.post(`${baseUrl}/duplicates/${id}/dismiss`, {})
 }
 
+export function getLibraries() {
+	return axios.get(`${baseUrl}/libraries`)
+}
+export function createLibrary(data) {
+	return axios.post(`${baseUrl}/libraries/create`, data)
+}
+export function scanLibrary(id) {
+	return axios.post(`${baseUrl}/libraries/${id}/scan`, {})
+}
+export function deleteLibrary(id) {
+	return axios.post(`${baseUrl}/libraries/${id}/remove`, {})
+}
+
 export function getMemories(params = {}) {
 	return axios.get(`${baseUrl}/memories`, { params })
 }

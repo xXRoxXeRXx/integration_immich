@@ -845,6 +845,28 @@ class ImmichService {
         return $this->request('DELETE', '/duplicates/' . $id, []);
     }
 
+    // ---- Libraries ----
+
+    public function getLibraries(): array {
+        return $this->request('GET', '/libraries', []);
+    }
+
+    public function createLibrary(string $ownerId, ?string $name, array $importPaths, array $exclusionPatterns): array {
+        $body = ['ownerId' => $ownerId];
+        if ($name !== null && $name !== '') { $body['name'] = $name; }
+        if ($importPaths !== []) { $body['importPaths'] = $importPaths; }
+        if ($exclusionPatterns !== []) { $body['exclusionPatterns'] = $exclusionPatterns; }
+        return $this->request('POST', '/libraries', ['body' => $body]);
+    }
+
+    public function scanLibrary(string $id): array {
+        return $this->request('POST', '/libraries/' . $id . '/scan', []);
+    }
+
+    public function deleteLibrary(string $id): array {
+        return $this->request('DELETE', '/libraries/' . $id, []);
+    }
+
     // ---- Map ----
 
     public function getMapMarkers(): array {
