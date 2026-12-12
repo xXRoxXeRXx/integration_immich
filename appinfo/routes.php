@@ -27,6 +27,7 @@ return [
         // Assets / Timeline
         ['name' => 'assets#timeline',        'url' => '/api/v1/timeline',                    'verb' => 'GET'],
         ['name' => 'assets#partners',       'url' => '/api/v1/partners',                     'verb' => 'GET'],
+        ['name' => 'assets#memories',     'url' => '/api/v1/memories',                    'verb' => 'GET'],
         ['name' => 'assets#downloadAssets',  'url' => '/api/v1/download',                    'verb' => 'POST'],
         ['name' => 'assets#saveToNextcloud', 'url' => '/api/v1/assets/save',                 'verb' => 'POST'],
         ['name' => 'assets#deleteAssets',    'url' => '/api/v1/assets/delete',               'verb' => 'POST'],
@@ -60,6 +61,9 @@ return [
         ['name' => 'people#index', 'url' => '/api/v1/people', 'verb' => 'GET'],
         ['name' => 'people#assets', 'url' => '/api/v1/people/{id}/assets', 'verb' => 'GET'],
         ['name' => 'people#thumbnail', 'url' => '/api/v1/people/{id}/thumbnail', 'verb' => 'GET'],
+        ['name' => 'people#rename', 'url' => '/api/v1/people/{id}/rename', 'verb' => 'POST'],
+        ['name' => 'people#merge', 'url' => '/api/v1/people/{id}/merge', 'verb' => 'POST'],
+        ['name' => 'people#reassign', 'url' => '/api/v1/people/{id}/reassign', 'verb' => 'POST'],
 
         // Folders
         ['name' => 'folders#content', 'url' => '/api/v1/folders/content', 'verb' => 'GET'],

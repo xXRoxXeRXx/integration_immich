@@ -142,6 +142,23 @@ class AssetsController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
+    public function memories(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $for = $this->request->getParam('for', '');
+        $type = $this->request->getParam('type', '');
+        if ($for !== '' && !is_string($for)) { $for = ''; }
+        if ($type !== '' && !in_array($type, ['on_this_day', 'birthday'], true)) { $type = ''; }
+        try {
+            return new JSONResponse($this->immichService->getMemories($for ?: null, $type ?: null));
+        } catch (\Exception $e) {
+            return $this->errorResponse('memories', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function partners(): JSONResponse {
         if (!$this->immichService->isConfigured()) {
             return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
