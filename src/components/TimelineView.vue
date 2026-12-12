@@ -4,6 +4,13 @@
 -->
 <template>
 	<div class="timeline-view">
+		<!-- Grouping switch: always visible above the timeline views when
+		     photos exist, so Year/Month/Day can be changed from anywhere
+		     (including the year cards). -->
+		<div v-if="buckets.length > 0 && !store.error" class="timeline-view__grouping-bar">
+			<GroupingButtons />
+		</div>
+
 		<NcEmptyContent v-if="store.error"
 			:name="t('integration_immich', 'Error')"
 			:description="store.error">
@@ -46,14 +53,6 @@
 							<span class="timeline-view__year-count">{{ n('integration_immich', '{count} photo', '{count} photos', row.count, { count: row.count }) }}</span>
 						</div>
 					</button>
-					<div class="timeline-view__year-months">
-						<button v-for="month in row.months" :key="month.timeBucket"
-							class="timeline-view__year-month"
-							:title="formatBucketDate(month.timeBucket)"
-							@click="jumpToMonth(month.timeBucket)">
-							{{ formatBucketDate(month.timeBucket) }} · {{ month.count }}
-						</button>
-					</div>
 				</article>
 			</div>
 			<NcEmptyContent v-if="yearSummary.length === 0"
@@ -71,8 +70,6 @@
 			<div ref="stickyDate" class="timeline-view__sticky-date">
 				<span class="timeline-view__sticky-label">{{ currentBucketLabel }}</span>
 				<span class="timeline-view__sticky-count">{{ currentBucketCount }}</span>
-				<!-- Layout toggle: square grid vs. masonry -->
-				<GroupingButtons />
 				<div class="timeline-view__layout-toggle">
 					<button
 						class="timeline-view__layout-btn"
@@ -549,6 +546,17 @@ function scrollToTop() {
 	margin-top: 64px;
 }
 
+/* Grouping bar (Year / Month / Day) above all timeline views */
+.timeline-view__grouping-bar {
+	display: flex;
+	justify-content: flex-end;
+	padding: 8px 16px 0;
+}
+
+.timeline-view__grouping-bar .timeline-view__grouping {
+	margin-left: 0;
+}
+
 .timeline-view__scroll {
 	flex: 1;
 	overflow-y: auto;
@@ -849,25 +857,4 @@ function scrollToTop() {
 	opacity: 0.92;
 }
 
-.timeline-view__year-months {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	padding: 10px 12px 12px;
-}
-
-.timeline-view__year-month {
-	all: unset;
-	box-sizing: border-box;
-	padding: 5px 10px;
-	border-radius: 6px;
-	cursor: pointer;
-	font-size: 12px;
-	color: var(--color-main-text);
-	background: var(--color-background-hover);
-}
-
-.timeline-view__year-month:hover {
-	background: var(--color-background-dark);
-}
 </style>
