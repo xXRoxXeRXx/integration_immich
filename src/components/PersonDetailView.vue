@@ -35,6 +35,19 @@
 					<span class="person-detail__count">
 						{{ n('integration_immich', '{count} photo', '{count} photos', totalCount, { count: totalCount }) }}
 					</span>
+					<form class="person-detail__rename" @submit.prevent="submitRename">
+						<input v-model="renameDraft" class="person-detail__rename-input" :placeholder="personName" :aria-label="t('integration_immich', 'New name')" maxlength="255">
+						<button type="submit" class="person-detail__rename-btn" :disabled="!renameDraft.trim() || renaming">{{ t('integration_immich', 'Rename') }}</button>
+					</form>
+					<span v-if="renameNotice" class="person-detail__notice">{{ renameNotice }}</span>
+					<label class="person-detail__merge">
+						<span>{{ t('integration_immich', 'Merge with') }}:</span>
+						<select v-model="mergeTargetId" :disabled="merging">
+							<option value="">{{ t('integration_immich', 'Choose a person') }}</option>
+							<option v-for="other in mergeCandidates" :key="other.id" :value="other.id">{{ other.name || t('integration_immich', 'Unknown') }}</option>
+						</select>
+						<button type="button" class="person-detail__rename-btn" :disabled="!mergeTargetId || merging" @click="submitMerge">{{ t('integration_immich', 'Merge') }}</button>
+					</label>
 					<div class="person-detail__layout-toggle">
 						<button
 							class="person-detail__layout-btn"
@@ -172,6 +185,46 @@ const personName = computed(() => {
 const totalCount = computed(() =>
 	store.personBuckets.reduce((sum, b) => sum + (b.count || 0), 0),
 )
+
+// --- Rename / merge (Immich PATCH /people/{id}, POST /people/merge) ---
+const renameDraft = ref('')
+const renaming = ref(false)
+const renameNotice = ref('')
+const mergeTargetId = ref('')
+const merging = ref(false)
+const mergeCandidates = computed(() => store.people.filter(p => p.id !== props.id && !p.isHidden))
+
+async function submitRename() {
+	const name = renameDraft.value.trim()
+	if (!name || renaming.value) return
+	renaming.value = true
+	renameNotice.value = ''
+	try {
+		await store.renamePerson(props.id, name)
+		renameDraft.value = ''
+		renameNotice.value = t('integration_immich', 'Name saved.')
+	} catch (e) {
+		renameNotice.value = e.response?.data?.error || e.message || t('integration_immich', 'Rename failed.')
+	} finally {
+		renaming.value = false
+	}
+}
+
+async function submitMerge() {
+	if (!mergeTargetId.value || merging.value) return
+	merging.value = true
+	renameNotice.value = ''
+	try {
+		// Keep this person: other person merges into it, its name wins (first in list).
+		await store.mergePeopleInto(props.id, [mergeTargetId.value])
+		renameNotice.value = t('integration_immich', 'People merged.')
+		mergeTargetId.value = ''
+	} catch (e) {
+		renameNotice.value = e.response?.data?.error || e.message || t('integration_immich', 'Merge failed.')
+	} finally {
+		merging.value = false
+	}
+}
 
 const bucketGeometry = computed(() => getResponsiveBucketGeometry({
 	containerWidth: containerWidth.value,
@@ -481,4 +534,10 @@ onBeforeUnmount(() => {
 	color: var(--color-primary);
 	background: var(--color-primary-element-light);
 }
+.person-detail__rename { display: inline-flex; gap: 6px; align-items: center; margin-left: 12px; }
+.person-detail__rename-input { max-width: 180px; }
+.person-detail__rename-btn { cursor: pointer; }
+.person-detail__notice { margin-left: 8px; }
+.person-detail__merge { display: inline-flex; gap: 6px; align-items: center; margin-left: 12px; }
 </style>
+

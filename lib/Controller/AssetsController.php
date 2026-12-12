@@ -110,13 +110,14 @@ class AssetsController extends Controller {
                 'locked' => $this->isLockedRequest() ? 'locked' : 'timeline',
                 default => 'timeline',
             };
+            $isTrashed = $this->request->getParam('isTrashed') === 'true';
 
             if ($userId !== null && $userId !== '' && (!is_string($userId) || !preg_match(ImmichService::UUID_PATTERN, $userId))) {
                 return new JSONResponse(['error' => 'Invalid user ID format'], Http::STATUS_BAD_REQUEST);
             }
 
             if ($timeBucket) {
-                $data = $immich->getTimelineBucket($timeBucket, $size, $personId, $albumId, null, $isFavorite, $userId, $withPartners, $visibility);
+                $data = $immich->getTimelineBucket($timeBucket, $size, $personId, $albumId, null, $isFavorite, $userId, $withPartners, $visibility, $isTrashed);
                 // Immich timeline/bucket does not support assetType filtering.
                 // Immich returns isImage (bool) instead of a type field — filter in PHP.
                 if ($assetType === 'IMAGE') {
@@ -131,12 +132,55 @@ class AssetsController extends Controller {
                     ));
                 }
             } else {
-                $data = $immich->getTimelineBuckets($size, $personId, $albumId, null, $isFavorite, $userId, $withPartners, $visibility);
+                $data = $immich->getTimelineBuckets($size, $personId, $albumId, null, $isFavorite, $userId, $withPartners, $visibility, $isTrashed);
             }
 
             return new JSONResponse($data);
         } catch (\Exception $e) {
             return $this->errorResponse('timeline', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function memories(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $for = $this->request->getParam('for', '');
+        $type = $this->request->getParam('type', '');
+        if ($for !== '' && !is_string($for)) { $for = ''; }
+        if ($type !== '' && !in_array($type, ['on_this_day', 'birthday'], true)) { $type = ''; }
+        try {
+            return new JSONResponse($this->immichService->getMemories($for ?: null, $type ?: null));
+        } catch (\Exception $e) {
+            return $this->errorResponse('memories', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function restoreTrash(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $ids = $this->request->getParam('ids', []);
+        if ($ids === null || $ids === '' || $ids === []) {
+            try {
+                return new JSONResponse($this->immichService->restoreAllTrash());
+            } catch (\Exception $e) {
+                return $this->errorResponse('trash restore all', $e);
+            }
+        }
+        if (!is_array($ids)) { $ids = [$ids]; }
+        foreach ($ids as $id) {
+            if (!preg_match(ImmichService::UUID_PATTERN, (string)$id)) {
+                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
+        }
+        try {
+            return new JSONResponse($this->immichService->restoreAssets(array_values(array_map('strval', $ids))));
+        } catch (\Exception $e) {
+            return $this->errorResponse('trash restore assets', $e);
         }
     }
 
@@ -151,6 +195,68 @@ class AssetsController extends Controller {
             return new JSONResponse($this->immichService->getPartners());
         } catch (\Exception $e) {
             return $this->errorResponse('partners', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function sharedPartners(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        try {
+            return new JSONResponse($this->immichService->getSharedWithPartners());
+        } catch (\Exception $e) {
+            return $this->errorResponse('shared partners', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function createPartner(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $sharedWithId = $this->request->getParam('sharedWithId');
+        if (!is_string($sharedWithId) || !preg_match(ImmichService::UUID_PATTERN, $sharedWithId)) {
+            return new JSONResponse(['error' => 'sharedWithId must be a UUID'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->createPartner($sharedWithId), Http::STATUS_CREATED);
+        } catch (\Exception $e) {
+            return $this->errorResponse('partner create', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function updatePartner(string $id): JSONResponse {
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid partner ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $inTimeline = $this->request->getParam('inTimeline');
+        if ($inTimeline !== true && $inTimeline !== false && $inTimeline !== 'true' && $inTimeline !== 'false') {
+            return new JSONResponse(['error' => 'inTimeline must be a boolean'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->updatePartner($id, $inTimeline === true || $inTimeline === 'true'));
+        } catch (\Exception $e) {
+            return $this->errorResponse('partner update', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function removePartner(string $id): JSONResponse {
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid partner ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        try {
+            return new JSONResponse($this->immichService->removePartner($id));
+        } catch (\Exception $e) {
+            return $this->errorResponse('partner remove', $e);
         }
     }
 
@@ -634,6 +740,53 @@ class AssetsController extends Controller {
             return new JSONResponse($this->immichService->getTags());
         } catch (\Exception $e) {
             return $this->errorResponse('search tags', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function createTag(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $name = trim((string)$this->request->getParam('name', ''));
+        if ($name === '' || mb_strlen($name) > 255) {
+            return new JSONResponse(['error' => 'name is required'], Http::STATUS_BAD_REQUEST);
+        }
+        $color = $this->request->getParam('color');
+        $parentId = $this->request->getParam('parentId');
+        if (($color !== null && $color !== '' && !is_string($color)) || ($parentId !== null && $parentId !== '' && (!is_string($parentId) || !preg_match(ImmichService::UUID_PATTERN, $parentId)))) {
+            return new JSONResponse(['error' => 'Invalid color or parentId'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->createTag($name, is_string($color) ? $color : null, is_string($parentId) ? $parentId : null), Http::STATUS_CREATED);
+        } catch (\Exception $e) {
+            return $this->errorResponse('tag create', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function tagAssets(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $tagIds = $this->request->getParam('tagIds', []);
+        $assetIds = $this->request->getParam('assetIds', []);
+        $remove = $this->request->getParam('remove', false) === true || $this->request->getParam('remove', false) === 'true';
+        if (!is_array($tagIds) || $tagIds === [] || !is_array($assetIds) || $assetIds === []) {
+            return new JSONResponse(['error' => 'tagIds and assetIds must be non-empty arrays'], Http::STATUS_BAD_REQUEST);
+        }
+        foreach (array_merge($tagIds, $assetIds) as $id) {
+            if (!preg_match(ImmichService::UUID_PATTERN, (string)$id)) {
+                return new JSONResponse(['error' => 'Invalid ID format'], Http::STATUS_BAD_REQUEST);
+            }
+        }
+        try {
+            $result = $remove
+                ? $this->immichService->untagAssets(array_values(array_map('strval', $tagIds)), array_values(array_map('strval', $assetIds)))
+                : $this->immichService->tagAssets(array_values(array_map('strval', $tagIds)), array_values(array_map('strval', $assetIds)));
+            return new JSONResponse($result);
+        } catch (\Exception $e) {
+            return $this->errorResponse($remove ? 'tag remove' : 'tag assign', $e);
         }
     }
 
