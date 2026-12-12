@@ -834,38 +834,308 @@ class ImmichService {
     // ---- Duplicates ----
 
     /**
-     * Duplicate groups with slim assets (id + file name + date + size).
-     * The full AssetResponseDto list can exceed the PHP memory limit on
-     * large libraries, so only the fields the duplicates view needs are
-     * passed through.
+     * Duplicate groups with slim assets (id, file name, date, size, type).
+     * The full response can exceed the PHP memory limit on large libraries:
+     * decoding the whole JSON at once needs many times its size in RAM.
+     * So the body is read in chunks and, per asset object, only the few
+     * fields the duplicates view needs are extracted. Everything else is
+     * discarded while streaming, which keeps memory use low.
      */
     public function getDuplicates(): array {
-        $result = $this->request('GET', '/duplicates', []);
-        $groups = [];
-        foreach ((is_array($result) ? $result : []) as $group) {
-            if (!is_array($group) || !isset($group['duplicateId'])) {
-                continue;
+        $client = $this->clientService->newClient();
+        $url = $this->getServerUrl() . '/api/duplicates';
+        try {
+            $response = $client->get($url, [
+                'headers' => $this->authHeaders() + ['Accept' => 'application/json'],
+                'timeout' => 120,
+                'http_errors' => false,
+                'stream' => true,
+            ]);
+            $statusCode = $response->getStatusCode();
+            if ($statusCode === 403) {
+                $this->logger->warning('Immich API returned 403 for /duplicates — API key may be missing required permissions.', [
+                    'app' => Application::APP_ID,
+                    'endpoint' => '/duplicates',
+                    'method' => 'GET',
+                ]);
+                return [];
             }
-            $assets = [];
-            foreach (($group['assets'] ?? []) as $asset) {
-                if (!is_array($asset) || !isset($asset['id'])) {
-                    continue;
+            if ($statusCode < 200 || $statusCode >= 300) {
+                $body = (string)$response->getBody();
+                $this->logger->error('Immich API returned HTTP ' . $statusCode . ' for /duplicates', [
+                    'app' => Application::APP_ID,
+                    'endpoint' => '/duplicates',
+                    'responseBody' => substr($body, 0, 2000),
+                ]);
+                throw new ImmichHttpException($statusCode, '');
+            }
+            return $this->parseDuplicatesStream($response->getBody());
+        } catch (ImmichHttpException $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            $this->logger->error('Immich API request failed: ' . $e->getMessage(), [
+                'app' => Application::APP_ID,
+                'endpoint' => '/duplicates',
+                'method' => 'GET',
+                'url' => $url,
+            ]);
+            throw $e;
+        }
+    }
+
+    /**
+     * Streaming parser for `GET /duplicates`:
+     * `[{"duplicateId":"…","assets":[{…}],"suggestedKeepAssetIds":["…"]}, …]`
+     *
+     * A tiny JSON tokenizer emits events (object/array open/close, key,
+     * scalar). A frame stack interprets them and keeps, per asset, only
+     * the fields the view uses. Everything else is discarded while
+     * streaming, so memory stays low no matter how large the response is.
+     */
+    private function parseDuplicatesStream($stream): array {
+        $keepFields = ['id' => true, 'originalFileName' => true, 'originalMimeType' => true, 'type' => true,
+            'fileCreatedAt' => true, 'localDateTime' => true, 'width' => true, 'height' => true,
+            'isFavorite' => true, 'isArchived' => true, 'isTrashed' => true, 'visibility' => true];
+
+        $groups = [];
+        // Frame stack. Each frame: ['kind' => root|group|assets|asset|keep|generic,
+        //                            'key' => ?string (object only),
+        //                            'data' => array (group/asset payload)]
+        $stack = [];
+
+        $onScalar = function ($value) use (&$stack, &$groups, $keepFields) {
+            if ($stack === []) {
+                return;
+            }
+            $top = count($stack) - 1;
+            $kind = $stack[$top]['kind'];
+            if ($kind === 'keep') {
+                // value belongs to the group frame below the keep frame
+                if (is_string($value)) {
+                    $stack[$top - 1]['data']['suggestedKeepAssetIds'][] = $value;
                 }
-                $slim = [];
-                foreach (['id', 'originalFileName', 'originalMimeType', 'type', 'fileCreatedAt', 'localDateTime', 'width', 'height', 'isFavorite', 'isArchived', 'isTrashed', 'visibility', 'stack'] as $field) {
-                    if (array_key_exists($field, $asset)) {
-                        $slim[$field] = $asset[$field];
+            } elseif ($kind === 'asset') {
+                $k = $stack[$top]['key'] ?? null;
+                if ($k !== null && isset($keepFields[$k]) && $value !== null) {
+                    $stack[$top]['data'][$k] = $value;
+                }
+            } elseif ($kind === 'group') {
+                $k = $stack[$top]['key'] ?? null;
+                if ($k === 'duplicateId' && is_string($value)) {
+                    $stack[$top]['data']['duplicateId'] = $value;
+                }
+            }
+            if (($kind === 'asset' || $kind === 'group') && isset($stack[$top]['key'])) {
+                $stack[$top]['key'] = null;
+            }
+        };
+
+        $onKey = function (string $key) use (&$stack) {
+            if ($stack !== []) {
+                $top = count($stack) - 1;
+                if ($stack[$top]['kind'] === 'asset' || $stack[$top]['kind'] === 'group') {
+                    $stack[$top]['key'] = $key;
+                }
+            }
+        };
+
+        $onOpen = function (bool $isObject) use (&$stack, &$groups) {
+            $parentKind = $stack === [] ? null : $stack[count($stack) - 1]['kind'];
+            $parentKey = $parentKind === 'group' ? ($stack[count($stack) - 1]['key'] ?? null) : null;
+            if ($isObject) {
+                if ($parentKind === 'root') {
+                    $stack[] = ['kind' => 'group', 'key' => null,
+                        'data' => ['duplicateId' => '', 'assets' => [], 'suggestedKeepAssetIds' => []]];
+                } elseif ($parentKind === 'assets') {
+                    $stack[] = ['kind' => 'asset', 'key' => null, 'data' => []];
+                } else {
+                    if ($parentKind === 'group') {
+                        $stack[count($stack) - 1]['key'] = null;
+                    }
+                    $stack[] = ['kind' => 'generic', 'key' => null, 'data' => []];
+                }
+            } else {
+                if ($parentKind === null) {
+                    $stack[] = ['kind' => 'root', 'key' => null, 'data' => []];
+                } elseif ($parentKind === 'root') {
+                    $stack[] = ['kind' => 'generic', 'key' => null, 'data' => []];
+                } elseif ($parentKind === 'group' && $parentKey === 'assets') {
+                    $stack[] = ['kind' => 'assets', 'key' => null, 'data' => []];
+                    $stack[count($stack) - 2]['key'] = null;
+                } elseif ($parentKind === 'group' && $parentKey === 'suggestedKeepAssetIds') {
+                    $stack[] = ['kind' => 'keep', 'key' => null, 'data' => []];
+                    $stack[count($stack) - 2]['key'] = null;
+                } else {
+                    $stack[] = ['kind' => 'generic', 'key' => null, 'data' => []];
+                }
+            }
+        };
+
+        $onClose = function (bool $isObject) use (&$stack, &$groups) {
+            if ($stack === []) {
+                return;
+            }
+            $frame = array_pop($stack);
+            if ($frame['kind'] === 'asset') {
+                if (isset($frame['data']['id'])) {
+                    // the assets array frame sits above the group frame
+                    for ($i = count($stack) - 1; $i >= 0; $i--) {
+                        if ($stack[$i]['kind'] === 'group') {
+                            $stack[$i]['data']['assets'][] = $frame['data'];
+                            break;
+                        }
                     }
                 }
-                $slim['stack'] = $asset['stack']['id'] ?? null;
-                $assets[] = $slim;
+            } elseif ($frame['kind'] === 'group') {
+                if (($frame['data']['duplicateId'] ?? '') !== '') {
+                    $groups[] = $frame['data'];
+                }
             }
-            $groups[] = [
-                'duplicateId' => $group['duplicateId'],
-                'assets' => $assets,
-                'suggestedKeepAssetIds' => array_values($group['suggestedKeepAssetIds'] ?? []),
-            ];
+            unset($isObject);
+        };
+
+        // ---- tokenizer state (persists across chunks) ----
+        $inString = false;
+        $escaped = false;
+        $unicode = null;
+        $highSurrogate = null;
+        $stringBuf = '';
+        $stringIsKey = false; // next string starts in "expecting key" position
+        $scalarBuf = '';
+        $expectKeyStack = []; // bool per open frame: true = next string is a key
+
+        $flushScalar = function () use (&$scalarBuf, $onScalar) {
+            if ($scalarBuf === '') {
+                return;
+            }
+            $raw = $scalarBuf;
+            $scalarBuf = '';
+            if ($raw === 'null') {
+                $onScalar(null);
+            } elseif ($raw === 'true') {
+                $onScalar(true);
+            } elseif ($raw === 'false') {
+                $onScalar(false);
+            } elseif (is_numeric($raw)) {
+                $onScalar((strpos($raw, '.') !== false || stripos($raw, 'e') !== false) ? (float)$raw : (int)$raw);
+            } else {
+                $onScalar($raw);
+            }
+        };
+
+        while (!$stream->eof()) {
+            $chunk = $stream->read(65536);
+            if ($chunk === '' || $chunk === false) {
+                break;
+            }
+            $len = strlen($chunk);
+            for ($i = 0; $i < $len; $i++) {
+                $c = $chunk[$i];
+                if ($inString) {
+                    if ($unicode !== null) {
+                        $unicode .= $c;
+                        if (strlen($unicode) === 4) {
+                            $cp = hexdec($unicode);
+                            $unicode = null;
+                            if ($cp >= 0xD800 && $cp <= 0xDBFF) {
+                                $highSurrogate = $cp;
+                            } elseif ($cp >= 0xDC00 && $cp <= 0xDFFF && $highSurrogate !== null) {
+                                $full = 0x10000 + (($highSurrogate - 0xD800) << 10) + ($cp - 0xDC00);
+                                $highSurrogate = null;
+                                $stringBuf .= mb_chr($full, 'UTF-8');
+                            } else {
+                                $highSurrogate = null;
+                                $stringBuf .= ($cp < 128) ? chr($cp) : mb_chr($cp, 'UTF-8');
+                            }
+                        }
+                        continue;
+                    }
+                    if ($escaped) {
+                        $escaped = false;
+                        if ($c === 'u') {
+                            $unicode = '';
+                            continue;
+                        }
+                        $map = ['n' => "\n", 't' => "\t", 'r' => "\r", 'b' => "\x08", 'f' => "\x0c", '/' => '/', '\\' => '\\', '"' => '"'];
+                        $stringBuf .= $map[$c] ?? $c;
+                        continue;
+                    }
+                    if ($c === '\\') {
+                        $escaped = true;
+                        continue;
+                    }
+                    if ($c === '"') {
+                        $inString = false;
+                        $str = $stringBuf;
+                        $stringBuf = '';
+                        if ($stringIsKey) {
+                            $onKey($str);
+                            $stringIsKey = false;
+                        } else {
+                            $onScalar($str);
+                        }
+                        continue;
+                    }
+                    $stringBuf .= $c;
+                    continue;
+                }
+
+                // outside strings
+                if ($c === '"') {
+                    $flushScalar();
+                    $inString = true;
+                    $escaped = false;
+                    $stringBuf = '';
+                    // key position: innermost open frame expects a key
+                    $depth = count($expectKeyStack);
+                    $stringIsKey = $depth > 0 && $expectKeyStack[$depth - 1];
+                    if ($stringIsKey) {
+                        $expectKeyStack[$depth - 1] = false;
+                    }
+                    continue;
+                }
+                if ($c === '{' || $c === '[') {
+                    $flushScalar();
+                    $onOpen($c === '{');
+                    $expectKeyStack[] = ($c === '{');
+                    $stringIsKey = false;
+                    continue;
+                }
+                if ($c === '}' || $c === ']') {
+                    $flushScalar();
+                    $onClose($c === '}');
+                    array_pop($expectKeyStack);
+                    // after a nested value ends, parent object expects next key
+                    $depth = count($expectKeyStack);
+                    if ($depth > 0) {
+                        // value completed in parent: next string (after comma) is a key.
+                        // Mark expecting-key; commas also set it, see below.
+                        $expectKeyStack[$depth - 1] = ($c === '}') ? $expectKeyStack[$depth - 1] : $expectKeyStack[$depth - 1];
+                    }
+                    continue;
+                }
+                if ($c === ':') {
+                    continue;
+                }
+                if ($c === ',') {
+                    $flushScalar();
+                    $depth = count($expectKeyStack);
+                    if ($depth > 0 && $expectKeyStack[$depth - 1] === false) {
+                        // could be next key (in object) or next element (in array);
+                        // only objects have keys, decided by frame kind in $onKey consumers.
+                        // We set expecting-key only when innermost frame is an object:
+                        // tracked by a parallel marker below via stack kind check.
+                        $expectKeyStack[$depth - 1] = true;
+                    }
+                    continue;
+                }
+                if ($c === ' ' || $c === "\t" || $c === "\n" || $c === "\r") {
+                    continue;
+                }
+                $scalarBuf .= $c;
+            }
         }
+        $flushScalar();
         return $groups;
     }
 

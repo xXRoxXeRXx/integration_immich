@@ -29,6 +29,7 @@
 								<template #icon><PlayIcon :size="18" /></template>
 							</NcButton>
 						</div>
+						<p v-if="queueDescription(entry.name)" class="jobs-view__queue-desc">{{ queueDescription(entry.name) }}</p>
 						<div class="jobs-view__numbers">
 							<span>{{ entry.value.waiting ?? 0 }} {{ t('integration_immich', 'waiting') }}</span>
 							<span>{{ entry.value.active ?? 0 }} {{ t('integration_immich', 'active') }}</span>
@@ -41,8 +42,15 @@
 			<section class="jobs-view__section">
 				<h3>{{ t('integration_immich', 'Start a manual job') }}</h3>
 				<p class="jobs-view__hint">{{ t('integration_immich', 'These run Immich maintenance tasks such as face cleanup, memory creation or integrity checks. Some need Immich admin rights.') }}</p>
-				<div class="jobs-view__actions">
-					<NcButton v-for="job in manualJobs" :key="job" variant="secondary" :disabled="startingJob === job" @click="startJob(job)"><template #icon><PlayIcon :size="18" /></template>{{ jobLabel(job) }}</NcButton>
+				<div class="jobs-view__manual-list">
+					<div v-for="job in manualJobs" :key="job" class="jobs-view__job-card" :class="{ 'jobs-view__job-card--danger': isDangerousJob(job) }">
+						<div class="jobs-view__job-text">
+							<strong class="jobs-view__job-name"><PlayIcon :size="16" class="jobs-view__job-play" />{{ jobLabel(job) }}</strong>
+							<span v-if="jobDescription(job)" class="jobs-view__job-desc">{{ jobDescription(job) }}</span>
+							<span v-if="isDangerousJob(job)" class="jobs-view__job-warn">{{ t('integration_immich', 'Warning: this deletes data and cannot be undone.') }}</span>
+						</div>
+						<NcButton variant="primary" :disabled="startingJob === job" @click="startJob(job)"><template #icon><PlayIcon :size="18" /></template>{{ t('integration_immich', 'Start') }}</NcButton>
+					</div>
 				</div>
 			</section>
 		</template>
@@ -146,6 +154,33 @@ const queueManualJobs = {
 	storageTemplateMigration: 'integrity-missing-files',
 }
 
+
+const queueDescriptions = {
+	backgroundTask: 'General background work that Immich runs on its own.',
+	backupDatabase: 'Database backups.',
+	duplicateDetection: 'Finds photos that are nearly identical. Runs automatically after uploads.',
+	editor: 'Jobs started from the editor (for example when you edit a photo).',
+	faceDetection: 'Finds faces on new photos. Runs automatically after uploads.',
+	facialRecognition: 'Groups faces into people. Runs automatically.',
+	integrityCheck: 'Checks that files on the server match the database. Use the checks below for a manual report.',
+	library: 'Watches external libraries and imports new files. Scanning is started per library.',
+	metadataExtraction: 'Reads photo information (date, camera, place). Runs automatically after uploads.',
+	migration: 'Runs one-time data migrations after updates.',
+	notifications: 'Sends emails and push notifications.',
+	ocr: 'Reads text visible on photos (optical character recognition).',
+	search: 'Builds the search index, including memories.',
+	sidecar: 'Reads and writes .xmp sidecar files next to photos.',
+	smartSearch: 'Creates the image descriptions used for smart search. Runs automatically.',
+	storageTemplateMigration: 'Moves files when the storage template changes.',
+	thumbnailGeneration: 'Creates previews of all sizes. Runs automatically after uploads.',
+	videoConversion: 'Converts videos so the browser can play them.',
+	workflow: 'Internal steps that run in a fixed order.',
+}
+
+function queueDescription(name) {
+	return queueDescriptions[name] || ''
+}
+
 function queueIcon(name) {
 	return queueIcons[name] || CogIcon
 }
@@ -153,6 +188,33 @@ function queueIcon(name) {
 function manualJobForQueue(name) {
 	const job = queueManualJobs[name]
 	return job && manualJobs.value.includes(job) ? job : null
+}
+
+
+const manualJobDescriptions = {
+	'person-cleanup': 'Remove people who no longer appear on any photo (for example after face corrections).',
+	'tag-cleanup': 'Remove tags that are no longer used on any photo.',
+	'user-cleanup': 'Remove data of deleted users from Immich.',
+	'memory-cleanup': 'Clean up old or empty automatically created memories.',
+	'memory-create': 'Create new “On this day” memories from your older photos.',
+	'backup-database': 'Create a backup of the Immich database. Keep the file safe.',
+	'integrity-missing-files': 'Check: find photos whose files are missing on the server. Changes nothing.',
+	'integrity-untracked-files': 'Check: find files on the server that Immich does not know about. Changes nothing.',
+	'integrity-checksum-mismatch': 'Check: find photos whose file content changed since import. Changes nothing.',
+	'integrity-missing-files-refresh': 'Re-check photos with missing files and update their status.',
+	'integrity-untracked-files-refresh': 'Re-check unknown files on the server and refresh the report.',
+	'integrity-checksum-mismatch-refresh': 'Re-check changed files and refresh the report.',
+	'integrity-missing-files-delete-all': 'Delete the database entries for all photos with missing files. The files stay deleted.',
+	'integrity-untracked-files-delete-all': 'Delete the files that Immich does not know about (untracked files).',
+	'integrity-checksum-mismatch-delete-all': 'Delete all photos whose file content changed (checksum mismatch).',
+}
+
+function jobDescription(job) {
+	return manualJobDescriptions[job] || ''
+}
+
+function isDangerousJob(job) {
+	return job.includes('delete-all')
 }
 
 function jobLabel(job) {
@@ -207,6 +269,14 @@ onMounted(loadJobs)
 .jobs-view__card-head { display: flex; align-items: center; gap: 8px; }
 .jobs-view__queue-icon { flex: 0 0 auto; color: var(--color-text-maxcontrast); }
 .jobs-view__play { margin-left: auto; }
+.jobs-view__queue-desc { margin: 8px 0 0; color: var(--color-text-maxcontrast); font-size: 13px; }
+.jobs-view__job-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-main-background); }
+.jobs-view__job-card--danger { border-color: var(--color-error); }
+.jobs-view__job-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.jobs-view__job-name { display: flex; align-items: center; gap: 6px; }
+.jobs-view__job-play { flex: 0 0 auto; color: var(--color-primary-element); }
+.jobs-view__job-desc { color: var(--color-text-maxcontrast); font-size: 13px; }
+.jobs-view__job-warn { color: var(--color-error); font-size: 13px; font-weight: 600; }
 .jobs-view__hint { color: var(--color-text-maxcontrast); }
 .jobs-view__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

@@ -102,7 +102,7 @@
 				</div>
 			</section>
 			<section v-for="row in yearSummary" :key="row.year" class="timeline-view__month-year">
-				<h2 class="timeline-view__month-year-title">{{ row.year }}</h2>
+				<h2 class="timeline-view__month-year-title"><button type="button" class="timeline-view__date-part timeline-view__year-jump" :title="t('integration_immich', 'Open year overview')" @click="openYearOverview">{{ row.year }}</button></h2>
 				<div class="timeline-view__month-cards">
 					<button v-for="month in row.months" :key="month.timeBucket"
 						class="timeline-view__month-card"
@@ -131,7 +131,14 @@
 			@scroll="onScroll">
 			<!-- Sticky date overlay -->
 			<div ref="stickyDate" class="timeline-view__sticky-date">
-				<span class="timeline-view__sticky-label">{{ currentBucketLabel }}</span>
+				<button v-if="currentBucketTimeBucket" type="button" class="timeline-view__sticky-label timeline-view__sticky-jump"
+						:title="t('integration_immich', 'Open month overview')"
+						:aria-label="t('integration_immich', 'Open month overview: {date}', { date: currentBucketLabel })"
+						@click="openMonthOverview">{{ currentBucketLabel }}</button>
+					<button v-else type="button" class="timeline-view__sticky-label timeline-view__sticky-jump"
+						:title="t('integration_immich', 'Open month overview')"
+						:aria-label="t('integration_immich', 'Open month overview')"
+						@click="store.setTimelineGrouping('month')">{{ currentBucketLabel }}</button>
 				<span class="timeline-view__sticky-count">{{ currentBucketCount }}</span>
 				<div class="timeline-view__layout-toggle">
 					<DayLayoutButtons v-if="store.timelineGrouping === 'day'" />
@@ -191,7 +198,7 @@
 					class="timeline-view__bucket"
 					:style="{ transform: `translateY(${bucketOffsets[index]}px)` }">
 					<div class="timeline-view__bucket-header">
-						<span class="timeline-view__bucket-label">{{ formatBucketDate(buckets[index].timeBucket) }}</span>
+						<span class="timeline-view__bucket-label"><button type="button" class="timeline-view__date-part" :title="t('integration_immich', 'Open month overview')" @click.stop="openMonthOverview">{{ formatMonthPart(buckets[index].timeBucket) }}</button> <button type="button" class="timeline-view__date-part" :title="t('integration_immich', 'Open year overview')" @click.stop="openYearOverview">{{ formatYearPart(buckets[index].timeBucket) }}</button></span>
 						<span class="timeline-view__bucket-count">{{ buckets[index].count }}</span>
 						<button class="timeline-view__select-bucket"
 							:title="t('integration_immich', 'Select all photos in this month')"
@@ -686,6 +693,28 @@ const currentBucketLabel = computed(() => {
 	return formatBucketDate(buckets.value[currentBucketIndex.value].timeBucket)
 })
 
+const currentBucketTimeBucket = computed(() => buckets.value.length
+	? buckets.value[currentBucketIndex.value]?.timeBucket || null
+	: null)
+
+function formatMonthPart(timeBucket) {
+	if (!timeBucket) return ''
+	return new Date(timeBucket).toLocaleDateString(undefined, { month: 'long' })
+}
+
+function formatYearPart(timeBucket) {
+	if (!timeBucket) return ''
+	return String(new Date(timeBucket).getFullYear())
+}
+
+function openMonthOverview() {
+	store.setTimelineGrouping('month')
+}
+
+function openYearOverview() {
+	store.setTimelineGrouping('year')
+}
+
 const currentBucketCount = computed(() => {
 	if (buckets.value.length === 0) return 0
 	return buckets.value[currentBucketIndex.value].count
@@ -1140,4 +1169,9 @@ function scrollToTop() {
 .timeline-view__memory-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--color-text-maxcontrast); background: var(--color-background-hover); }
 .timeline-view__memory-overlay { position: absolute; inset-inline: 0; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 24px 10px 8px; background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent); color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; text-align: left; }
 
+.timeline-view__sticky-jump { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; color: inherit; }
+.timeline-view__sticky-jump:hover { text-decoration: underline; }
+.timeline-view__date-part { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; color: inherit; }
+.timeline-view__date-part:hover { text-decoration: underline; }
+.timeline-view__year-jump { font-size: inherit; font-weight: inherit; }
 </style>
