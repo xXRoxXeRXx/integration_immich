@@ -62,6 +62,34 @@
 			</NcEmptyContent>
 		</div>
 
+		<!-- Month grouping: one card per month, grouped by year. Clicking a
+		     card opens that month in the day view (photos grouped by day). -->
+		<div v-else-if="isMonthGrouping"
+			class="timeline-view__month-overview">
+			<section v-for="row in yearSummary" :key="row.year" class="timeline-view__month-year">
+				<h2 class="timeline-view__month-year-title">{{ row.year }}</h2>
+				<div class="timeline-view__month-cards">
+					<button v-for="month in row.months" :key="month.timeBucket"
+						class="timeline-view__month-card"
+						:title="formatBucketDate(month.timeBucket)"
+						@click="openMonthInDayView(month.timeBucket)">
+						<img v-if="monthCoverAsset(month)"
+							:src="getThumbnailUrl(monthCoverAsset(month).id, isLockedAsset(monthCoverAsset(month)))"
+							:alt="formatBucketDate(month.timeBucket)"
+							loading="lazy"
+							class="timeline-view__month-cover-image">
+						<div v-else class="timeline-view__month-cover-placeholder">
+							<ImageIcon :size="40" />
+						</div>
+						<div class="timeline-view__month-cover-overlay">
+							<span class="timeline-view__month-label">{{ formatMonthName(month.timeBucket) }}</span>
+							<span class="timeline-view__month-count">{{ n('integration_immich', '{count} photo', '{count} photos', month.count, { count: month.count }) }}</span>
+						</div>
+					</button>
+				</div>
+			</section>
+		</div>
+
 		<div v-else
 			ref="scrollContainer"
 			class="timeline-view__scroll"
@@ -274,6 +302,7 @@ const bucketGeometry = computed(() => getResponsiveBucketGeometry({
 const DAY_HEADER_HEIGHT = 24
 const isDayGrouping = computed(() => store.timelineGrouping === 'day')
 const isYearOverview = computed(() => store.timelineGrouping === 'year')
+const isMonthGrouping = computed(() => store.timelineGrouping === 'month')
 const groupedAssets = computed(() => buckets.value.map(bucket =>
 	groupAssetsByDay(assetsCache.value[bucket.timeBucket] || [])))
 const yearSummary = computed(() => summarizeBucketsByYear(buckets.value))
@@ -447,30 +476,75 @@ function formatBucketDate(timeBucket) {
 	return date.toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
 }
 
+function formatMonthName(timeBucket) {
+	return new Date(timeBucket).toLocaleDateString(undefined, { month: 'long' })
+}
+
+// Cover photo per month card (first photo of that month, same loading idea
+// as the year cards: reuse loaded assets, else load just this month once).
+const monthCoverAssets = ref({})
+const monthCoverLoading = new Set()
+
+function monthCoverAsset(month) {
+	return monthCoverAssets.value[month.timeBucket]
+		|| (assetsCache.value[month.timeBucket] || []).find(asset => asset?.id)
+		|| null
+}
+
+async function ensureMonthCovers() {
+	if (!isMonthGrouping.value) return
+	for (const row of yearSummary.value) {
+		for (const month of row.months) {
+			const key = month.timeBucket
+			if (monthCoverAsset(month) || monthCoverLoading.has(key)) continue
+			monthCoverLoading.add(key)
+			try {
+				const datasetId = getDatasetId()
+				const loaded = await loadBucket(key, { priority: 0, retain: true })
+				if (!loaded || datasetId !== getDatasetId()) continue
+				const first = (assetsCache.value[key] || []).find(asset => asset?.id)
+				if (first) monthCoverAssets.value = { ...monthCoverAssets.value, [key]: first }
+				unloadBucket(key)
+			} catch { /* keep the placeholder */ } finally {
+				monthCoverLoading.delete(key)
+			}
+		}
+	}
+}
+
+watch([isMonthGrouping, yearSummary], () => { ensureMonthCovers() }, { immediate: true })
+
+function openMonthInDayView(timeBucket) {
+	jumpToMonth(timeBucket)
+}
+
 function formatDayLabel(dayKey) {
 	if (!dayKey) return t('integration_immich', 'No date')
 	return new Date(dayKey + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'long', year: 'numeric' })
 }
 
 let pendingJumpTimeBucket = null
+let pendingJumpGrouping = null
 
 function jumpToMonth(timeBucket) {
 	pendingJumpTimeBucket = timeBucket
-	store.setTimelineGrouping('month')
+	pendingJumpGrouping = 'day'
+	store.setTimelineGrouping('day')
 	restoreJumpIfPending()
 }
 
 async function restoreJumpIfPending() {
-	if (!pendingJumpTimeBucket) return
+	if (!pendingJumpTimeBucket || pendingJumpGrouping !== store.timelineGrouping) return
 	await nextTick()
 	requestAnimationFrame(() => {
-		if (!pendingJumpTimeBucket) return
+		if (!pendingJumpTimeBucket || pendingJumpGrouping !== store.timelineGrouping) return
 		const index = findBucketIndexForTimeBucket(buckets.value, pendingJumpTimeBucket)
 		if (index >= 0 && scrollContainer.value) {
 			const top = (bucketOffsets.value[index] ?? 0) + stickyOffset.value
 			scrollContainer.value.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
 		}
 		pendingJumpTimeBucket = null
+		pendingJumpGrouping = null
 	})
 }
 
@@ -853,6 +927,84 @@ function scrollToTop() {
 }
 
 .timeline-view__year-count {
+	font-size: 12px;
+	opacity: 0.92;
+}
+
+/* ---- Month cards, grouped by year ---- */
+.timeline-view__month-overview {
+	flex: 1;
+	overflow-y: auto;
+	padding: 8px 24px 32px;
+}
+
+.timeline-view__month-year {
+	margin-bottom: 24px;
+}
+
+.timeline-view__month-year-title {
+	font-size: 20px;
+	font-weight: 700;
+	margin: 8px 0 12px;
+	color: var(--color-main-text);
+}
+
+.timeline-view__month-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 14px;
+}
+
+.timeline-view__month-card {
+	all: unset;
+	box-sizing: border-box;
+	position: relative;
+	display: block;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	border-radius: 10px;
+	overflow: hidden;
+	cursor: pointer;
+	background: var(--color-background-dark);
+}
+
+.timeline-view__month-cover-image {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.timeline-view__month-cover-placeholder {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-text-maxcontrast);
+	background: var(--color-background-hover);
+}
+
+.timeline-view__month-cover-overlay {
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	padding: 26px 12px 10px;
+	background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent);
+	color: #fff;
+	pointer-events: none;
+}
+
+.timeline-view__month-label {
+	font-size: 19px;
+	font-weight: 700;
+	line-height: 1.15;
+}
+
+.timeline-view__month-count {
 	font-size: 12px;
 	opacity: 0.92;
 }
