@@ -690,6 +690,17 @@ class ImmichService {
         return $assets;
     }
 
+    /**
+     * Reassign faces of one asset (Immich: PUT /people/{id}/reassign,
+     * AssetFaceUpdateDto {data:[{assetId, personId}]}). $fromPersonId is the
+     * person the faces currently belong to (path param), $toPersonId the new one.
+     */
+    public function reassignFaces(string $fromPersonId, string $assetId, string $toPersonId): array {
+        return $this->request('PUT', '/people/' . $fromPersonId . '/reassign', [
+            'body' => ['data' => [['assetId' => $assetId, 'personId' => $toPersonId]]],
+        ]);
+    }
+
     public function getPersonThumbnail(string $id): array {
         return $this->requestBinary('/people/' . $id . '/thumbnail');
     }

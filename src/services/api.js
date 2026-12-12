@@ -100,6 +100,10 @@ export function mergePeople(personId, ids) {
 	return axios.post(`${baseUrl}/people/${personId}/merge`, { ids })
 }
 
+export function reassignFaces(fromPersonId, assetId, toPersonId) {
+	return axios.post(`${baseUrl}/people/${fromPersonId}/reassign`, { assetId, toPersonId })
+}
+
 export function getPersonThumbnailUrl(personId) {
 	return generateUrl(`/apps/integration_immich/api/v1/people/${personId}/thumbnail`)
 }

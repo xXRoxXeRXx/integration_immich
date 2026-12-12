@@ -152,4 +152,27 @@ class PeopleController extends Controller {
             return $this->errorResponse('people merge', $e);
         }
     }
+
+    #[NoAdminRequired]
+    public function reassign(string $id): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid person ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        $assetId = (string)$this->request->getParam('assetId', '');
+        $toPersonId = (string)$this->request->getParam('toPersonId', '');
+        if (!preg_match(ImmichService::UUID_PATTERN, $assetId) || !preg_match(ImmichService::UUID_PATTERN, $toPersonId)) {
+            return new JSONResponse(['error' => 'assetId and toPersonId must be UUIDs'], Http::STATUS_BAD_REQUEST);
+        }
+        if ($toPersonId === $id) {
+            return new JSONResponse(['error' => 'Face already belongs to this person'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->reassignFaces($id, $assetId, $toPersonId));
+        } catch (\Exception $e) {
+            return $this->errorResponse('face reassign', $e);
+        }
+    }
 }
