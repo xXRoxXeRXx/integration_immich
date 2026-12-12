@@ -63,12 +63,14 @@ export function groupAssetsByDay(assets) {
 }
 
 /**
- * The year overview from the month buckets the timeline already has: one row
- * per year, newest first, with photo count and the months that have photos.
- * No extra request is needed — the bucket list carries both values.
+ * The year overview from the month buckets the timeline already has: one card
+ * per year, newest first, with photo count, the months that have photos and
+ * the cover bucket (the newest month of that year, whose first photo becomes
+ * the card image). No extra request is needed for the counts — the bucket
+ * list carries both values.
  *
  * @param {Array<{timeBucket: string, count: number}>} buckets month buckets
- * @return {Array<{year: number, count: number, months: Array<{timeBucket: string, count: number}>}>}
+ * @return {Array<{year: number, count: number, coverTimeBucket: string, months: Array<{timeBucket: string, count: number}>}>}
  */
 export function summarizeBucketsByYear(buckets) {
 	const list = Array.isArray(buckets) ? buckets : []
@@ -77,7 +79,7 @@ export function summarizeBucketsByYear(buckets) {
 		const date = new Date(bucket?.timeBucket)
 		if (Number.isNaN(date.getTime())) continue
 		const year = date.getFullYear()
-		if (!byYear.has(year)) byYear.set(year, { year, count: 0, months: [] })
+		if (!byYear.has(year)) byYear.set(year, { year, count: 0, coverTimeBucket: bucket.timeBucket, months: [] })
 		const row = byYear.get(year)
 		const count = Math.max(0, Number(bucket.count) || 0)
 		row.count += count

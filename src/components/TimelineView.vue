@@ -28,19 +28,33 @@
 		     extra request: it is summed from the month buckets already loaded. -->
 		<div v-else-if="isYearOverview"
 			class="timeline-view__year-overview">
-			<div v-for="row in yearSummary" :key="row.year" class="timeline-view__year-row">
-				<div class="timeline-view__year-head">
-					<span class="timeline-view__year-label">{{ row.year }}</span>
-					<span class="timeline-view__year-count">{{ row.count }}</span>
-				</div>
-				<div class="timeline-view__year-months">
-					<button v-for="month in row.months" :key="month.timeBucket"
-						class="timeline-view__year-month"
-						:title="formatBucketDate(month.timeBucket)"
-						@click="jumpToMonth(month.timeBucket)">
-						{{ formatBucketDate(month.timeBucket) }} · {{ month.count }}
+			<div class="timeline-view__year-cards">
+				<article v-for="row in yearSummary" :key="row.year" class="timeline-view__year-card">
+					<button class="timeline-view__year-cover"
+						:title="t('integration_immich', 'Open {year}', { year: row.year })"
+						@click="jumpToMonth(row.coverTimeBucket)">
+						<img v-if="yearCoverAsset(row)"
+							:src="getThumbnailUrl(yearCoverAsset(row).id, isLockedAsset(yearCoverAsset(row)))"
+							:alt="String(row.year)"
+							loading="lazy"
+							class="timeline-view__year-cover-image">
+						<div v-else class="timeline-view__year-cover-placeholder">
+							<ImageIcon :size="48" />
+						</div>
+						<div class="timeline-view__year-cover-overlay">
+							<span class="timeline-view__year-label">{{ row.year }}</span>
+							<span class="timeline-view__year-count">{{ n('integration_immich', '{count} photo', '{count} photos', row.count, { count: row.count }) }}</span>
+						</div>
 					</button>
-				</div>
+					<div class="timeline-view__year-months">
+						<button v-for="month in row.months" :key="month.timeBucket"
+							class="timeline-view__year-month"
+							:title="formatBucketDate(month.timeBucket)"
+							@click="jumpToMonth(month.timeBucket)">
+							{{ formatBucketDate(month.timeBucket) }} · {{ month.count }}
+						</button>
+					</div>
+				</article>
 			</div>
 			<NcEmptyContent v-if="yearSummary.length === 0"
 				:name="t('integration_immich', 'No photos')"
@@ -138,7 +152,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, defineComponent, h } from 'vue'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
@@ -155,6 +169,7 @@ import {
 	getVirtualWindowIndices,
 } from '../services/virtualScrollGeometry.js'
 import { groupAssetsByDay, summarizeBucketsByYear, findBucketIndexForTimeBucket } from '../services/timelineGrouping.js'
+import { getThumbnailUrl, isLockedAsset } from '../services/api.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
@@ -265,6 +280,39 @@ const isYearOverview = computed(() => store.timelineGrouping === 'year')
 const groupedAssets = computed(() => buckets.value.map(bucket =>
 	groupAssetsByDay(assetsCache.value[bucket.timeBucket] || [])))
 const yearSummary = computed(() => summarizeBucketsByYear(buckets.value))
+
+// Cover photo per year card: the first photo of the year's newest month.
+// Reuses already loaded bucket assets; otherwise loads only that one month
+// (through the scheduler, max. 2 at a time) and unloads it again afterwards,
+// so the year view does not keep a whole month per year in memory.
+const yearCoverAssets = ref({})
+const yearCoverLoading = new Set()
+
+function yearCoverAsset(row) {
+	return yearCoverAssets.value[row.year]
+		|| (assetsCache.value[row.coverTimeBucket] || []).find(asset => asset?.id)
+		|| null
+}
+
+async function ensureYearCovers() {
+	if (!isYearOverview.value) return
+	for (const row of yearSummary.value) {
+		if (yearCoverAsset(row) || yearCoverLoading.has(row.year)) continue
+		yearCoverLoading.add(row.year)
+		try {
+			const datasetId = getDatasetId()
+			const loaded = await loadBucket(row.coverTimeBucket, { priority: 0, retain: true })
+			if (!loaded || datasetId !== getDatasetId()) continue
+			const first = (assetsCache.value[row.coverTimeBucket] || []).find(asset => asset?.id)
+			if (first) yearCoverAssets.value = { ...yearCoverAssets.value, [row.year]: first }
+			unloadBucket(row.coverTimeBucket)
+		} catch { /* keep the placeholder; the month view still works */ } finally {
+			yearCoverLoading.delete(row.year)
+		}
+	}
+}
+
+watch([isYearOverview, yearSummary], () => { ensureYearCovers() }, { immediate: true })
 const bucketHeights = computed(() => {
 	return buckets.value.map((b, bucketIndex) => {
 		let height = store.gridLayout === 'masonry'
@@ -730,42 +778,82 @@ function scrollToTop() {
 	color: var(--color-text-maxcontrast);
 }
 
-/* ---- Year overview ---- */
+/* ---- Year overview: one card per year, with a cover photo ---- */
 .timeline-view__year-overview {
 	flex: 1;
 	overflow-y: auto;
 	padding: 16px 24px 32px;
 }
 
-.timeline-view__year-row {
-	margin-bottom: 20px;
+.timeline-view__year-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	gap: 16px;
 }
 
-.timeline-view__year-head {
+.timeline-view__year-card {
+	border-radius: 10px;
+	overflow: hidden;
+	background: var(--color-background-dark);
+}
+
+.timeline-view__year-cover {
+	all: unset;
+	box-sizing: border-box;
+	position: relative;
+	display: block;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.timeline-view__year-cover-image {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.timeline-view__year-cover-placeholder {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-text-maxcontrast);
+	background: var(--color-background-hover);
+}
+
+.timeline-view__year-cover-overlay {
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
 	display: flex;
 	align-items: baseline;
 	gap: 10px;
-	margin-bottom: 8px;
+	padding: 28px 12px 10px;
+	background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent);
+	color: #fff;
+	pointer-events: none;
 }
 
 .timeline-view__year-label {
-	font-size: 20px;
+	font-size: 26px;
 	font-weight: 700;
-	color: var(--color-main-text);
+	line-height: 1.1;
 }
 
 .timeline-view__year-count {
 	font-size: 12px;
-	color: var(--color-text-maxcontrast);
-	background: var(--color-background-dark);
-	border-radius: 20px;
-	padding: 1px 7px;
+	opacity: 0.92;
 }
 
 .timeline-view__year-months {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
+	padding: 10px 12px 12px;
 }
 
 .timeline-view__year-month {

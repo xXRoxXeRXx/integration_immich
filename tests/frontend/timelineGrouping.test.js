@@ -70,6 +70,10 @@ describe('summarizeBucketsByYear', () => {
 		expect(rows[0].count).toBe(12)
 		expect(rows[0].months).toHaveLength(2)
 		expect(rows[1]).toMatchObject({ year: 2025, count: 3 })
+		// The card cover comes from the newest month of the year (first in the
+		// newest-first bucket list).
+		expect(rows[0].coverTimeBucket).toBe('2026-03-01T00:00:00.000Z')
+		expect(rows[1].coverTimeBucket).toBe('2025-12-01T00:00:00.000Z')
 	})
 
 	it('tolerates missing input', () => {
