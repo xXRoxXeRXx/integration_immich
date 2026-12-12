@@ -121,6 +121,22 @@
 									</template>
 									{{ t('integration_immich', 'Move to Locked Folder') }}
 								</NcActionButton>
+								<NcActionButton v-if="!isLockedView"
+									:disabled="!store.selectedAssetsCanEdit || tagging"
+									@click="openTagDialog">
+									<template #icon>
+										<TagIcon :size="20" />
+									</template>
+									{{ t('integration_immich', 'Tags…') }}
+								</NcActionButton>
+								<NcActionButton v-if="!isLockedView"
+									:disabled="!store.selectedAssetsCanEdit || stacking || store.selectedAssetIds.size < 2"
+									@click="createStackFromSelection">
+									<template #icon>
+										<LayersIcon :size="20" />
+									</template>
+									{{ t('integration_immich', 'Create stack') }}
+								</NcActionButton>
 								<NcActionButton v-if="!isAlbumDetailView"
 									type="error"
 									:disabled="!store.selectedAssetsCanEdit || deleting"
@@ -179,6 +195,34 @@
 		</template>
 	</NcDialog>
 
+	<NcDialog v-if="showTagDialog"
+		:name="t('integration_immich', 'Tags for selected photos')"
+		@closing="showTagDialog = false">
+		<div class="tag-picker">
+			<p>{{ t('integration_immich', '{count} selected', { count: store.selectedAssetIds.size }) }}</p>
+			<div class="tag-picker__mode">
+				<NcButton variant="tertiary" :class="{ 'tag-picker__mode--active': tagMode === 'add' }" @click="tagMode = 'add'">{{ t('integration_immich', 'Add tags') }}</NcButton>
+				<NcButton variant="tertiary" :class="{ 'tag-picker__mode--active': tagMode === 'remove' }" @click="tagMode = 'remove'">{{ t('integration_immich', 'Remove tags') }}</NcButton>
+			</div>
+			<NcLoadingIcon v-if="loadingTags" :size="32" />
+			<template v-else>
+				<div v-if="availableTags.length === 0" class="tag-picker__empty">{{ t('integration_immich', 'No tags yet. Create the first one below.') }}</div>
+				<NcListItem v-for="tag in availableTags"
+					:key="tag.id"
+					:name="tag.value || tag.name || tag.id"
+					compact
+					@click="applyTag(tag.id)" />
+			</template>
+			<form class="tag-picker__create" @submit.prevent="createTagAndApply">
+				<input v-model="newTagName" class="tag-picker__input" :placeholder="t('integration_immich', 'New tag name')" maxlength="255">
+				<NcButton variant="primary" type="submit" :disabled="!newTagName.trim() || creatingTag">{{ t('integration_immich', 'Create and apply') }}</NcButton>
+			</form>
+		</div>
+		<template #actions>
+			<NcButton variant="tertiary" @click="showTagDialog = false">{{ t('integration_immich', 'Close') }}</NcButton>
+		</template>
+	</NcDialog>
+
 	<NcDialog v-if="showDeleteConfirm"
 		:name="t('integration_immich', 'Delete files')"
 		@closing="onDeleteDialogAction(false)">
@@ -203,7 +247,7 @@ import { NcContent, NcAppContent, NcButton, NcLoadingIcon, NcDialog, NcActions, 
 import { translate as t } from '@nextcloud/l10n'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
-import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, setAssetsVisibility } from './services/api.js'
+import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, setAssetsVisibility, getSearchTags, createTag, tagAssets, createStack } from './services/api.js'
 import Navigation from './components/Navigation.vue'
 import LightboxView from './components/LightboxView.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
@@ -218,6 +262,8 @@ import ArchiveArrowDownIcon from 'vue-material-design-icons/ArchiveArrowDownOutl
 import ArchiveArrowUpIcon from 'vue-material-design-icons/ArchiveArrowUpOutline.vue'
 import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import LockOpenIcon from 'vue-material-design-icons/LockOpenVariantOutline.vue'
+import TagIcon from 'vue-material-design-icons/Tag.vue'
+import LayersIcon from 'vue-material-design-icons/LayersOutline.vue'
 
 const store = useImmichStore()
 const route = useRoute()
@@ -235,6 +281,14 @@ const showLockConfirm = ref(false)
 const lockConfirmCount = ref(0)
 let pendingLockResolve = null
 const showAlbumPicker = ref(false)
+const showTagDialog = ref(false)
+const availableTags = ref([])
+const loadingTags = ref(false)
+const newTagName = ref('')
+const creatingTag = ref(false)
+const tagging = ref(false)
+const stacking = ref(false)
+const tagMode = ref('add')
 const albums = ref([])
 const loadingAlbums = ref(false)
 
@@ -541,6 +595,69 @@ function onDeleteDialogAction(confirmed) {
 	pendingDeleteResolve = null
 }
 
+async function createStackFromSelection() {
+	if (stacking.value || store.selectedAssetIds.size < 2 || !store.selectedAssetsCanEdit) return
+	stacking.value = true
+	try {
+		await createStack([...store.selectedAssetIds])
+		showSuccess(t('integration_immich', 'Stack created'))
+		store.clearSelection()
+	} catch (e) {
+		showError(t('integration_immich', 'Error creating stack: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		stacking.value = false
+	}
+}
+
+async function openTagDialog() {
+	if (!store.selectedAssetsCanEdit || tagging.value) return
+	showTagDialog.value = true
+	if (availableTags.value.length > 0) return
+	loadingTags.value = true
+	try {
+		const response = await getSearchTags()
+		availableTags.value = Array.isArray(response.data) ? response.data : []
+	} catch (e) {
+		showError(t('integration_immich', 'Error loading tags: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		loadingTags.value = false
+	}
+}
+
+async function applyTag(tagId) {
+	if (tagging.value || store.selectedAssetIds.size === 0) return
+	tagging.value = true
+	try {
+		await tagAssets([tagId], [...store.selectedAssetIds], tagMode.value === 'remove')
+		showSuccess(tagMode.value === 'remove'
+			? t('integration_immich', 'Tags removed')
+			: t('integration_immich', 'Tags added'))
+		showTagDialog.value = false
+		store.clearSelection()
+	} catch (e) {
+		showError(t('integration_immich', 'Error tagging photos: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		tagging.value = false
+	}
+}
+
+async function createTagAndApply() {
+	const name = newTagName.value.trim()
+	if (!name || creatingTag.value || tagging.value) return
+	creatingTag.value = true
+	try {
+		const response = await createTag(name)
+		const tag = response.data
+		if (tag?.id) availableTags.value = [tag, ...availableTags.value]
+		newTagName.value = ''
+		if (tag?.id) await applyTag(tag.id)
+	} catch (e) {
+		showError(t('integration_immich', 'Error creating tag: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		creatingTag.value = false
+	}
+}
+
 async function deleteSelectedAssets() {
 	if (!store.selectedAssetsCanEdit || deleting.value) return
 
@@ -699,4 +816,10 @@ async function deleteSelectedAssets() {
 	text-align: center;
 	color: var(--color-text-maxcontrast);
 }
+.tag-picker { display: flex; flex-direction: column; gap: 10px; min-width: 300px; }
+.tag-picker__mode { display: flex; gap: 8px; }
+.tag-picker__mode--active { font-weight: 700; text-decoration: underline; }
+.tag-picker__empty { color: var(--color-text-maxcontrast); }
+.tag-picker__create { display: flex; gap: 8px; margin-top: 8px; }
+.tag-picker__input { flex: 1; }
 </style>
