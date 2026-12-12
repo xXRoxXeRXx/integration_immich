@@ -7,10 +7,12 @@ import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
 import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
 import { appStorage } from '../services/storage.js'
+import { normalizeTimelineGrouping } from '../services/timelineGrouping.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
 const BUCKET_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
 const LAYOUT_STORAGE_KEY = 'grid_layout'
+const GROUPING_STORAGE_KEY = 'timeline_grouping'
 
 // The Locked Folder is read with its unlocked session (locked=1), the archive with the API key.
 const visibilityParams = visibility => visibility === 'locked'
@@ -111,6 +113,8 @@ export const useImmichStore = defineStore('immich', {
 		isSelectionMode: false,
 		// Layout preference ('grid' | 'masonry') — persisted in localStorage
 		gridLayout: appStorage.getItem(LAYOUT_STORAGE_KEY) ?? 'grid',
+		// Timeline grouping ('year' | 'month' | 'day') — persisted in localStorage
+		timelineGrouping: normalizeTimelineGrouping(appStorage.getItem(GROUPING_STORAGE_KEY) ?? 'month'),
 		// Current Immich user — used to determine album ownership
 		currentUserId: null,
 	}),
@@ -121,6 +125,11 @@ export const useImmichStore = defineStore('immich', {
 		setGridLayout(layout) {
 			this.gridLayout = layout
 			appStorage.setItem(LAYOUT_STORAGE_KEY, layout)
+		},
+
+		setTimelineGrouping(grouping) {
+			this.timelineGrouping = normalizeTimelineGrouping(grouping)
+			appStorage.setItem(GROUPING_STORAGE_KEY, this.timelineGrouping)
 		},
 
 		// ---- Timeline ----
