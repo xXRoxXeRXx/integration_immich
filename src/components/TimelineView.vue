@@ -28,9 +28,6 @@
 		     extra request: it is summed from the month buckets already loaded. -->
 		<div v-else-if="isYearOverview"
 			class="timeline-view__year-overview">
-			<div class="timeline-view__overview-bar">
-				<GroupingButtons />
-			</div>
 						<section v-if="isMainTimeline && memoryCards.length > 0" class="timeline-view__memories" aria-label="memories">
 				<div class="timeline-view__memories-head">
 					<strong>{{ t('integration_immich', 'On this day') }}</strong>
@@ -80,9 +77,6 @@
 		     card opens that month in the day view (photos grouped by day). -->
 		<div v-else-if="isMonthGrouping"
 			class="timeline-view__month-overview">
-			<div class="timeline-view__overview-bar">
-				<GroupingButtons />
-			</div>
 						<section v-if="isMainTimeline && memoryCards.length > 0" class="timeline-view__memories" aria-label="memories">
 				<div class="timeline-view__memories-head">
 					<strong>{{ t('integration_immich', 'On this day') }}</strong>
@@ -142,8 +136,7 @@
 				<span class="timeline-view__sticky-count">{{ currentBucketCount }}</span>
 				<div class="timeline-view__layout-toggle">
 					<DayLayoutButtons v-if="store.timelineGrouping === 'day'" />
-					<GroupingButtons />
-					<button
+						<button
 						class="timeline-view__layout-btn"
 						:class="{ 'timeline-view__layout-btn--active': store.gridLayout === 'grid' }"
 						:title="t('integration_immich', 'Square grid')"
@@ -268,24 +261,6 @@ import CakeIcon from 'vue-material-design-icons/CakeVariant.vue'
 
 // Small grouping switch (year / month / day) next to the layout toggle. Defined
 // here so it shares the store instance without a new file.
-const GroupingButtons = defineComponent({
-	setup() {
-		const s = useImmichStore()
-		const modes = [
-			{ value: 'year', label: t('integration_immich', 'Year'), title: t('integration_immich', 'Year overview: one card per year') },
-			{ value: 'month', label: t('integration_immich', 'Month'), title: t('integration_immich', 'Month overview: one card per month, grouped by year') },
-			{ value: 'day', label: t('integration_immich', 'Day'), title: t('integration_immich', 'Day view: photos in the timeline (default)') },
-		]
-		return () => h('div', { class: 'timeline-view__grouping' }, modes.map(mode => h('button', {
-			key: mode.value,
-			class: ['timeline-view__grouping-btn', { 'timeline-view__grouping-btn--active': s.timelineGrouping === mode.value }],
-			title: mode.title,
-			'aria-label': mode.title,
-			onClick: () => s.setTimelineGrouping(mode.value),
-		}, mode.label)))
-	},
-})
-
 // Day sub-layout switch, shown only in the day view: grouped by day with
 // headers, or all photos side by side in one flat grid.
 const DayLayoutButtons = defineComponent({
@@ -321,8 +296,10 @@ const store = useImmichStore()
 const memoryCards = ref([])
 const isMainTimeline = computed(() => !props.assetType && !props.isFavorite && !props.userId && !props.visibility)
 function memoryCardYears(memory) {
-	const y = Number(memory?.data?.year)
-	return Number.isFinite(y) && y > 0 ? Math.round(y) : null
+	const yearTaken = Number(memory?.data?.year)
+	if (!Number.isFinite(yearTaken) || yearTaken <= 0) return null
+	const yearsAgo = new Date().getFullYear() - Math.round(yearTaken)
+	return yearsAgo > 0 ? yearsAgo : null
 }
 function memoryCardTitle(memory) {
 	const years = memoryCardYears(memory)
@@ -347,7 +324,7 @@ function openMemoryCard(memory) {
 async function loadMemoryCards() {
 	if (!isMainTimeline.value) return
 	try {
-		const res = await getMemories({ for: new Date().toISOString().slice(0, 10), size: 12 })
+		const res = await getMemories({ for: new Date().toISOString().slice(0, 10), size: 30 })
 		memoryCards.value = (Array.isArray(res.data) ? res.data : []).filter(m => (m.assets || []).some(a => a?.id))
 	} catch {
 		memoryCards.value = []
@@ -767,13 +744,6 @@ function scrollToTop() {
 	margin-top: 64px;
 }
 
-/* Slim bar above the year/month overviews (the day view uses the sticky bar) */
-.timeline-view__overview-bar {
-	display: flex;
-	justify-content: flex-end;
-	align-items: center;
-	padding: 8px 16px 0;
-}
 
 .timeline-view__scroll {
 	flex: 1;
@@ -962,18 +932,16 @@ function scrollToTop() {
 	opacity: 0.15;
 }
 
-/* ---- Grouping toggle (Year / Month / Day) ---- */
+/* ---- Grouped / flat switch (day view only) ---- */
 .timeline-view__day-layout {
 	margin-right: 4px;
 }
-
 .timeline-view__grouping {
 	display: flex;
 	gap: 2px;
 	margin-left: 8px;
 	pointer-events: auto;
 }
-
 .timeline-view__grouping-btn {
 	all: unset;
 	box-sizing: border-box;
@@ -989,12 +957,10 @@ function scrollToTop() {
 	font-weight: 600;
 	transition: color 0.15s ease, background 0.15s ease;
 }
-
 .timeline-view__grouping-btn:hover {
 	color: var(--color-main-text);
 	background: var(--color-background-hover);
 }
-
 .timeline-view__grouping-btn--active {
 	color: var(--color-primary);
 	background: var(--color-primary-element-light);
@@ -1162,8 +1128,10 @@ function scrollToTop() {
 .timeline-view__memories { padding: 12px 24px 0; max-width: 1400px; }
 .timeline-view__memories-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .timeline-view__memories-link { color: var(--color-primary-element); text-decoration: none; font-weight: 600; }
-.timeline-view__memory-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.timeline-view__memory-card { all: unset; box-sizing: border-box; position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; cursor: pointer; background: var(--color-background-dark); }
+.timeline-view__memory-cards { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.timeline-view__memory-cards::-webkit-scrollbar { height: 8px; }
+.timeline-view__memory-cards::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 4px; }
+.timeline-view__memory-card { all: unset; box-sizing: border-box; position: relative; display: block; flex: 0 0 240px; width: 240px; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; cursor: pointer; background: var(--color-background-dark); scroll-snap-align: start; }
 .timeline-view__memory-card:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .timeline-view__memory-cover { width: 100%; height: 100%; object-fit: cover; display: block; }
 .timeline-view__memory-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--color-text-maxcontrast); background: var(--color-background-hover); }

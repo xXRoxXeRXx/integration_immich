@@ -46,8 +46,12 @@ const error = ref('')
 const memories = ref([])
 
 function memoryYears(memory) {
-	const year = Number(memory.data?.year)
-	return Number.isFinite(year) && year > 0 ? Math.round(year) : null
+	// Immich sends the *calendar year* of the photos (e.g. 2025), not a count.
+	// "Years ago" = this year minus that year (2026 - 2025 = 1).
+	const yearTaken = Number(memory.data?.year)
+	if (!Number.isFinite(yearTaken) || yearTaken <= 0) return null
+	const yearsAgo = new Date().getFullYear() - Math.round(yearTaken)
+	return yearsAgo > 0 ? yearsAgo : null
 }
 
 function memoryTitle(memory) {
