@@ -20,9 +20,53 @@ export function getTimeline(params = {}, signal = null) {
 	return axios.get(`${baseUrl}/timeline`, { params, signal, timeout: 65000 })
 }
 
+export function restoreTrash(ids = null) {
+	return axios.post(`${baseUrl}/trash/restore`, ids ? { ids } : {})
+}
+
+export function createStack(assetIds) {
+	return axios.post(`${baseUrl}/stacks/create`, { assetIds })
+}
+export function getStacks() {
+	return axios.get(`${baseUrl}/stacks`)
+}
+export function removeStack(id) {
+	return axios.post(`${baseUrl}/stacks/${id}/remove`, {})
+}
+export function setStackPrimary(id, primaryAssetId) {
+	return axios.post(`${baseUrl}/stacks/${id}/primary`, { primaryAssetId })
+}
+
+export function getDuplicates() {
+	return axios.get(`${baseUrl}/duplicates`)
+}
+export function resolveDuplicates(groups) {
+	return axios.post(`${baseUrl}/duplicates/resolve`, { groups })
+}
+export function dismissDuplicate(id) {
+	return axios.post(`${baseUrl}/duplicates/${id}/dismiss`, {})
+}
+
+export function getMemories(params = {}) {
+	return axios.get(`${baseUrl}/memories`, { params })
+}
+
 export function getPartners() {
 	return axios.get(`${baseUrl}/partners`)
 }
+export function getSharedPartners() {
+	return axios.get(`${baseUrl}/partners/shared-by`)
+}
+export function createPartner(sharedWithId) {
+	return axios.post(`${baseUrl}/partners/create`, { sharedWithId })
+}
+export function updatePartner(id, inTimeline) {
+	return axios.post(`${baseUrl}/partners/${id}/update`, { inTimeline })
+}
+export function removePartner(id) {
+	return axios.post(`${baseUrl}/partners/${id}/remove`, {})
+}
+
 
 export function getAlbums(params = {}) {
 	return axios.get(`${baseUrl}/albums`, { params })
@@ -92,8 +136,36 @@ export function getPersonAssets(personId) {
 	return axios.get(`${baseUrl}/people/${personId}/assets`)
 }
 
+export function renamePerson(personId, name) {
+	return axios.post(`${baseUrl}/people/${personId}/rename`, { name })
+}
+
+export function mergePeople(personId, ids) {
+	return axios.post(`${baseUrl}/people/${personId}/merge`, { ids })
+}
+
+export function reassignFaces(fromPersonId, assetId, toPersonId) {
+	return axios.post(`${baseUrl}/people/${fromPersonId}/reassign`, { assetId, toPersonId })
+}
+
 export function getPersonThumbnailUrl(personId) {
 	return generateUrl(`/apps/integration_immich/api/v1/people/${personId}/thumbnail`)
+}
+
+export function createAlbumSharedLink(albumId, options = {}) {
+	return axios.post(`${baseUrl}/albums/${albumId}/shared-link/create`, options)
+}
+export function getAlbumSharedLinks(albumId) {
+	return axios.get(`${baseUrl}/albums/${albumId}/shared-links`)
+}
+export function addUsersToAlbum(albumId, users) {
+	return axios.post(`${baseUrl}/albums/${albumId}/users/add`, { users })
+}
+export function removeUserFromAlbum(albumId, userId) {
+	return axios.post(`${baseUrl}/albums/${albumId}/users/remove`, { userId })
+}
+export function getUsers() {
+	return axios.get(`${baseUrl}/users`)
 }
 
 export function getMapMarkers() {
@@ -155,6 +227,13 @@ export function getSearchCameras() {
  *
  * @return {Promise} [{ id, value }], value = full name, e.g. "People/Ruut"
  */
+export function createTag(name) {
+	return axios.post(`${baseUrl}/tags/create`, { name })
+}
+export function tagAssets(tagIds, assetIds, remove = false) {
+	return axios.post(`${baseUrl}/tags/assets`, { tagIds, assetIds, remove })
+}
+
 export function getSearchTags() {
 	return axios.get(`${baseUrl}/search/tags`)
 }

@@ -51,9 +51,12 @@
 						</div>
 					</div>
 					<div class="albums-view__info">
-						<h3 class="albums-view__name">
+						<h3 class="albums-view__name" :title="album.albumName">
 							{{ album.albumName }}
 						</h3>
+						<p v-if="albumDescription(album)" class="albums-view__description" :title="albumDescription(album)">
+							{{ albumDescription(album) }}
+						</p>
 						<div class="albums-view__meta">
 							<span class="albums-view__count">
 								{{ n('integration_immich', '{count} photo', '{count} photos', album.assetCount || 0, { count: album.assetCount || 0 }) }}
@@ -203,6 +206,12 @@ function openAlbum(id) {
 	router.push({ name: 'album-detail', params: { id } })
 }
 
+/** Album description as Immich sends it; empty albums simply show none. */
+function albumDescription(album) {
+	const text = typeof album?.description === 'string' ? album.description.trim() : ''
+	return text
+}
+
 function openAssetPicker() {
 	if (!newAlbumName.value.trim()) return
 	showCreateDialog.value = false
@@ -347,12 +356,25 @@ onMounted(() => {
 }
 
 .albums-view__name {
-	font-size: 16px;
-	font-weight: bold;
-	margin: 0 0 4px;
+	font-size: 18px;
+	font-weight: 700;
+	line-height: 1.25;
+	margin: 0 0 2px;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.albums-view__description {
+	margin: 0 0 6px;
+	font-size: 13px;
+	line-height: 1.35;
+	color: var(--color-text-maxcontrast);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
 }
 
 .albums-view__meta {

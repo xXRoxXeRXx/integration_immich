@@ -178,6 +178,17 @@
 							<span class="ic-lb-info__val">{{ val }}</span>
 						</div>
 						<p v-if="!infoRows.length" class="ic-lb-info__empty">{{ t('integration_immich', 'No metadata available') }}</p>
+						<!-- Face correction: reassign this photo's faces from a wrong person to another person -->
+						<div v-for="person in faceAssetPeople" :key="person.id" class="ic-lb-info__row">
+							<span class="ic-lb-info__label">{{ t('integration_immich', 'Person in this photo') }}</span>
+							<span class="ic-lb-info__val">{{ person.name || t('integration_immich', 'Unknown') }}</span>
+							<select v-model="faceTargets[person.id]" :disabled="faceBusy === person.id" class="ic-lb-face-select" @click.stop>
+								<option value="">{{ t('integration_immich', 'Move face to…') }}</option>
+								<option v-for="other in facePeople.filter(o => o.id !== person.id && !o.isHidden)" :key="other.id" :value="other.id">{{ other.name || t('integration_immich', 'Unknown') }}</option>
+							</select>
+							<button type="button" class="ic-lb-face-btn" :disabled="!faceTargets[person.id] || faceBusy === person.id" @click.stop="correctFace(person)">{{ t('integration_immich', 'Move face') }}</button>
+						</div>
+						<p v-if="faceNotice" class="ic-lb-info__empty">{{ faceNotice }}</p>
 					</template>
 				</div>
 			</Transition>
@@ -249,7 +260,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useImmichStore } from '../store/immich.js'
 import { useRoute, useRouter } from 'vue-router'
-import { getPreviewUrl, getVideoUrl, getAssetInfo, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, isLockedAsset } from '../services/api.js'
+import { getPreviewUrl, getVideoUrl, getAssetInfo, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, isLockedAsset, getPeople, reassignFaces } from '../services/api.js'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { translate as t, getCanonicalLocale } from '@nextcloud/l10n'
 import { NcButton, NcDialog, NcLoadingIcon, NcListItem, NcTextField } from '@nextcloud/vue'
@@ -273,6 +284,11 @@ const albums = ref([])
 const loadingAlbums = ref(false)
 const addingToAlbum = ref(false)
 const togglingFavorite = ref(false)
+const facePeople = ref([])
+const faceTargets = ref({})
+const faceBusy = ref('')
+const faceNotice = ref('')
+const faceAssetPeople = computed(() => (currentAsset.value?.people || []).filter(p => p && p.id))
 
 // New album creation inside panel
 const creatingAlbum = ref(false)
@@ -458,6 +474,7 @@ const infoRows = computed(() => {
 })
 
 async function ensureExifInfo() {
+	loadFacePeople()
 	const asset = currentAsset.value
 	if (!asset || asset.exifInfo || fetchingInfo.value) return
 	fetchingInfo.value = true
@@ -474,6 +491,33 @@ async function ensureExifInfo() {
 	} finally {
 		fetchingInfo.value = false
 	}
+}
+
+async function correctFace(person) {
+	const asset = currentAsset.value
+	const toPersonId = faceTargets.value[person.id]
+	if (!asset || !toPersonId || faceBusy.value) return
+	faceBusy.value = person.id
+	faceNotice.value = ''
+	try {
+		await reassignFaces(person.id, asset.id, toPersonId)
+		const fresh = await getAssetInfo(asset.id, isLockedAsset(asset))
+		if (fresh.data) store.patchLightboxAsset(currentIndex.value, { ...asset, ...fresh.data })
+		faceNotice.value = t('integration_immich', 'Face moved.')
+		delete faceTargets.value[person.id]
+	} catch (e) {
+		faceNotice.value = e.response?.data?.error || e.message || t('integration_immich', 'Moving the face failed.')
+	} finally {
+		faceBusy.value = ''
+	}
+}
+
+async function loadFacePeople() {
+	if (facePeople.value.length > 0) return
+	try {
+		const response = await getPeople()
+		facePeople.value = Array.isArray(response.data) ? response.data : []
+	} catch (e) { /* dropdown stays empty; error surfaces on move attempt */ }
 }
 
 async function downloadCurrent() {
@@ -1109,4 +1153,7 @@ watch([() => store.lightbox.visible, currentIndex], ([visible]) => {
 .ic-lb-album-panel__new-form {
 	padding: 4px 20px 14px;
 }
+.ic-lb-face-select { margin-top: 6px; max-width: 100%; }
+.ic-lb-face-btn { margin-top: 6px; cursor: pointer; }
+.ic-lb-face-btn:disabled { opacity: .5; cursor: default; }
 </style>
