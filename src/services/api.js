@@ -60,6 +60,16 @@ export function deleteLibrary(id) {
 	return axios.post(`${baseUrl}/libraries/${id}/remove`, {})
 }
 
+export function getJobQueues() {
+	return axios.get(`${baseUrl}/jobs`)
+}
+export function createManualJob(name) {
+	return axios.post(`${baseUrl}/jobs/create`, { name })
+}
+export function getManualJobNames() {
+	return axios.get(`${baseUrl}/jobs/names`)
+}
+
 export function getMemories(params = {}) {
 	return axios.get(`${baseUrl}/memories`, { params })
 }

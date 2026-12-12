@@ -867,6 +867,16 @@ class ImmichService {
         return $this->request('DELETE', '/libraries/' . $id, []);
     }
 
+    // ---- Jobs / queues ----
+
+    public function getJobQueues(): array {
+        return $this->request('GET', '/jobs', []);
+    }
+
+    public function createManualJob(string $name): array {
+        return $this->request('POST', '/jobs', ['body' => ['name' => $name]]);
+    }
+
     // ---- Map ----
 
     public function getMapMarkers(): array {

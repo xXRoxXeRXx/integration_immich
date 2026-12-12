@@ -124,6 +124,13 @@
 					<FolderOutlineIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Jobs')"
+				:to="{ name: 'jobs' }"
+				:active="$route.name === 'jobs'">
+				<template #icon>
+					<CogIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Explore')"
 				:to="{ name: 'explore' }"
 				:active="$route.name === 'explore' || $route.name === 'place-detail'">

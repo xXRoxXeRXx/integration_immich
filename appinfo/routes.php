@@ -55,6 +55,9 @@ return [
         ['name' => 'assets#explore',         'url' => '/api/v1/explore',                     'verb' => 'GET'],
 
         // Albums
+        ['name' => 'jobs#index', 'url' => '/api/v1/jobs', 'verb' => 'GET'],
+        ['name' => 'jobs#create', 'url' => '/api/v1/jobs/create', 'verb' => 'POST'],
+        ['name' => 'jobs#jobNames', 'url' => '/api/v1/jobs/names', 'verb' => 'GET'],
         ['name' => 'libraries#index', 'url' => '/api/v1/libraries', 'verb' => 'GET'],
         ['name' => 'libraries#create', 'url' => '/api/v1/libraries/create', 'verb' => 'POST'],
         ['name' => 'libraries#scan', 'url' => '/api/v1/libraries/{id}/scan', 'verb' => 'POST'],
