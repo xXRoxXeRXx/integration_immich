@@ -433,13 +433,16 @@ class ImmichService {
         return $this->request('GET', '/partners', ['query' => ['direction' => 'shared-with']]);
     }
 
-    private function buildTimelineQuery(?string $personId, ?string $albumId, bool $isFavorite, ?string $userId, bool $withPartners, string $visibility, ?string $timeBucket = null): array {
+    private function buildTimelineQuery(?string $personId, ?string $albumId, bool $isFavorite, ?string $userId, bool $withPartners, string $visibility, ?string $timeBucket = null, bool $isTrashed = false): array {
         // Immich's current timeline API infers bucket grouping and rejects the legacy `size` query parameter.
         $query = [];
         if ($timeBucket !== null) {
             $query['timeBucket'] = $timeBucket;
         }
         $query['visibility'] = $visibility;
+        if ($isTrashed) {
+            $query['isTrashed'] = 'true';
+        }
         $query['withStacked'] = 'true';
 
         if ($personId !== null && $personId !== '') {
@@ -473,18 +476,18 @@ class ImmichService {
         return $query;
     }
 
-    public function getTimelineBuckets(string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline'): array {
-        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility);
+    public function getTimelineBuckets(string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline', bool $isTrashed = false): array {
+        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility, null, $isTrashed);
         return $this->request('GET', '/timeline/buckets', ['query' => $query]);
     }
 
-    public function getTimelineBucket(string $timeBucket, string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline'): array {
+    public function getTimelineBucket(string $timeBucket, string $size = 'MONTH', ?string $personId = null, ?string $albumId = null, ?string $assetType = null, bool $isFavorite = false, ?string $userId = null, bool $withPartners = false, string $visibility = 'timeline', bool $isTrashed = false): array {
         // Immich v2 requires ISO-8601 format (YYYY-MM-DDTHH:MM:SS.000Z) for timeBucket.
         // Older API responses returned short dates (YYYY-MM-DD); normalize them here.
         if (strlen($timeBucket) === 10) {
             $timeBucket .= 'T00:00:00.000Z';
         }
-        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility, $timeBucket);
+        $query = $this->buildTimelineQuery($personId, $albumId, $isFavorite, $userId, $withPartners, $visibility, $timeBucket, $isTrashed);
         $raw = $this->request('GET', '/timeline/bucket', ['query' => $query]);
 
         // Debug: log the asset count returned by Immich so we can diagnose empty-bucket issues.
@@ -765,6 +768,16 @@ class ImmichService {
     public function getUsers(): array {
         $result = $this->request('GET', '/users');
         return is_array($result) ? $result : [];
+    }
+
+    // ---- Trash ----
+
+    public function restoreAssets(array $ids): array {
+        return $this->request('POST', '/trash/restore/assets', ['body' => ['ids' => $ids]]);
+    }
+
+    public function restoreAllTrash(): array {
+        return $this->request('POST', '/trash/restore', []);
     }
 
     // ---- Map ----

@@ -16,6 +16,7 @@ import FoldersView from '../components/FoldersView.vue'
 import PartnersView from '../components/PartnersView.vue'
 import LockedFolderView from '../components/LockedFolderView.vue'
 import MemoriesView from '../components/MemoriesView.vue'
+import TrashView from '../components/TrashView.vue'
 
 const routes = [
 	{ path: '/', name: 'timeline', component: TimelineView },
@@ -43,6 +44,7 @@ const routes = [
 	{ path: '/folders', name: 'folders', component: FoldersView },
 	{ path: '/partners', name: 'partners', component: PartnersView },
 	{ path: '/memories', name: 'memories', component: MemoriesView },
+	{ path: '/trash', name: 'trash', component: TrashView },
 	{ path: '/partners/:id', name: 'partner-detail', component: TimelineView, props: route => ({ userId: route.params.id }) },
 ]
 
