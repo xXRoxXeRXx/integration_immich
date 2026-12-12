@@ -4,14 +4,6 @@
 -->
 <template>
 	<div class="timeline-view">
-		<!-- Grouping switch: always visible above the timeline views when
-		     photos exist, so Year/Month/Day can be changed from anywhere
-		     (including the year cards). -->
-		<div v-if="buckets.length > 0 && !store.error" class="timeline-view__grouping-bar">
-			<DayLayoutButtons v-if="store.timelineGrouping === 'day'" />
-			<GroupingButtons />
-		</div>
-
 		<NcEmptyContent v-if="store.error"
 			:name="t('integration_immich', 'Error')"
 			:description="store.error">
@@ -36,6 +28,9 @@
 		     extra request: it is summed from the month buckets already loaded. -->
 		<div v-else-if="isYearOverview"
 			class="timeline-view__year-overview">
+			<div class="timeline-view__overview-bar">
+				<GroupingButtons />
+			</div>
 			<div class="timeline-view__year-cards">
 				<article v-for="row in yearSummary" :key="row.year" class="timeline-view__year-card">
 					<button class="timeline-view__year-cover"
@@ -67,6 +62,9 @@
 		     card opens that month in the day view (photos grouped by day). -->
 		<div v-else-if="isMonthGrouping"
 			class="timeline-view__month-overview">
+			<div class="timeline-view__overview-bar">
+				<GroupingButtons />
+			</div>
 			<section v-for="row in yearSummary" :key="row.year" class="timeline-view__month-year">
 				<h2 class="timeline-view__month-year-title">{{ row.year }}</h2>
 				<div class="timeline-view__month-cards">
@@ -100,6 +98,8 @@
 				<span class="timeline-view__sticky-label">{{ currentBucketLabel }}</span>
 				<span class="timeline-view__sticky-count">{{ currentBucketCount }}</span>
 				<div class="timeline-view__layout-toggle">
+					<DayLayoutButtons v-if="store.timelineGrouping === 'day'" />
+					<GroupingButtons />
 					<button
 						class="timeline-view__layout-btn"
 						:class="{ 'timeline-view__layout-btn--active': store.gridLayout === 'grid' }"
@@ -641,13 +641,11 @@ function scrollToTop() {
 	margin-top: 64px;
 }
 
-/* Grouping bar (Year / Month / Day) above all timeline views */
-.timeline-view__grouping-bar {
+/* Slim bar above the year/month overviews (the day view uses the sticky bar) */
+.timeline-view__overview-bar {
 	display: flex;
 	justify-content: flex-end;
 	align-items: center;
-	gap: 8px;
-	flex-wrap: wrap;
 	padding: 8px 16px 0;
 }
 
@@ -839,10 +837,6 @@ function scrollToTop() {
 }
 
 /* ---- Grouping toggle (Year / Month / Day) ---- */
-.timeline-view__grouping-bar .timeline-view__grouping {
-	margin-left: 0;
-}
-
 .timeline-view__day-layout {
 	margin-right: 4px;
 }
