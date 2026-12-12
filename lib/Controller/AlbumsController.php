@@ -250,4 +250,99 @@ class AlbumsController extends Controller {
             return $this->errorResponse('album thumbnail', $e);
         }
     }
+
+    #[NoAdminRequired]
+    public function createSharedLink(string $id): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid album ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        $allowDownload = $this->request->getParam('allowDownload', true) !== false && $this->request->getParam('allowDownload', true) !== 'false';
+        $allowUpload = $this->request->getParam('allowUpload', false) === true || $this->request->getParam('allowUpload', false) === 'true';
+        $showMetadata = $this->request->getParam('showMetadata', true) !== false && $this->request->getParam('showMetadata', true) !== 'false';
+        try {
+            return new JSONResponse($this->immichService->createAlbumSharedLink($id, $allowDownload, $allowUpload, $showMetadata), Http::STATUS_CREATED);
+        } catch (\Exception $e) {
+            return $this->errorResponse('album shared link create', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function sharedLinks(string $id): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid album ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->getAlbumSharedLinks($id));
+        } catch (\Exception $e) {
+            return $this->errorResponse('album shared links', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function addUsers(string $id): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid album ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        $users = $this->request->getParam('users', []);
+        if (!is_array($users) || $users === []) {
+            return new JSONResponse(['error' => 'users must be a non-empty array'], Http::STATUS_BAD_REQUEST);
+        }
+        $albumUsers = [];
+        foreach ($users as $user) {
+            $userId = is_array($user) ? (string)($user['userId'] ?? '') : (string)$user;
+            $role = is_array($user) ? (string)($user['role'] ?? 'viewer') : 'viewer';
+            if (!preg_match(ImmichService::UUID_PATTERN, $userId) || !in_array($role, ['viewer', 'editor'], true)) {
+                return new JSONResponse(['error' => 'Invalid user ID or role'], Http::STATUS_BAD_REQUEST);
+            }
+            $albumUsers[] = ['userId' => $userId, 'role' => $role];
+        }
+        try {
+            return new JSONResponse($this->immichService->addAlbumUsers($id, $albumUsers));
+        } catch (\Exception $e) {
+            return $this->errorResponse('album share', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function removeUser(string $id): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid album ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        $userId = (string)$this->request->getParam('userId', '');
+        if (!preg_match(ImmichService::UUID_PATTERN, $userId)) {
+            return new JSONResponse(['error' => 'Invalid user ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            $this->immichService->removeAlbumUser($id, $userId);
+            return new JSONResponse(['success' => true]);
+        } catch (\Exception $e) {
+            return $this->errorResponse('album unshare', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function users(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        try {
+            return new JSONResponse($this->immichService->getUsers());
+        } catch (\Exception $e) {
+            return $this->errorResponse('users list', $e);
+        }
+    }
 }
