@@ -31,6 +31,19 @@ export function getMemories(params = {}) {
 export function getPartners() {
 	return axios.get(`${baseUrl}/partners`)
 }
+export function getSharedPartners() {
+	return axios.get(`${baseUrl}/partners/shared-by`)
+}
+export function createPartner(sharedWithId) {
+	return axios.post(`${baseUrl}/partners/create`, { sharedWithId })
+}
+export function updatePartner(id, inTimeline) {
+	return axios.post(`${baseUrl}/partners/${id}/update`, { inTimeline })
+}
+export function removePartner(id) {
+	return axios.post(`${baseUrl}/partners/${id}/remove`, {})
+}
+
 
 export function getAlbums(params = {}) {
 	return axios.get(`${baseUrl}/albums`, { params })

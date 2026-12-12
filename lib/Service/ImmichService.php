@@ -433,6 +433,22 @@ class ImmichService {
         return $this->request('GET', '/partners', ['query' => ['direction' => 'shared-with']]);
     }
 
+    public function getSharedWithPartners(): array {
+        return $this->request('GET', '/partners', ['query' => ['direction' => 'shared-by']]);
+    }
+
+    public function createPartner(string $sharedWithId): array {
+        return $this->request('POST', '/partners', ['body' => ['sharedWithId' => $sharedWithId]]);
+    }
+
+    public function updatePartner(string $id, bool $inTimeline): array {
+        return $this->request('PUT', '/partners/' . $id, ['body' => ['inTimeline' => $inTimeline]]);
+    }
+
+    public function removePartner(string $id): array {
+        return $this->request('DELETE', '/partners/' . $id, []);
+    }
+
     private function buildTimelineQuery(?string $personId, ?string $albumId, bool $isFavorite, ?string $userId, bool $withPartners, string $visibility, ?string $timeBucket = null, bool $isTrashed = false): array {
         // Immich's current timeline API infers bucket grouping and rejects the legacy `size` query parameter.
         $query = [];

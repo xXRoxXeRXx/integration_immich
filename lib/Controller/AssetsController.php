@@ -199,6 +199,68 @@ class AssetsController extends Controller {
     }
 
     #[NoAdminRequired]
+    public function sharedPartners(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        try {
+            return new JSONResponse($this->immichService->getSharedWithPartners());
+        } catch (\Exception $e) {
+            return $this->errorResponse('shared partners', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function createPartner(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $sharedWithId = $this->request->getParam('sharedWithId');
+        if (!is_string($sharedWithId) || !preg_match(ImmichService::UUID_PATTERN, $sharedWithId)) {
+            return new JSONResponse(['error' => 'sharedWithId must be a UUID'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->createPartner($sharedWithId), Http::STATUS_CREATED);
+        } catch (\Exception $e) {
+            return $this->errorResponse('partner create', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function updatePartner(string $id): JSONResponse {
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid partner ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $inTimeline = $this->request->getParam('inTimeline');
+        if ($inTimeline !== true && $inTimeline !== false && $inTimeline !== 'true' && $inTimeline !== 'false') {
+            return new JSONResponse(['error' => 'inTimeline must be a boolean'], Http::STATUS_BAD_REQUEST);
+        }
+        try {
+            return new JSONResponse($this->immichService->updatePartner($id, $inTimeline === true || $inTimeline === 'true'));
+        } catch (\Exception $e) {
+            return $this->errorResponse('partner update', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function removePartner(string $id): JSONResponse {
+        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+            return new JSONResponse(['error' => 'Invalid partner ID format'], Http::STATUS_BAD_REQUEST);
+        }
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        try {
+            return new JSONResponse($this->immichService->removePartner($id));
+        } catch (\Exception $e) {
+            return $this->errorResponse('partner remove', $e);
+        }
+    }
+
+    #[NoAdminRequired]
     #[NoCSRFRequired]
     public function show(string $id): JSONResponse {
         if (!$this->immichService->isConfigured()) {
