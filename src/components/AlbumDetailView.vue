@@ -63,7 +63,9 @@
 						</NcActions>
 					</div>
 				</div>
-				<!-- Photo count + layout toggle below breadcrumb -->
+				<!-- Title, description and meta below the breadcrumb row -->
+				<h1 class="album-detail__title">{{ currentAlbumDetails.albumName }}</h1>
+				<p v-if="albumDescription" class="album-detail__description">{{ albumDescription }}</p>
 				<div class="album-detail__meta-row">
 					<span class="album-detail__count">
 						{{ n('integration_immich', '{count} photo', '{count} photos', totalCount, { count: totalCount }) }}
@@ -233,6 +235,12 @@ const renaming = ref(false)
 const currentAlbumDetails = computed(() =>
 	store.currentAlbumDetailId === props.id ? store.currentAlbum : null,
 )
+
+/** Album description as Immich sends it; empty string hides the paragraph. */
+const albumDescription = computed(() => {
+	const text = currentAlbumDetails.value?.description
+	return typeof text === 'string' ? text.trim() : ''
+})
 
 /**
  * The current Immich user's role in this album.
@@ -495,6 +503,24 @@ onBeforeUnmount(() => {
 	display: flex;
 	align-items: center;
 	gap: 8px;
+}
+
+.album-detail__title {
+	font-size: 24px;
+	font-weight: 700;
+	line-height: 1.2;
+	margin: 10px 0 2px;
+	overflow-wrap: anywhere;
+}
+
+.album-detail__description {
+	margin: 0 0 6px;
+	font-size: 14px;
+	line-height: 1.45;
+	color: var(--color-text-maxcontrast);
+	max-width: 760px;
+	overflow-wrap: anywhere;
+	white-space: pre-line;
 }
 
 .album-detail__count {
