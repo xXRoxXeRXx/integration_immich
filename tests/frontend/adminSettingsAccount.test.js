@@ -77,6 +77,28 @@ describe('Settings: sign-in with the Immich account', () => {
 		expect(wrapper.text()).toContain('Signed in to Immich as anna@example.org.')
 	})
 
+	it.each([
+		['the label the Immich admin set', 'Login with Authentik', 'Login with Authentik'],
+		['its own label when Immich sets none', '', 'Sign in with single sign-on'],
+	])('labels the single sign-on button with %s', async (_case, oauthButtonText, label) => {
+		initialState.value = { server_url: 'https://photos.example.com', api_key_set: false }
+		apiMocks.getAccountFeatures.mockResolvedValue({ data: { passwordLogin: true, oauth: true, oauthButtonText } })
+		const wrapper = mount(AdminSettings)
+		await flushPromises()
+
+		vi.useFakeTimers()
+		try {
+			await wrapper.findAll('.choice').find(choice => choice.text() === 'Immich account').trigger('click')
+			await vi.advanceTimersByTimeAsync(500)
+		} finally {
+			vi.useRealTimers()
+		}
+		await flushPromises()
+
+		const buttons = wrapper.findAll('button').map(button => button.text())
+		expect(buttons).toContain(label)
+	})
+
 	it('shows the choice again after signing out', async () => {
 		initialState.value = signedIn
 		apiMocks.accountSignOut.mockResolvedValue({ data: { email: '' } })

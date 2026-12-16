@@ -60,10 +60,13 @@ class AccountController extends Controller {
     #[NoAdminRequired]
     public function features(): JSONResponse {
         try {
-            $features = $this->server()->getServerFeatures();
+            $server = $this->server();
+            $features = $server->getServerFeatures();
+            $oauth = ($features['oauth'] ?? false) === true;
             return new JSONResponse([
                 'passwordLogin' => ($features['passwordLogin'] ?? false) === true,
-                'oauth' => ($features['oauth'] ?? false) === true,
+                'oauth' => $oauth,
+                'oauthButtonText' => $oauth ? $server->getOAuthButtonText() : '',
                 'callbackUrl' => $this->urlGenerator->linkToRouteAbsolute(Application::APP_ID . '.locked.oauthCallback'),
             ]);
         } catch (\InvalidArgumentException $e) {

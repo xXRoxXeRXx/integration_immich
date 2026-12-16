@@ -130,9 +130,11 @@ class LockedController extends Controller {
         }
         try {
             $features = $this->immichService->getServerFeatures();
+            $oauth = ($features['oauth'] ?? false) === true;
             $state = [
                 'passwordLogin' => ($features['passwordLogin'] ?? false) === true,
-                'oauth' => ($features['oauth'] ?? false) === true,
+                'oauth' => $oauth,
+                'oauthButtonText' => $oauth ? $this->immichService->getOAuthButtonText() : '',
                 'callbackUrl' => $this->callbackUrl(),
                 'account' => $this->immichService->usesAccount(),
                 'signedIn' => false,

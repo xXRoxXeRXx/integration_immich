@@ -1447,6 +1447,23 @@ class ImmichService {
         return $this->request('GET', '/server/features', ['anonymous' => true]);
     }
 
+    /**
+     * The label the Immich admin gave the OAuth button (e.g. "Login with Authentik"), or '' when
+     * none is set or the server's config cannot be read: the sign-in then keeps its own label.
+     */
+    public function getOAuthButtonText(): string {
+        try {
+            $config = $this->request('GET', '/server/config', ['anonymous' => true]);
+        } catch (\Exception $e) {
+            $this->logger->warning('Immich server config could not be read: ' . $e->getMessage(), [
+                'app' => Application::APP_ID,
+            ]);
+            return '';
+        }
+        $text = $config['oauthButtonText'] ?? '';
+        return is_string($text) ? trim($text) : '';
+    }
+
     /** Signs in with e-mail and password; the new session's token. */
     public function login(string $email, string $password): string {
         $result = $this->request('POST', '/auth/login', [

@@ -77,7 +77,7 @@
 				</form>
 				<template v-if="status.oauth">
 					<NcButton :variant="status.passwordLogin ? 'secondary' : 'primary'" :disabled="busy" @click="signInWithOAuth">
-						{{ t('integration_immich', 'Sign in with single sign-on') }}
+						{{ status.oauthButtonText || t('integration_immich', 'Sign in with single sign-on') }}
 					</NcButton>
 					<p v-if="waitingForOAuth">
 						{{ t('integration_immich', 'Finish the sign-in in the window that opened.') }}

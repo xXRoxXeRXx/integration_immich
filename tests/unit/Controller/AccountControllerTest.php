@@ -63,12 +63,24 @@ class AccountControllerTest extends TestCase {
 	public function testFeaturesOfTheServerInTheForm(): void {
 		$this->params = ['server_url' => self::SERVER];
 		$this->server->method('getServerFeatures')->willReturn(['passwordLogin' => false, 'oauth' => true]);
+		$this->server->method('getOAuthButtonText')->willReturn('Login with Authentik');
 
 		$data = $this->controller->features()->getData();
 
 		$this->assertFalse($data['passwordLogin']);
 		$this->assertTrue($data['oauth']);
+		$this->assertSame('Login with Authentik', $data['oauthButtonText']);
 		$this->assertSame(self::CALLBACK, $data['callbackUrl']);
+	}
+
+	public function testFeaturesWithoutOAuthSkipTheButtonText(): void {
+		$this->params = ['server_url' => self::SERVER];
+		$this->server->method('getServerFeatures')->willReturn(['passwordLogin' => true, 'oauth' => false]);
+		$this->server->expects($this->never())->method('getOAuthButtonText');
+
+		$data = $this->controller->features()->getData();
+
+		$this->assertSame('', $data['oauthButtonText']);
 	}
 
 	public function testLoginStoresTheSessionForTheServer(): void {

@@ -1189,4 +1189,27 @@ class ImmichServiceTest extends TestCase {
 
 		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $this->serviceWithClient($client, [], $cache)->getCameras());
 	}
+
+	public function testOAuthButtonTextComesFromTheServerConfig(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())->method('get')
+			->with('https://photos.example.com/api/server/config', $this->anything())
+			->willReturn($this->okResponse('{"oauthButtonText":"  Login with Authentik  "}'));
+
+		$this->assertSame('Login with Authentik', $this->serviceWithClient($client)->getOAuthButtonText());
+	}
+
+	public function testOAuthButtonTextIsEmptyWhenTheConfigCannotBeRead(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willThrowException(new \Exception('Connection refused'));
+
+		$this->assertSame('', $this->serviceWithClient($client)->getOAuthButtonText());
+	}
+
+	public function testOAuthButtonTextIsEmptyWhenTheServerSetsNone(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('{"loginPageMessage":""}'));
+
+		$this->assertSame('', $this->serviceWithClient($client)->getOAuthButtonText());
+	}
 }

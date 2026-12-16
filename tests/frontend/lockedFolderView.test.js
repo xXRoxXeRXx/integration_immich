@@ -110,6 +110,16 @@ describe('Locked Folder view', () => {
 		expect(store.lightbox.visible).toBe(false)
 	})
 
+	it.each([
+		['Login with Authentik', 'Login with Authentik'],
+		['', 'Sign in with single sign-on'],
+	])('labels the single sign-on button "%s" as "%s"', async (oauthButtonText, label) => {
+		apiMocks.getLockedStatus.mockResolvedValue({ data: { signedIn: false, passwordLogin: true, oauth: true, oauthButtonText } })
+		await mountView()
+
+		expect(wrapper.text()).toContain(label)
+	})
+
 	it('asks only for the PIN when signed in with the account in the settings', async () => {
 		apiMocks.getLockedStatus.mockResolvedValue({ data: { ...locked.data, account: true } })
 		await mountView()
