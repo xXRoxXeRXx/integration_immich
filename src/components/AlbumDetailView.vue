@@ -192,6 +192,7 @@ import { showSuccess, showError } from '@nextcloud/dialogs'
 import { useImmichStore } from '../store/immich.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
+import { formatTimeBucket as formatBucketDate } from '../services/timeBuckets.js'
 import { addAssetsToAlbum as apiAddAssetsToAlbum, renameAlbum as apiRenameAlbum } from '../services/api.js'
 import {
 	estimateGridBucketHeight,
@@ -387,11 +388,6 @@ function openLightboxFromBucket(localIdx, bucketIndex) {
 		bucket => bucket.timeBucket,
 	)
 	store.openLightbox(assets, index)
-}
-
-function formatBucketDate(timeBucket) {
-	const date = new Date(timeBucket)
-	return date.toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
 }
 
 function goBack() {

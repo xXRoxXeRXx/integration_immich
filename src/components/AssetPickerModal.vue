@@ -109,6 +109,7 @@ import { getTimeline, getThumbnailUrl } from '../services/api.js'
 import { logger } from '../services/logger.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
+import { formatTimeBucket as formatBucket } from '../services/timeBuckets.js'
 import {
 	getBucketIndexAtOffset,
 	getCumulativeOffsets,
@@ -223,10 +224,6 @@ function evict() {
 }
 
 // --- Date label ---
-function formatBucket(timeBucket) {
-	return new Date(timeBucket).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
-}
-
 const currentBucketIndex = computed(() => {
 	return getBucketIndexAtOffset(bucketOffsets.value, scrollTop.value)
 })
