@@ -29,6 +29,10 @@
 			ref="scrollContainer"
 			class="timeline-view__scroll"
 			@scroll="onScroll">
+			<!-- Memories of the day, above the buckets: its height is part of contentOffset -->
+			<div v-if="isMainTimeline" ref="memories">
+				<MemoriesStrip />
+			</div>
 			<!-- Sticky date overlay -->
 			<div ref="stickyDate" class="timeline-view__sticky-date">
 				<span class="timeline-view__sticky-label">{{ currentBucketLabel }}</span>
@@ -118,6 +122,7 @@ import {
 	getWindowPriority,
 	getVirtualWindowIndices,
 } from '../services/virtualScrollGeometry.js'
+import MemoriesStrip from './MemoriesStrip.vue'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
@@ -172,6 +177,8 @@ function getDatasetId() {
 scheduler.setDataset(getDatasetId())
 const loadingSet = scheduler.loadingKeys
 const stickyDate = ref(null)
+const memories = ref(null)
+const isMainTimeline = computed(() => getDatasetId() === 'timeline')
 
 const {
 	scrollContainer,
@@ -179,12 +186,13 @@ const {
 	viewportHeight,
 	containerWidth,
 	viewportWidth,
-	stickyOffset,
+	contentOffset,
 	onScroll,
 	resetScroll,
 } = useVirtualScroll({
 	onLargeScrollJump: () => scheduler.setVisibleKeys([]),
 	stickyElement: stickyDate,
+	leadingElement: memories,
 })
 
 // --- Layout toggle ---
@@ -222,7 +230,7 @@ const windowIndices = computed(() => getVirtualWindowIndices(
 	scrollTop.value,
 	viewportHeight.value,
 	800,
-	stickyOffset.value,
+	contentOffset.value,
 ))
 
 // --- Fetch/unload helpers depending on assetType / isFavorite ---
@@ -333,7 +341,7 @@ async function selectBucket(index) {
 
 const currentBucketIndex = computed(() => {
 	if (buckets.value.length === 0) return 0
-	return getBucketIndexAtOffset(bucketOffsets.value, scrollTop.value, stickyOffset.value)
+	return getBucketIndexAtOffset(bucketOffsets.value, scrollTop.value, contentOffset.value)
 })
 
 const currentBucketLabel = computed(() => {

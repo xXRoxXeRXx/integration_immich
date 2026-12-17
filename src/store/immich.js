@@ -81,6 +81,8 @@ export const useImmichStore = defineStore('immich', {
 		placeAssets: [],
 		// Memories of the day, each with its assets
 		memories: [],
+		// The day they were loaded for (YYYY-MM-DD)
+		memoriesDay: null,
 		currentPlaceField: null,
 		currentPlaceValue: null,
 		// Smart (free-text) search — full asset objects, ranked by similarity
@@ -431,6 +433,7 @@ export const useImmichStore = defineStore('immich', {
 			this.timelineAssets = {}
 			this.filteredBuckets = { IMAGE: [], VIDEO: [] }
 			this.filteredAssets = { IMAGE: {}, VIDEO: {} }
+			this.memoriesDay = null
 			this.invalidateFavoriteCache()
 			for (const visibility of Object.keys(this.visibilityBuckets)) {
 				this.visibilityBuckets[visibility] = []
@@ -631,6 +634,20 @@ export const useImmichStore = defineStore('immich', {
 			this.memories = (Array.isArray(response.data) ? response.data : [])
 				.filter(memory => memory.assets?.length > 0)
 				.map(memory => ({ ...memory, assets: memory.assets.map(withIsImage) }))
+			this.memoriesDay = date
+		},
+
+		// For the strip above the timeline: loads the memories once per day. A failure only
+		// leaves the strip out; the memories view tells what is wrong.
+		async ensureMemories(date) {
+			if (this.memoriesDay === date) return
+			try {
+				await this.fetchMemories(date)
+			} catch (e) {
+				this.memories = []
+				// Without the permission, asking again on each visit would not help
+				if (e.response?.status === 403) this.memoriesDay = date
+			}
 		},
 
 		// ---- Place detail ----

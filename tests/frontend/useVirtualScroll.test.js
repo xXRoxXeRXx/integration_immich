@@ -125,4 +125,25 @@ describe('useVirtualScroll', () => {
 		expect(cancelAnimationFrame).toHaveBeenCalledWith(pendingId)
 		expect(resizeObserver.disconnect).toHaveBeenCalled()
 	})
+
+	it('adds the height of an element above the buckets, also when it appears later', async () => {
+		const leading = document.createElement('div')
+		let height = 0
+		Object.defineProperty(leading, 'offsetHeight', { get: () => height })
+		let scroll
+		const other = mount(defineComponent({
+			setup() {
+				scroll = useVirtualScroll({ leadingElement: ref(leading) })
+				return { scrollContainer: scroll.scrollContainer }
+			},
+			template: '<div ref="scrollContainer" />',
+		}))
+		await nextTick()
+		expect(scroll.contentOffset.value).toBe(0)
+
+		height = 174
+		resizeObserver.resize(leading, 800, height)
+		expect(scroll.contentOffset.value).toBe(174)
+		other.unmount()
+	})
 })

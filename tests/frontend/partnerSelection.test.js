@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiMocks = vi.hoisted(() => ({
 	getTimeline: vi.fn(),
+	getMemories: vi.fn(),
 	getThumbnailUrl: vi.fn(() => '/thumbnail'),
 	getPartners: vi.fn(),
 	getAlbums: vi.fn(),
@@ -69,7 +70,7 @@ vi.mock('../../src/composables/useVirtualScroll.js', () => ({
 		viewportHeight: ref(600),
 		containerWidth: ref(0),
 		viewportWidth: ref(1024),
-		stickyOffset: ref(0),
+		contentOffset: ref(0),
 		onScroll: vi.fn(),
 		resetScroll: vi.fn(),
 	}),

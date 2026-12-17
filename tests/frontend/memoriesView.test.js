@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const apiMocks = vi.hoisted(() => ({ getMemories: vi.fn() }))
+const apiMocks = vi.hoisted(() => ({ getMemories: vi.fn(), getThumbnailUrl: id => `/thumb/${id}` }))
 
 vi.mock('../../src/services/api.js', () => apiMocks)
 vi.mock('@nextcloud/initial-state', () => ({ loadState: () => ({}) }))
@@ -22,6 +22,7 @@ vi.mock('@nextcloud/vue', () => ({
 	NcLoadingIcon: { template: '<i />' },
 }))
 
+import MemoriesStrip from '../../src/components/MemoriesStrip.vue'
 import MemoriesView from '../../src/components/MemoriesView.vue'
 import { useImmichStore } from '../../src/store/immich.js'
 
@@ -91,5 +92,47 @@ describe('memories in the store', () => {
 		expect(store.memories[0].assets.map(a => a.id)).toEqual(['b'])
 		store.removeAssetFromAllCaches('b')
 		expect(store.memories).toEqual([])
+	})
+})
+
+describe('memories strip above the timeline', () => {
+	const mountStrip = async () => {
+		const wrapper = mount(MemoriesStrip)
+		await flushPromises()
+		return wrapper
+	}
+
+	it('shows a card per memory that opens its photos', async () => {
+		apiMocks.getMemories.mockResolvedValue({ data: [memory('m1', 2025, [{ id: 'a' }, { id: 'b' }]), memory('m2', 2021, [{ id: 'c' }])] })
+		const cards = (await mountStrip()).findAll('button')
+		expect(cards.map(card => card.text())).toEqual(['1 year ago', '5 years ago'])
+		await cards[0].trigger('click')
+		expect(store.lightbox.assets.map(a => a.id)).toEqual(['a', 'b'])
+	})
+
+	it('loads once per day, and again after assets moved', async () => {
+		apiMocks.getMemories.mockResolvedValue({ data: [] })
+		await mountStrip()
+		const wrapper = await mountStrip()
+		expect(apiMocks.getMemories).toHaveBeenCalledOnce()
+		wrapper.unmount()
+
+		store.trashRestored()
+		await mountStrip()
+		expect(apiMocks.getMemories.mock.calls.length).toBeGreaterThan(1)
+
+		vi.setSystemTime(new Date(2026, 11, 18))
+		await mountStrip()
+		expect(apiMocks.getMemories).toHaveBeenLastCalledWith('2026-12-18')
+	})
+
+	it('stays away on errors, asking again unless the permission is missing', async () => {
+		apiMocks.getMemories.mockRejectedValueOnce(new Error('offline'))
+		expect((await mountStrip()).find('section').exists()).toBe(false)
+		apiMocks.getMemories.mockRejectedValueOnce({ response: { status: 403 } })
+		await mountStrip()
+		await mountStrip()
+		expect(apiMocks.getMemories).toHaveBeenCalledTimes(2)
+		expect(store.error).toBeNull()
 	})
 })

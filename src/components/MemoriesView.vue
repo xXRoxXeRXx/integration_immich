@@ -25,8 +25,8 @@
 		<template v-else>
 			<section v-for="memory in store.memories" :key="memory.id" class="memories-view__memory">
 				<div class="memories-view__header">
-					<h3 class="memories-view__title">{{ title(memory) }}</h3>
-					<span v-if="title(memory) !== day(memory)" class="memories-view__day">{{ day(memory) }}</span>
+					<h3 class="memories-view__title">{{ memoryTitle(memory) }}</h3>
+					<span v-if="memoryTitle(memory) !== memoryDay(memory)" class="memories-view__day">{{ memoryDay(memory) }}</span>
 					<NcButton variant="tertiary"
 						:aria-label="t('integration_immich', 'Select all photos')"
 						:title="t('integration_immich', 'Select all photos')"
@@ -48,9 +48,9 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import { getCanonicalLocale, translate as t, translatePlural as n } from '@nextcloud/l10n'
+import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
-import { memoryDay, yearsAgo } from '../services/memories.js'
+import { memoryDay, memoryTitle } from '../services/memories.js'
 import { formatDay } from '../services/searchDates.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
@@ -60,20 +60,6 @@ import HistoryIcon from 'vue-material-design-icons/History.vue'
 const store = useImmichStore()
 const loading = ref(true)
 const error = ref('')
-
-const day = memory => memoryDay(memory, getCanonicalLocale())
-
-function title(memory) {
-	if (memory.type === 'birthday' && memory.data?.personName) {
-		// Vue escapes the text; escaping it here too would show e.g. "O&#39;Brien"
-		return t('integration_immich', '{name}\'s birthday', { name: memory.data.personName }, { escape: false, sanitize: false })
-	}
-	const years = yearsAgo(memory)
-	if (years !== null) {
-		return n('integration_immich', '{count} year ago', '{count} years ago', years, { count: years })
-	}
-	return day(memory)
-}
 
 onMounted(async () => {
 	try {

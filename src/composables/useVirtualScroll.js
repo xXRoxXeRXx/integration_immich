@@ -1,16 +1,21 @@
-import { ref, onBeforeUnmount, watch } from 'vue'
+import { computed, ref, onBeforeUnmount, watch } from 'vue'
 
 /**
  * Shared scroll/resize lifecycle for bucket-based virtual views.
  * Bucket geometry and request policy remain caller-owned.
+ *
+ * stickyElement and leadingElement (which scrolls away) take space above the buckets; contentOffset
+ * is their height together.
  */
-export function useVirtualScroll({ onLargeScrollJump = null, stickyElement = null } = {}) {
+export function useVirtualScroll({ onLargeScrollJump = null, stickyElement = null, leadingElement = null } = {}) {
 	const scrollContainer = ref(null)
 	const scrollTop = ref(0)
 	const viewportHeight = ref(800)
 	const containerWidth = ref(0)
 	const viewportWidth = ref(typeof window === 'undefined' ? 0 : window.innerWidth)
 	const stickyOffset = ref(0)
+	const leadingOffset = ref(0)
+	const contentOffset = computed(() => stickyOffset.value + leadingOffset.value)
 
 	let scrollRaf = null
 	let lastScrollTop = 0
@@ -46,16 +51,21 @@ export function useVirtualScroll({ onLargeScrollJump = null, stickyElement = nul
 		stickyOffset.value = element?.offsetHeight ?? 0
 	}
 
+	function measureLeadingOffset(element = leadingElement?.value) {
+		leadingOffset.value = element?.offsetHeight ?? 0
+	}
+
 	function onWindowResize() {
 		viewportWidth.value = window.innerWidth
 		measureStickyOffset()
+		measureLeadingOffset()
 	}
 
 	if (typeof window !== 'undefined') {
 		window.addEventListener('resize', onWindowResize)
 	}
 
-	watch(() => [scrollContainer.value, stickyElement?.value ?? null], ([element, sticky]) => {
+	watch(() => [scrollContainer.value, stickyElement?.value ?? null, leadingElement?.value ?? null], ([element, sticky, leading]) => {
 		resizeObserver?.disconnect()
 		resizeObserver = null
 
@@ -64,6 +74,7 @@ export function useVirtualScroll({ onLargeScrollJump = null, stickyElement = nul
 			viewportHeight.value = element.clientHeight
 		}
 		measureStickyOffset(sticky)
+		measureLeadingOffset(leading)
 		if (typeof ResizeObserver === 'undefined') return
 
 		resizeObserver = new ResizeObserver(entries => {
@@ -73,10 +84,12 @@ export function useVirtualScroll({ onLargeScrollJump = null, stickyElement = nul
 					viewportHeight.value = entry.contentRect.height
 				}
 				if (entry.target === sticky) measureStickyOffset(sticky)
+				if (entry.target === leading) measureLeadingOffset(leading)
 			}
 		})
 		if (element) resizeObserver.observe(element)
 		if (sticky) resizeObserver.observe(sticky)
+		if (leading) resizeObserver.observe(leading)
 	}, { flush: 'post' })
 
 	onBeforeUnmount(() => {
@@ -98,6 +111,7 @@ export function useVirtualScroll({ onLargeScrollJump = null, stickyElement = nul
 		containerWidth,
 		viewportWidth,
 		stickyOffset,
+		contentOffset,
 		stickyElement,
 		onScroll,
 		resetScroll,

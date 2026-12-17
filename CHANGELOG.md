@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Trash view: browse the photos and videos in Immich's trash, including archived ones, and restore a selection, a single one from the lightbox, or everything. Thanks to @SchBenedikt (#226)
-- Memories view: photos and videos taken on this day in earlier years and, with Immich 3.3 or newer, birthdays of recognized people. An API key with limited permissions needs `memory.read` in addition. Thanks to @SchBenedikt (#224)
+- Memories view: photos and videos taken on this day in earlier years and, with Immich 3.3 or newer, birthdays of recognized people. They also show as a strip above *All media*. An API key with limited permissions needs `memory.read` in addition. Thanks to @SchBenedikt (#224)
 
 ### Changed
 

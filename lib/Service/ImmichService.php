@@ -1692,12 +1692,15 @@ class ImmichService {
             // Return an empty result instead of throwing so the UI shows empty content
             // rather than a generic 500 error. A warning is logged to help with debugging.
             // With `throw_forbidden` the caller reports the missing permission itself.
-            if ($statusCode === 403 && empty($options['throw_forbidden'])) {
+            if ($statusCode === 403) {
                 $this->logger->warning('Immich API returned 403 for ' . $endpoint . ' — API key may be missing required permissions.', [
                     'app'      => Application::APP_ID,
                     'endpoint' => $endpoint,
                     'method'   => $method,
                 ]);
+                if (!empty($options['throw_forbidden'])) {
+                    throw new ImmichHttpException($statusCode);
+                }
                 return [];
             }
 
@@ -1719,6 +1722,10 @@ class ImmichService {
             $decoded = json_decode($body, true);
             return $decoded ?? [];
         } catch (\Exception $e) {
+            if ($e instanceof ImmichHttpException && $e->getStatus() === 403) {
+                // Logged as a warning above
+                throw $e;
+            }
             $this->logger->error('Immich API request failed: ' . $e->getMessage(), [
                 'app'      => Application::APP_ID,
                 'endpoint' => $endpoint,
