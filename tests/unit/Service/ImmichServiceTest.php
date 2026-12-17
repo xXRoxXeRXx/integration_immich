@@ -335,6 +335,17 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame([], $this->serviceWithClient($client)->getTimelineBuckets(visibility: 'archive'));
 	}
 
+	public function testTimelineWithoutVisibilityLeavesItToImmich(): void {
+		$albumId = 'c3d4e5f6-a7b8-9012-cdef-123456789012';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->with('https://photos.example.com/api/timeline/buckets?withStacked=true&albumId=' . $albumId, $this->anything())
+			->willReturn($this->okResponse('[]'));
+
+		$this->assertSame([], $this->serviceWithClient($client)->getTimelineBuckets(albumId: $albumId, visibility: null));
+	}
+
 	public function testSetAssetsVisibilityUpdatesAssetsInBulk(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->expects($this->once())

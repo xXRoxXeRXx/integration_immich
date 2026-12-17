@@ -161,6 +161,7 @@ OC.L10N.register(
     "_{count} photo with location_::_{count} photos with location_": ["{count} foto met locatie","{count} foto's met locatie"],
     "Archive": "Archief",
     "Unarchive": "Uit archief halen",
+    "Archived": "Gearchiveerd",
     "Move to Locked Folder": "Naar vergrendelde map verplaatsen",
     "Move {count} file(s) to the Locked Folder? They disappear from the timeline, albums and search, and only show again behind your Immich PIN.": "{count} bestand(en) naar de vergrendelde map verplaatsen? Ze verdwijnen uit de tijdlijn, albums en zoekresultaten en zijn alleen nog met je Immich-pincode te zien.",
     "{count} file(s) unarchived": "{count} bestand(en) uit archief gehaald",

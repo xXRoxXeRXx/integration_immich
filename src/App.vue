@@ -104,12 +104,12 @@
 								</NcActionButton>
 								<NcActionButton v-if="!isLockedView"
 									:disabled="!store.selectedAssetsCanEdit || movingAssets"
-									@click="moveSelected(isArchiveView ? 'timeline' : 'archive')">
+									@click="moveSelected(selectedAllArchived ? 'timeline' : 'archive')">
 									<template #icon>
-										<ArchiveArrowUpIcon v-if="isArchiveView" :size="20" />
+										<ArchiveArrowUpIcon v-if="selectedAllArchived" :size="20" />
 										<ArchiveArrowDownIcon v-else :size="20" />
 									</template>
-									{{ isArchiveView
+									{{ selectedAllArchived
 										? t('integration_immich', 'Unarchive')
 										: t('integration_immich', 'Archive') }}
 								</NcActionButton>
@@ -251,7 +251,8 @@ const selectedAllFavorited = computed(() => {
 
 // True when we are inside an album detail view → album button becomes "remove"
 const isAlbumDetailView = computed(() => route.name === 'album-detail')
-const isArchiveView = computed(() => route.name === 'archive')
+// Archived assets are in the archive, and among others in albums → archive button becomes "unarchive"
+const selectedAllArchived = computed(() => route.name === 'archive' || store.selectedAllArchived)
 // The Locked Folder's assets go through its unlocked session; they have no albums or favorites.
 const isLockedView = computed(() => route.name === 'locked')
 
@@ -509,7 +510,7 @@ async function moveSelected(visibility) {
 		}
 		showSuccess(messages[visibility])
 		store.clearSelection()
-		store.assetsMoved(ids)
+		store.assetsMoved(ids, visibility)
 	} catch (e) {
 		showError(t('integration_immich', 'Error moving files: {msg}', { msg: e.response?.data?.error || e.message }))
 	} finally {

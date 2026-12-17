@@ -108,7 +108,9 @@ class AssetsController extends Controller {
             $visibility = match ($this->request->getParam('visibility')) {
                 'archive' => 'archive',
                 'locked' => $this->isLockedRequest() ? 'locked' : 'timeline',
-                default => 'timeline',
+                // Albums also show their archived assets, as in Immich: without a visibility
+                // it returns the timeline and the archive, never the Locked Folder.
+                default => is_string($albumId) && $albumId !== '' ? null : 'timeline',
             };
 
             if ($userId !== null && $userId !== '' && (!is_string($userId) || !preg_match(ImmichService::UUID_PATTERN, $userId))) {

@@ -161,6 +161,7 @@ OC.L10N.register(
     "_{count} photo with location_::_{count} photos with location_": ["{count} foto con ubicación","{count} fotos con ubicación"],
     "Archive": "Archivo",
     "Unarchive": "Desarchivar",
+    "Archived": "Archivado",
     "Move to Locked Folder": "Mover a la carpeta bloqueada",
     "Move {count} file(s) to the Locked Folder? They disappear from the timeline, albums and search, and only show again behind your Immich PIN.": "¿Mover {count} archivo(s) a la carpeta bloqueada? Desaparecen de la línea de tiempo, los álbumes y la búsqueda, y solo se vuelven a ver con tu PIN de Immich.",
     "{count} file(s) unarchived": "{count} archivo(s) desarchivado(s)",

@@ -243,6 +243,29 @@ class AssetsControllerTest extends TestCase {
 		$this->controller->timeline();
 	}
 
+	public function testAlbumTimelineIncludesArchivedAssets(): void {
+		$albumId = 'c3d4e5f6-a7b8-9012-cdef-123456789012';
+		$timeBucket = null;
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnCallback(
+			static function (string $key, mixed $default = null) use ($albumId, &$timeBucket): mixed {
+				return ['albumId' => $albumId, 'timeBucket' => $timeBucket][$key] ?? $default;
+			}
+		);
+		$this->immichService->expects($this->once())
+			->method('getTimelineBuckets')
+			->with('MONTH', null, $albumId, null, false, null, false, null)
+			->willReturn([]);
+		$this->immichService->expects($this->once())
+			->method('getTimelineBucket')
+			->with('2026-01-01', 'MONTH', null, $albumId, null, false, null, false, null)
+			->willReturn([]);
+
+		$this->controller->timeline();
+		$timeBucket = '2026-01-01';
+		$this->controller->timeline();
+	}
+
 	// --- visibility() ---
 
 	public function testVisibilityReturns412WhenNotConfigured(): void {

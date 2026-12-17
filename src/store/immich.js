@@ -404,8 +404,11 @@ export const useImmichStore = defineStore('immich', {
 
 		// After assets moved between the timeline, the archive and the Locked Folder:
 		// gone from every loaded view, and the views they may now appear in load afresh.
-		assetsMoved(ids) {
-			ids.forEach(id => this.removeAssetFromAllCaches(id))
+		// Albums show archived assets too, so only a move to the Locked Folder takes them out.
+		assetsMoved(ids, visibility) {
+			const keepInAlbum = visibility !== 'locked'
+			ids.forEach(id => this.removeAssetFromAllCaches(id, { keepInAlbum }))
+			if (keepInAlbum) this.patchAlbumAssetVisibility(ids, visibility)
 			this.timelineBuckets = []
 			this.timelineAssets = {}
 			this.filteredBuckets = { IMAGE: [], VIDEO: [] }
@@ -774,7 +777,7 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
-		removeAssetFromAllCaches(assetId) {
+		removeAssetFromAllCaches(assetId, { keepInAlbum = false } = {}) {
 			// Remove from timeline assets
 			for (const bucket in this.timelineAssets) {
 				this.timelineAssets[bucket] = this.timelineAssets[bucket].filter(a => a.id !== assetId)
@@ -804,14 +807,16 @@ export const useImmichStore = defineStore('immich', {
 				this.personBucketAssets[bucket] = this.personBucketAssets[bucket].filter(a => a.id !== assetId)
 			}
 
-			// Remove from album bucket assets
-			for (const bucket in this.albumBucketAssets) {
-				this.albumBucketAssets[bucket] = this.albumBucketAssets[bucket].filter(a => a.id !== assetId)
-			}
+			if (!keepInAlbum) {
+				// Remove from album bucket assets
+				for (const bucket in this.albumBucketAssets) {
+					this.albumBucketAssets[bucket] = this.albumBucketAssets[bucket].filter(a => a.id !== assetId)
+				}
 
-			// Remove from currentAlbum flat assets (used by AssetPicker)
-			if (this.currentAlbum && this.currentAlbum.assets) {
-				this.currentAlbum.assets = this.currentAlbum.assets.filter(a => a.id !== assetId)
+				// Remove from currentAlbum flat assets (used by AssetPicker)
+				if (this.currentAlbum && this.currentAlbum.assets) {
+					this.currentAlbum.assets = this.currentAlbum.assets.filter(a => a.id !== assetId)
+				}
 			}
 
 			// Remove from place assets
@@ -867,6 +872,18 @@ export const useImmichStore = defineStore('immich', {
 		},
 
 		// ---- Asset patching ----
+
+		// The open album keeps archived assets: update their badge and the archive action in place.
+		patchAlbumAssetVisibility(ids, visibility) {
+			const idSet = new Set(ids)
+			const patched = list => list.map(a => idSet.has(a.id) ? { ...a, visibility } : a)
+			for (const bucket of Object.keys(this.albumBucketAssets)) {
+				this.albumBucketAssets[bucket] = patched(this.albumBucketAssets[bucket])
+			}
+			if (this.currentAlbum?.assets) {
+				this.currentAlbum.assets = patched(this.currentAlbum.assets)
+			}
+		},
 
 		// Update isFavorite in-place across ALL loaded caches so the UI reflects
 		// the change immediately without a full reload.
@@ -932,6 +949,12 @@ export const useImmichStore = defineStore('immich', {
 				const asset = assets[id]
 				return asset && (!asset.ownerId || asset.ownerId === this.currentUserId)
 			})
+		},
+
+		selectedAllArchived() {
+			if (this.selectedAssetIds.size === 0) return false
+			const assets = this.allLoadedAssetsMap
+			return [...this.selectedAssetIds].every(id => assets[id]?.visibility === 'archive')
 		},
 
 		// Flat map of all currently loaded assets (id → asset object) across all caches.

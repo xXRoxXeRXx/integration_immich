@@ -163,6 +163,7 @@
 						<PhotoGrid v-else-if="store.albumBucketAssets[store.albumBuckets[index].timeBucket]"
 							:assets="store.albumBucketAssets[store.albumBuckets[index].timeBucket]"
 							:selectable="true"
+							:show-archived="true"
 							:layout="store.gridLayout"
 							@click="(_, idx) => openLightboxFromBucket(idx, index)" />
 						<div v-else

@@ -161,6 +161,7 @@ OC.L10N.register(
     "_{count} photo with location_::_{count} photos with location_": ["{count} zdjęcie z lokalizacją","{count} zdjęcia z lokalizacją","{count} zdjęć z lokalizacją","{count} zdjęcia z lokalizacją"],
     "Archive": "Archiwizuj",
     "Unarchive": "Przywróć z archiwum",
+    "Archived": "Zarchiwizowane",
     "Move to Locked Folder": "Przenieś do folderu zablokowanego",
     "Move {count} file(s) to the Locked Folder? They disappear from the timeline, albums and search, and only show again behind your Immich PIN.": "Przenieść pliki ({count}) do folderu zablokowanego? Znikną z osi czasu, albumów i wyszukiwania i będą widoczne tylko po podaniu PIN-u Immich.",
     "{count} file(s) unarchived": "Przywrócono z archiwum: {count}",

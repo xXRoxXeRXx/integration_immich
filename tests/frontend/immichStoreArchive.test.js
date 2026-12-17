@@ -53,7 +53,7 @@ describe('archive', () => {
 		store.visibilityAssets.archive = { '2025-01-01': [{ id: 'b1' }] }
 		store.favoriteAssets = { '2026-01-01': [{ id: 'a1' }] }
 
-		store.assetsMoved(['a1'])
+		store.assetsMoved(['a1'], 'archive')
 
 		expect(store.allLoadedAssetsMap.a1).toBeUndefined()
 		expect(store.timelineBuckets).toEqual([])
@@ -61,6 +61,38 @@ describe('archive', () => {
 		expect(store.favoriteBuckets).toEqual([])
 		expect(store.assetsMovedGeneration).toBe(1)
 		expect(storage.removeItem).toHaveBeenCalledTimes(2)
+	})
+
+	it('keeps archived assets in the open album, but not locked ones', () => {
+		const store = useImmichStore()
+		store.albumBucketAssets = { '2026-01-01': [{ id: 'a1' }, { id: 'a2' }] }
+
+		store.assetsMoved(['a1'], 'archive')
+		expect(store.albumBucketAssets['2026-01-01']).toEqual([{ id: 'a1', visibility: 'archive' }, { id: 'a2' }])
+
+		store.assetsMoved(['a1'], 'timeline')
+		expect(store.albumBucketAssets['2026-01-01']).toEqual([{ id: 'a1', visibility: 'timeline' }, { id: 'a2' }])
+
+		store.assetsMoved(['a1'], 'locked')
+		expect(store.albumBucketAssets['2026-01-01']).toEqual([{ id: 'a2' }])
+	})
+})
+
+describe('selectedAllArchived', () => {
+	it('is true only when every selected asset is archived', () => {
+		const store = useImmichStore()
+		store.albumBucketAssets = {
+			'2026-01-01': [{ id: 'a1', visibility: 'archive' }, { id: 'a2', visibility: 'timeline' }],
+		}
+
+		expect(store.selectedAllArchived).toBe(false)
+		store.toggleAssetsSelection(['a1'])
+		expect(store.selectedAllArchived).toBe(true)
+		store.toggleAssetSelection('a2')
+		expect(store.selectedAllArchived).toBe(false)
+		store.clearSelection()
+		store.toggleAssetsSelection(['not-loaded'])
+		expect(store.selectedAllArchived).toBe(false)
 	})
 })
 

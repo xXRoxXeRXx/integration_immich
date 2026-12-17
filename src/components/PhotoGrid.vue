@@ -42,6 +42,14 @@
 				<HeartIcon :size="13" />
 			</div>
 
+			<!-- Archive badge — top-right, where archived assets mix with others -->
+			<div v-if="showArchived && asset.visibility === 'archive'"
+				class="photo-grid__archive-badge"
+				role="img"
+				:aria-label="t('integration_immich', 'Archived')">
+				<ArchiveIcon :size="18" />
+			</div>
+
 			<!-- Checkbox: always rendered when selectable, hint on hover, full in selection-mode -->
 			<NcCheckboxRadioSwitch
 				v-if="canSelect(asset)"
@@ -61,6 +69,7 @@ import { getCanonicalLocale, translate as t } from '@nextcloud/l10n'
 import { NcCheckboxRadioSwitch } from '@nextcloud/vue'
 import VideoIcon from 'vue-material-design-icons/Play.vue'
 import HeartIcon from 'vue-material-design-icons/Heart.vue'
+import ArchiveIcon from 'vue-material-design-icons/ArchiveArrowDownOutline.vue'
 
 const props = defineProps({
 	assets: {
@@ -74,6 +83,11 @@ const props = defineProps({
 	layout: {
 		type: String,
 		default: 'grid', // 'grid' | 'masonry'
+	},
+	// Mark archived assets with a badge
+	showArchived: {
+		type: Boolean,
+		default: false,
 	},
 })
 
@@ -282,6 +296,17 @@ function canSelect() {
 
 .photo-grid__item:hover .photo-grid__favorite-badge {
 	transform: scale(1.15);
+}
+
+/* ---- Archive badge ---- */
+.photo-grid__archive-badge {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	color: #fff;
+	filter: drop-shadow(0 1px 3px rgba(0,0,0,0.8));
+	pointer-events: none;
+	line-height: 0;
 }
 
 /* ---- Checkbox ---- */
