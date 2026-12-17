@@ -1439,7 +1439,7 @@ class ImmichService {
      */
     public function getUniqueFolderPaths(): array {
         $cache    = $this->cacheFactory->createLocal(Application::APP_ID);
-        $cacheKey = 'unique_paths_' . $this->getUserId();
+        $cacheKey = 'unique_paths_' . $this->getUserId() . '_' . md5($this->getServerUrl());
         $cached   = $cache->get($cacheKey);
         if (is_array($cached)) {
             return $cached;

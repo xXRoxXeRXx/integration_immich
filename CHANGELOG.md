@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Archived photos and videos were missing from albums, and an album with only archived ones looked empty. Albums now show them with an archive badge, as in Immich's own web app, and they can be unarchived there; they stay hidden from the timeline (#242)
+- After changing the Immich server, the folder list could show the folders of the previous server for up to five minutes
 
 ## [1.8.0] - 2026-12-11
 

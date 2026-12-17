@@ -1250,4 +1250,25 @@ class ImmichServiceTest extends TestCase {
 
 		$this->assertSame('', $this->serviceWithClient($client)->getOAuthButtonText());
 	}
+
+	public function testUniqueFolderPathsCacheKeyContainsTheServer(): void {
+		$keys = [];
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturnCallback(
+			function (string $key) use (&$keys) {
+				$keys[] = $key;
+				return null;
+			}
+		);
+		$cache->method('set')->willReturnCallback(function (string $key, $value) use (&$keys): bool {
+			$keys[] = $key;
+			return true;
+		});
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('["/DCIM"]'));
+		$service = $this->serviceWithClient($client, [], $cache);
+
+		$this->assertSame(['/DCIM'], $service->getUniqueFolderPaths());
+		$this->assertSame('unique_paths_testuser_' . md5('https://photos.example.com'), $keys[0]);
+	}
 }
