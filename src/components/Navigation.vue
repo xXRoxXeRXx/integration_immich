@@ -12,6 +12,7 @@
 					<MagnifyIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
+			<NcAppNavigationSpacer />
 			<NcAppNavigationItem :name="t('integration_immich', 'All media')"
 				:to="{ name: 'timeline' }"
 				:active="$route.name === 'timeline'">
@@ -33,11 +34,54 @@
 					<VideoIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Explore')"
+				:to="{ name: 'explore' }"
+				:active="$route.name === 'explore' || $route.name === 'place-detail'">
+				<template #icon>
+					<CompassIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Map')"
+				:to="{ name: 'map' }"
+				:active="$route.name === 'map'">
+				<template #icon>
+					<MapIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'People')"
+				:to="{ name: 'people' }"
+				:active="$route.name === 'people' || $route.name === 'person-detail'">
+				<template #icon>
+					<AccountGroupIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Shared with me')"
+				:to="{ name: 'partners' }"
+				:active="$route.name === 'partners' || $route.name === 'partner-detail'">
+				<template #icon>
+					<AccountMultipleIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+			<NcAppNavigationSpacer />
 			<NcAppNavigationItem :name="t('integration_immich', 'Favorites')"
 				:to="{ name: 'favorites' }"
 				:active="$route.name === 'favorites'">
 				<template #icon>
 					<HeartIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Albums')"
+				:to="{ name: 'albums' }"
+				:active="$route.name === 'albums' || $route.name === 'album-detail'">
+				<template #icon>
+					<FolderIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Folders')"
+				:to="{ name: 'folders' }"
+				:active="$route.name === 'folders'">
+				<template #icon>
+					<FolderTreeIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Archive')"
@@ -61,48 +105,6 @@
 					<DeleteIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
-			<NcAppNavigationItem :name="t('integration_immich', 'Albums')"
-				:to="{ name: 'albums' }"
-				:active="$route.name === 'albums' || $route.name === 'album-detail'">
-				<template #icon>
-					<FolderIcon :size="20" />
-				</template>
-			</NcAppNavigationItem>
-			<NcAppNavigationItem :name="t('integration_immich', 'Folders')"
-				:to="{ name: 'folders' }"
-				:active="$route.name === 'folders'">
-				<template #icon>
-					<FolderTreeIcon :size="20" />
-				</template>
-			</NcAppNavigationItem>
-			<NcAppNavigationItem :name="t('integration_immich', 'People')"
-				:to="{ name: 'people' }"
-				:active="$route.name === 'people' || $route.name === 'person-detail'">
-				<template #icon>
-					<AccountGroupIcon :size="20" />
-				</template>
-			</NcAppNavigationItem>
-			<NcAppNavigationItem :name="t('integration_immich', 'Shared with me')"
-				:to="{ name: 'partners' }"
-				:active="$route.name === 'partners' || $route.name === 'partner-detail'">
-				<template #icon>
-					<AccountMultipleIcon :size="20" />
-				</template>
-			</NcAppNavigationItem>
-			<NcAppNavigationItem :name="t('integration_immich', 'Map')"
-				:to="{ name: 'map' }"
-				:active="$route.name === 'map'">
-				<template #icon>
-					<MapIcon :size="20" />
-				</template>
-			</NcAppNavigationItem>
-			<NcAppNavigationItem :name="t('integration_immich', 'Explore')"
-				:to="{ name: 'explore' }"
-				:active="$route.name === 'explore' || $route.name === 'place-detail'">
-				<template #icon>
-					<CompassIcon :size="20" />
-				</template>
-			</NcAppNavigationItem>
 		</NcAppNavigationList>
 
 		<!-- Footer: link to Immich instance -->
@@ -122,7 +124,7 @@
 
 <script setup>
 import { loadState } from '@nextcloud/initial-state'
-import { NcAppNavigation, NcAppNavigationList, NcAppNavigationItem } from '@nextcloud/vue'
+import { NcAppNavigation, NcAppNavigationList, NcAppNavigationItem, NcAppNavigationSpacer } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 
 import ImageIcon from 'vue-material-design-icons/ImageFrame.vue'
