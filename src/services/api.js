@@ -20,6 +20,11 @@ export function getTimeline(params = {}, signal = null) {
 	return axios.get(`${baseUrl}/timeline`, { params, signal, timeout: 65000 })
 }
 
+/** @param {string} date the local date, YYYY-MM-DD */
+export function getMemories(date) {
+	return axios.get(`${baseUrl}/memories`, { params: { date }, timeout: 65000 })
+}
+
 export function getPartners() {
 	return axios.get(`${baseUrl}/partners`)
 }

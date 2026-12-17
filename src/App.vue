@@ -305,12 +305,13 @@ const pageTitles = {
 	'partners': t('integration_immich', 'Shared with me'),
 	'partner-detail': t('integration_immich', 'Shared with me'),
 	'map': t('integration_immich', 'Map'),
+	'memories': t('integration_immich', 'Memories'),
 	'explore': t('integration_immich', 'Explore'),
 	'place-detail': t('integration_immich', 'Explore'),
 }
 
 // Views that contain individual selectable assets (photos/videos)
-const photoViews = new Set(['timeline', 'photos', 'videos', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'place-detail', 'partner-detail'])
+const photoViews = new Set(['timeline', 'photos', 'videos', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'place-detail', 'partner-detail', 'memories'])
 
 const pageTitle = computed(() => pageTitles[route.name] ?? 'Immich')
 const isPhotoView = computed(() => photoViews.has(route.name))

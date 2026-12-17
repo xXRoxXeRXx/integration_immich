@@ -26,6 +26,7 @@ return [
 
         // Assets / Timeline
         ['name' => 'assets#timeline',        'url' => '/api/v1/timeline',                    'verb' => 'GET'],
+        ['name' => 'assets#memories',        'url' => '/api/v1/memories',                    'verb' => 'GET'],
         ['name' => 'assets#partners',       'url' => '/api/v1/partners',                     'verb' => 'GET'],
         ['name' => 'assets#restoreTrash', 'url' => '/api/v1/trash/restore',               'verb' => 'POST'],
         ['name' => 'assets#downloadAssets',  'url' => '/api/v1/download',                    'verb' => 'POST'],

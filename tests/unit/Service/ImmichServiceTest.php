@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\IntegrationImmich\Tests\Unit\Service;
 
 use OCA\IntegrationImmich\AppInfo\Application;
+use OCA\IntegrationImmich\Service\ImmichHttpException;
 use OCA\IntegrationImmich\Service\ImmichService;
 use OCP\Http\Client\IClientService;
 use OCP\ICacheFactory;
@@ -817,6 +818,41 @@ class ImmichServiceTest extends TestCase {
 			'personIds' => ['p1'],
 			'type' => 'VIDEO',
 		], $requests[0][1]);
+	}
+
+	/** @return array<string, array{0: ?string, 1: string}> */
+	public static function memoryDateFormatProvider(): array {
+		return [
+			'2.7' => ['{"major":2,"minor":7,"patch":5}', '2026-12-17'],
+			'3.0.2 wants a time' => ['{"major":3,"minor":0,"patch":2}', '2026-12-17T00%3A00%3A00.000Z'],
+			'3.0.3 refuses a time' => ['{"major":3,"minor":0,"patch":3}', '2026-12-17'],
+			'3.4' => ['{"major":3,"minor":4,"patch":0}', '2026-12-17'],
+			'version unknown' => [null, '2026-12-17'],
+		];
+	}
+
+	/** @dataProvider memoryDateFormatProvider */
+	public function testMemoriesSendTheDateAsTheServerVersionWantsIt(?string $version, string $expected): void {
+		$url = 'https://photos.example.com/api/memories?for=' . $expected;
+		$answers = [$url => '[{"id":"m1"}]'];
+		if ($version !== null) {
+			$answers['https://photos.example.com/api/server/version'] = $version;
+		}
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([], $requests, $answers));
+
+		$this->assertSame([['id' => 'm1']], $service->getMemories('2026-12-17'));
+	}
+
+	public function testMemoriesReportAMissingPermissionInsteadOfNoMemories(): void {
+		$response = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$response->method('getStatusCode')->willReturn(403);
+		$response->method('getBody')->willReturn('{}');
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($response);
+
+		$this->expectException(ImmichHttpException::class);
+		$this->serviceWithClient($client)->getMemories('2026-12-17');
 	}
 
 	/** A client that answers GET requests by URL and captures the POST bodies, answering them in order. */

@@ -123,6 +123,46 @@ class AssetsControllerTest extends TestCase {
 		$this->assertSame($partners, $response->getData());
 	}
 
+	public function testMemoriesReturnsTheMemoriesOfTheDay(): void {
+		$memories = [['id' => 'm1', 'type' => 'on_this_day', 'data' => ['year' => 2021], 'assets' => []]];
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnMap([['date', null, '2026-12-17']]);
+		$this->immichService->expects($this->once())->method('getMemories')->with('2026-12-17')->willReturn($memories);
+
+		$response = $this->controller->memories();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($memories, $response->getData());
+	}
+
+	/** @return array<string, array{0: mixed}> */
+	public static function invalidMemoryDatesProvider(): array {
+		return [
+			'missing' => [null],
+			'with a time' => ['2026-12-17T00:00:00.000Z'],
+			'no such day' => ['2026-02-30'],
+			'trailing newline' => ["2026-12-17\n"],
+			'array' => [['2026-12-17']],
+		];
+	}
+
+	/** @dataProvider invalidMemoryDatesProvider */
+	public function testMemoriesRejectsAnInvalidDate(mixed $date): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnMap([['date', null, $date]]);
+		$this->immichService->expects($this->never())->method('getMemories');
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->memories()->getStatus());
+	}
+
+	public function testMemoriesTellsAMissingPermission(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnMap([['date', null, '2026-12-17']]);
+		$this->immichService->method('getMemories')->willThrowException(new ImmichHttpException(403));
+
+		$this->assertEquals(Http::STATUS_FORBIDDEN, $this->controller->memories()->getStatus());
+	}
+
 	public function testTimelineFiltersImageAssets(): void {
 		$this->immichService->method('isConfigured')->willReturn(true);
 		$this->request->method('getParam')->willReturnMap([

@@ -301,6 +301,7 @@ class ImmichService {
         'person.read',
         'partner.read',
         'map.read',
+        'memory.read',
         'folder.read',
         'tag.read',
     ];
@@ -392,6 +393,21 @@ class ImmichService {
 
     public function getPartners(): array {
         return $this->request('GET', '/partners', ['query' => ['direction' => 'shared-with']]);
+    }
+
+    /**
+     * The memories Immich shows on a day ("on this day", since 3.3 also birthdays), with their assets.
+     *
+     * @param string $date YYYY-MM-DD
+     * @throws ImmichHttpException with status 403 when the API key lacks memory.read
+     */
+    public function getMemories(string $date): array {
+        // `for` is a plain date, except in 3.0.0 to 3.0.2, which accept only a date with a time
+        $version = $this->serverVersion();
+        if ($version !== null && $version['major'] === 3 && $version['minor'] === 0 && $version['patch'] <= 2) {
+            $date .= 'T00:00:00.000Z';
+        }
+        return $this->request('GET', '/memories', ['query' => ['for' => $date], 'throw_forbidden' => true]);
     }
 
     private function buildTimelineQuery(?string $personId, ?string $albumId, bool $isFavorite, ?string $userId, bool $withPartners, ?string $visibility, ?string $timeBucket = null, bool $isTrashed = false): array {
@@ -1155,23 +1171,24 @@ class ImmichService {
     }
 
     /**
-     * Whether the Immich server understands the `filter` request shape of
-     * /search/smart (added in 3.2). Uses the public GET /server/version and
-     * caches it per server URL; if the version cannot be read, the classic
-     * request is used, which every supported version understands.
+     * The version of the Immich server, or null if it cannot be read. Uses the
+     * public GET /server/version and caches it per server URL.
+     *
+     * @return array{major: int, minor: int, patch: int}|null
      */
-    private function serverSupportsSearchFilter(): bool {
+    private function serverVersion(): ?array {
         $cache = $this->cacheFactory->createLocal(Application::APP_ID);
         $cacheKey = 'server_version_' . md5($this->getServerUrl());
         $version = $cache->get($cacheKey);
-        if (!is_array($version)) {
+        // An entry without the patch number was cached by an earlier app version
+        if (!is_array($version) || (isset($version['major']) && !isset($version['patch']))) {
             try {
                 $answer = $this->request('GET', '/server/version', ['anonymous' => true, 'timeout' => self::LOOKUP_TIMEOUT]);
             } catch (\Exception $e) {
                 $answer = [];
             }
             if (isset($answer['major'], $answer['minor'])) {
-                $version = ['major' => (int)$answer['major'], 'minor' => (int)$answer['minor']];
+                $version = ['major' => (int)$answer['major'], 'minor' => (int)$answer['minor'], 'patch' => (int)($answer['patch'] ?? 0)];
                 $cache->set($cacheKey, $version, self::SERVER_VERSION_CACHE_TTL);
             } else {
                 // Unknown (blocked, failing or too old to say): remember that for a
@@ -1180,10 +1197,18 @@ class ImmichService {
                 $cache->set($cacheKey, $version, self::INCOMPLETE_CACHE_TTL);
             }
         }
-        if (!isset($version['major'], $version['minor'])) {
-            return false;
-        }
-        return $version['major'] > 3 || ($version['major'] === 3 && $version['minor'] >= 2);
+        return isset($version['major'], $version['minor'], $version['patch']) ? $version : null;
+    }
+
+    /**
+     * Whether the Immich server understands the `filter` request shape of
+     * /search/smart (added in 3.2). If the version cannot be read, the classic
+     * request is used, which every supported version understands.
+     */
+    private function serverSupportsSearchFilter(): bool {
+        $version = $this->serverVersion();
+        return $version !== null
+            && ($version['major'] > 3 || ($version['major'] === 3 && $version['minor'] >= 2));
     }
 
     /** Filters in the classic (flat) request shape, understood by Immich v2 and v3. */
@@ -1666,7 +1691,8 @@ class ImmichService {
             // 403 means the API key lacks the required permission for this endpoint.
             // Return an empty result instead of throwing so the UI shows empty content
             // rather than a generic 500 error. A warning is logged to help with debugging.
-            if ($statusCode === 403) {
+            // With `throw_forbidden` the caller reports the missing permission itself.
+            if ($statusCode === 403 && empty($options['throw_forbidden'])) {
                 $this->logger->warning('Immich API returned 403 for ' . $endpoint . ' — API key may be missing required permissions.', [
                     'app'      => Application::APP_ID,
                     'endpoint' => $endpoint,

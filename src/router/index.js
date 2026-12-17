@@ -15,6 +15,7 @@ import PlaceDetailView from '../components/PlaceDetailView.vue'
 import FoldersView from '../components/FoldersView.vue'
 import PartnersView from '../components/PartnersView.vue'
 import LockedFolderView from '../components/LockedFolderView.vue'
+import MemoriesView from '../components/MemoriesView.vue'
 import TrashView from '../components/TrashView.vue'
 
 const routes = [
@@ -29,6 +30,7 @@ const routes = [
 	{ path: '/people', name: 'people', component: PeopleView },
 	{ path: '/people/:id', name: 'person-detail', component: PersonDetailView, props: true },
 	{ path: '/map', name: 'map', component: MapView },
+	{ path: '/memories', name: 'memories', component: MemoriesView },
 	{ path: '/search', name: 'search', component: SearchView, props: route => ({
 		query: typeof route.query.q === 'string' ? route.query.q : '',
 		people: typeof route.query.p === 'string' ? route.query.p.split(',').filter(Boolean) : [],

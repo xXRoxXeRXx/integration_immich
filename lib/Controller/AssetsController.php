@@ -143,6 +143,31 @@ class AssetsController extends Controller {
         }
     }
 
+    /** The memories of a day, given as the person's local date. */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function memories(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
+        }
+        $date = $this->request->getParam('date');
+        if (!is_string($date) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $date, $parts)
+            || !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1])) {
+            return new JSONResponse(['error' => 'date must be YYYY-MM-DD'], Http::STATUS_BAD_REQUEST);
+        }
+
+        try {
+            return new JSONResponse($this->immichService->getMemories($date));
+        } catch (ImmichHttpException $e) {
+            if ($e->getStatus() === Http::STATUS_FORBIDDEN) {
+                return new JSONResponse(['error' => 'The API key lacks the permission memory.read'], Http::STATUS_FORBIDDEN);
+            }
+            return $this->errorResponse('memories', $e);
+        } catch (\Exception $e) {
+            return $this->errorResponse('memories', $e);
+        }
+    }
+
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function partners(): JSONResponse {

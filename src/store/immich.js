@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
+import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
 import { appStorage } from '../services/storage.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
@@ -79,6 +79,8 @@ export const useImmichStore = defineStore('immich', {
 		mapMarkers: [],
 		// Place detail — full asset objects (with width/height) from metadata search
 		placeAssets: [],
+		// Memories of the day, each with its assets
+		memories: [],
 		currentPlaceField: null,
 		currentPlaceValue: null,
 		// Smart (free-text) search — full asset objects, ranked by similarity
@@ -622,6 +624,15 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
+		// ---- Memories ----
+
+		async fetchMemories(date) {
+			const response = await getMemories(date)
+			this.memories = (Array.isArray(response.data) ? response.data : [])
+				.filter(memory => memory.assets?.length > 0)
+				.map(memory => ({ ...memory, assets: memory.assets.map(withIsImage) }))
+		},
+
 		// ---- Place detail ----
 
 		async fetchPlaceAssets(field, value) {
@@ -838,6 +849,11 @@ export const useImmichStore = defineStore('immich', {
 			// Remove from place assets
 			this.placeAssets = this.placeAssets.filter(a => a.id !== assetId)
 
+			// Remove from memories, and those left empty with it
+			this.memories = this.memories
+				.map(memory => ({ ...memory, assets: memory.assets.filter(a => a.id !== assetId) }))
+				.filter(memory => memory.assets.length > 0)
+
 			// Remove from search results
 			this.searchAssets = this.searchAssets.filter(a => a.id !== assetId)
 
@@ -948,6 +964,8 @@ export const useImmichStore = defineStore('immich', {
 			}
 			// Place detail
 			patchList(this.placeAssets)
+			// Memories
+			this.memories.forEach(memory => patchList(memory.assets))
 			// Search results
 			patchList(this.searchAssets)
 			// Lightbox assets
@@ -1011,6 +1029,10 @@ export const useImmichStore = defineStore('immich', {
 			}
 			// Place detail
 			for (const a of state.placeAssets) map[a.id] = a
+			// Memories
+			for (const memory of state.memories) {
+				for (const a of memory.assets) map[a.id] = a
+			}
 			// Search results
 			for (const a of state.searchAssets) map[a.id] = a
 			// Partner buckets may omit ownerId; retain their known ownership even

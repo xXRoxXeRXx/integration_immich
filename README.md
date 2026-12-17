@@ -41,6 +41,7 @@ Timeline, albums, people, map, explore — all seamlessly integrated.
 | 🗂️ **Folders** | Browse your library by original file-system folder structure (requires *Folder view* enabled in Immich settings) |
 | 👤 **People** | Face recognition — explore your library by recognized person |
 | 🗺️ **Map** | Interactive map of all geotagged photos with cluster markers |
+| 🕰️ **Memories** | Photos and videos from this day in earlier years, and birthdays of recognized people (Immich 3.3 or newer) |
 | 🔍 **Explore** | Browse by city, country, state, object or tag |
 | 🔎 **Search** | Find photos by describing them in your own words (Immich's smart search), by people, or both; narrow by date, album, folder, text in the photo, camera and photo/video, or find photos similar to one from the lightbox |
 | 🔎 **Lightbox** | Full-screen viewer with keyboard navigation, pinch-to-zoom and EXIF metadata panel |
@@ -150,6 +151,7 @@ When creating an API key in Immich (*Account Settings → API Keys → New API k
 | `asset.view` | Thumbnails and video streaming |
 | `folder.read` | Browse the folder structure in the Folders view (requires *Administration → Features → Folder view* enabled in Immich) |
 | `map.read` | Load map markers for the Map view |
+| `memory.read` | Show the memories of the day |
 | `tag.read` | List your tags for the tag filter of the Search view |
 | `person.read` | List recognized people and their thumbnails |
 | `partner.read` | List partners and browse libraries shared with you |
