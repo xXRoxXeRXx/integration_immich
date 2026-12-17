@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-17
+
 ### Added
 
 - Trash view: browse the photos and videos in Immich's trash, including archived ones, and restore a selection, a single one from the lightbox, or everything. Thanks to @SchBenedikt (#226)
@@ -14,12 +16,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The single sign-on button shows the text set in Immich (e.g. "Login with Authentik"), in the personal settings and for the Locked Folder (#240)
 - Navigation in a new order and in three groups: search, browsing the library, and own collections such as favorites, albums and the trash
 
 ### Fixed
 
 - Archived photos and videos were missing from albums, and an album with only archived ones looked empty. Albums now show them with an archive badge, as in Immich's own web app, and they can be unarchived there; they stay hidden from the timeline (#242)
 - After changing the Immich server, the folder list could show the folders of the previous server for up to five minutes
+- West of UTC, e.g. in America, month headers showed the previous month (#241)
+
+### Security / Dependencies
+
+- `@nextcloud/eslint-config` 9.0.1 → 9.1.0
+- `@nextcloud/files` 4.1.1 → 4.2.0
+- `jsdom` 31.0.1 → 31.2.0
+- `sass` 1.108.2 → 1.109.0
+- `vite` 8.4.1 → 8.4.2
+- `vue-router` 5.6.1 → 5.7.0
+- `webpack-cli` 7.3.1 → 7.3.3
+- `webpack-dev-server` 6.1.0 → 6.2.1
+
+### Thanks
+
+- Thank you to [@SchBenedikt](https://github.com/xXRoxXeRXx/integration_immich/commits?author=SchBenedikt) for the trash and the memories
 
 ## [1.8.0] - 2026-12-11
 
