@@ -346,6 +346,33 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame([], $this->serviceWithClient($client)->getTimelineBuckets(albumId: $albumId, visibility: null));
 	}
 
+	public function testTrashTimelineShowsAllStackedAssets(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->with('https://photos.example.com/api/timeline/buckets?isTrashed=true', $this->anything())
+			->willReturn($this->okResponse('[]'));
+
+		$this->assertSame([], $this->serviceWithClient($client)->getTimelineBuckets(visibility: null, isTrashed: true));
+	}
+
+	public function testRestoresFromTheTrash(): void {
+		$calls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturnCallback(function (string $url, array $options) use (&$calls) {
+			$calls[] = [$url, $options['body'] ?? null];
+			return $this->okResponse('{"count":1}');
+		});
+		$service = $this->serviceWithClient($client);
+
+		$this->assertSame(['count' => 1], $service->restoreAssets(['id-1']));
+		$this->assertSame(['count' => 1], $service->restoreAllTrash());
+		$this->assertSame([
+			['https://photos.example.com/api/trash/restore/assets', '{"ids":["id-1"]}'],
+			['https://photos.example.com/api/trash/restore', null],
+		], $calls);
+	}
+
 	public function testSetAssetsVisibilityUpdatesAssetsInBulk(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->expects($this->once())

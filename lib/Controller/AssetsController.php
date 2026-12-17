@@ -105,14 +105,14 @@ class AssetsController extends Controller {
             $withPartners = $this->request->getParam('withPartners') === 'true';
             $isFavoriteParam = $this->request->getParam('isFavorite');
             $isFavorite = $isFavoriteParam === 'true';
+            $isTrashed = $this->request->getParam('isTrashed') === 'true';
             $visibility = match ($this->request->getParam('visibility')) {
                 'archive' => 'archive',
                 'locked' => $this->isLockedRequest() ? 'locked' : 'timeline',
-                // Albums also show their archived assets, as in Immich: without a visibility
+                // Albums and the trash also show archived assets, as in Immich: without a visibility
                 // it returns the timeline and the archive, never the Locked Folder.
-                default => is_string($albumId) && $albumId !== '' ? null : 'timeline',
+                default => $isTrashed || (is_string($albumId) && $albumId !== '') ? null : 'timeline',
             };
-            $isTrashed = $this->request->getParam('isTrashed') === 'true';
 
             if ($userId !== null && $userId !== '' && (!is_string($userId) || !preg_match(ImmichService::UUID_PATTERN, $userId))) {
                 return new JSONResponse(['error' => 'Invalid user ID format'], Http::STATUS_BAD_REQUEST);
@@ -140,32 +140,6 @@ class AssetsController extends Controller {
             return new JSONResponse($data);
         } catch (\Exception $e) {
             return $this->errorResponse('timeline', $e);
-        }
-    }
-
-    #[NoAdminRequired]
-    public function restoreTrash(): JSONResponse {
-        if (!$this->immichService->isConfigured()) {
-            return new JSONResponse(['error' => 'Immich is not configured'], Http::STATUS_PRECONDITION_FAILED);
-        }
-        $ids = $this->request->getParam('ids', []);
-        if ($ids === null || $ids === '' || $ids === []) {
-            try {
-                return new JSONResponse($this->immichService->restoreAllTrash());
-            } catch (\Exception $e) {
-                return $this->errorResponse('trash restore all', $e);
-            }
-        }
-        if (!is_array($ids)) { $ids = [$ids]; }
-        foreach ($ids as $id) {
-            if (!preg_match(ImmichService::UUID_PATTERN, (string)$id)) {
-                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
-            }
-        }
-        try {
-            return new JSONResponse($this->immichService->restoreAssets(array_values(array_map('strval', $ids))));
-        } catch (\Exception $e) {
-            return $this->errorResponse('trash restore assets', $e);
         }
     }
 
@@ -775,6 +749,40 @@ class AssetsController extends Controller {
             return new JSONResponse(['success' => true]);
         } catch (\Exception $e) {
             return $this->errorResponse('delete assets', $e);
+        }
+    }
+
+    /** Restores the given assets from the trash, or the whole trash with `all`. */
+    #[NoAdminRequired]
+    public function restoreTrash(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+
+        // Asked for explicitly, so that an empty selection never restores everything.
+        $all = $this->request->getParam('all') === true;
+        $assetIds = $this->request->getParam('assetIds', []);
+
+        if (!$all && (!is_array($assetIds) || $assetIds === [])) {
+            return new JSONResponse(['error' => 'assetIds must be a non-empty array'], Http::STATUS_BAD_REQUEST);
+        }
+        if (!$all) {
+            foreach ($assetIds as $id) {
+                if (!is_string($id) || !preg_match(ImmichService::UUID_PATTERN, $id)) {
+                    return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+                }
+            }
+        }
+
+        try {
+            return new JSONResponse($all
+                ? $this->immichService->restoreAllTrash()
+                : $this->immichService->restoreAssets(array_values($assetIds)));
+        } catch (\Exception $e) {
+            return $this->errorResponse('restore trash', $e);
         }
     }
 

@@ -20,10 +20,6 @@ export function getTimeline(params = {}, signal = null) {
 	return axios.get(`${baseUrl}/timeline`, { params, signal, timeout: 65000 })
 }
 
-export function restoreTrash(ids = null) {
-	return axios.post(`${baseUrl}/trash/restore`, ids ? { ids } : {})
-}
-
 export function getPartners() {
 	return axios.get(`${baseUrl}/partners`)
 }
@@ -200,6 +196,14 @@ export function setAssetsVisibility(assetIds, visibility, locked = false) {
 
 export function deleteAssets(assetIds, locked = false) {
 	return axios.post(`${baseUrl}/assets/delete${lockedQuery(locked)}`, { assetIds })
+}
+
+export function restoreAssets(assetIds) {
+	return axios.post(`${baseUrl}/trash/restore`, { assetIds })
+}
+
+export function restoreAllTrash() {
+	return axios.post(`${baseUrl}/trash/restore`, { all: true })
 }
 
 // ---- Locked Folder: sign in to Immich, unlock with the PIN, lock again ----

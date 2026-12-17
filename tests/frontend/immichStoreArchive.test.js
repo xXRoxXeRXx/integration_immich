@@ -96,6 +96,37 @@ describe('selectedAllArchived', () => {
 	})
 })
 
+describe('trash', () => {
+	it('loads the trash afresh on every visit and marks its assets', async () => {
+		const store = useImmichStore()
+		store.visibilityAssets.trash = { '2026-01-01': [{ id: 'old' }] }
+		apiMocks.getTimeline
+			.mockResolvedValueOnce({ data: [{ timeBucket: '2026-01-01', count: 1 }] })
+			.mockResolvedValueOnce({ data: [{ id: 't1' }] })
+
+		await store.fetchVisibilityBuckets('trash')
+		await store.fetchVisibilityBucket('trash', '2026-01-01')
+
+		expect(apiMocks.getTimeline).toHaveBeenNthCalledWith(1, { isTrashed: 'true' })
+		expect(apiMocks.getTimeline).toHaveBeenNthCalledWith(2, { isTrashed: 'true', timeBucket: '2026-01-01' }, null)
+		expect(store.visibilityAssets.trash['2026-01-01']).toEqual([{ id: 't1', isTrashed: true }])
+	})
+
+	it('reloads the timelines and the trash after a restore', () => {
+		const store = useImmichStore()
+		store.timelineAssets = { '2026-01-01': [{ id: 'a1' }] }
+		store.visibilityBuckets.trash = [{ timeBucket: '2026-01-01', count: 1 }]
+		store.visibilityAssets.trash = { '2026-01-01': [{ id: 't1', isTrashed: true }] }
+
+		store.trashRestored()
+
+		expect(store.timelineAssets).toEqual({})
+		expect(store.visibilityBuckets.trash).toEqual([])
+		expect(store.visibilityAssets.trash).toEqual({})
+		expect(store.assetsMovedGeneration).toBe(1)
+	})
+})
+
 describe('locked folder', () => {
 	it('reads the Locked Folder with its session and marks its assets', async () => {
 		const store = useImmichStore()

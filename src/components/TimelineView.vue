@@ -17,7 +17,7 @@
 			class="timeline-view__loading" />
 
 		<NcEmptyContent v-else-if="buckets.length === 0"
-			:name="t('integration_immich', 'No photos')"
+			:name="visibility === 'trash' ? t('integration_immich', 'Trash is empty') : t('integration_immich', 'No photos')"
 			:description="emptyDescription">
 			<template #icon>
 				<ImageIcon :size="64" />
@@ -129,15 +129,17 @@ const props = defineProps({
 	assetType: { type: String, default: null },
 	isFavorite: { type: Boolean, default: false },
 	userId: { type: String, default: null },
-	// 'archive': the assets hidden from the timeline
+	// 'archive', 'locked' or 'trash': the assets hidden from the timeline
 	visibility: { type: String, default: null },
 })
 
 const store = useImmichStore()
 
-const emptyDescription = computed(() => props.visibility === 'archive'
-	? t('integration_immich', 'Archived photos and videos are hidden from the timeline and show up here.')
-	: t('integration_immich', 'Your Immich library does not contain any photos yet.'))
+const emptyDescription = computed(() => {
+	if (props.visibility === 'archive') return t('integration_immich', 'Archived photos and videos are hidden from the timeline and show up here.')
+	if (props.visibility === 'trash') return t('integration_immich', 'Deleted photos and videos show up here and can be restored.')
+	return t('integration_immich', 'Your Immich library does not contain any photos yet.')
+})
 
 // Point to the right store state based on assetType / isFavorite prop
 const buckets = computed(() => {

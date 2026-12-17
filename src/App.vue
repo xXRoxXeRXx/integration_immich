@@ -29,8 +29,21 @@
 							{{ t('integration_immich', '{count} selected', { count: store.selectedAssetIds.size }) }}
 						</span>
 						<div class="view-toolbar__selection-actions">
+							<!-- In the trash, restoring is the only action -->
+							<NcButton v-if="isTrashView"
+								variant="primary"
+								:disabled="!store.selectedAssetsCanEdit || restoring"
+								@click="restoreSelected">
+								<template #icon>
+									<NcLoadingIcon v-if="restoring" :size="20" />
+									<RestoreIcon v-else :size="20" />
+								</template>
+								{{ t('integration_immich', 'Restore') }}
+							</NcButton>
+
 							<!-- Primary action: always visible -->
-							<NcButton variant="primary"
+							<NcButton v-else
+								variant="primary"
 								:title="t('integration_immich', 'Save to Nextcloud')"
 								:aria-label="t('integration_immich', 'Save to Nextcloud')"
 								:disabled="store.selectedAssetIds.size === 0 || saving"
@@ -43,7 +56,7 @@
 							</NcButton>
 
 							<!-- Secondary actions: visible on desktop, collapsed on mobile -->
-							<div class="selection-actions-desktop">
+							<div v-if="!isTrashView" class="selection-actions-desktop">
 								<NcButton variant="secondary"
 									:disabled="store.selectedAssetIds.size === 0 || downloading"
 									@click="downloadSelected">
@@ -56,7 +69,7 @@
 							</div>
 
 							<!-- Overflow menu: secondary selection actions via NcActions -->
-							<NcActions :force-menu="true" :aria-label="t('integration_immich', 'More actions')">
+							<NcActions v-if="!isTrashView" :force-menu="true" :aria-label="t('integration_immich', 'More actions')">
 								<NcActionButton
 									:disabled="store.selectedAssetIds.size === 0 || downloading"
 									@click="downloadSelected">
@@ -203,7 +216,7 @@ import { NcContent, NcAppContent, NcButton, NcLoadingIcon, NcDialog, NcActions, 
 import { translate as t } from '@nextcloud/l10n'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
-import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, setAssetsVisibility } from './services/api.js'
+import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility } from './services/api.js'
 import Navigation from './components/Navigation.vue'
 import LightboxView from './components/LightboxView.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
@@ -214,6 +227,7 @@ import FolderRemoveIcon from 'vue-material-design-icons/FolderMinus.vue'
 import HeartOutlineIcon from 'vue-material-design-icons/HeartOutline.vue'
 import HeartIcon from 'vue-material-design-icons/Heart.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
+import RestoreIcon from 'vue-material-design-icons/DeleteRestore.vue'
 import ArchiveArrowDownIcon from 'vue-material-design-icons/ArchiveArrowDownOutline.vue'
 import ArchiveArrowUpIcon from 'vue-material-design-icons/ArchiveArrowUpOutline.vue'
 import LockIcon from 'vue-material-design-icons/LockOutline.vue'
@@ -234,6 +248,7 @@ const movingAssets = ref(false)
 const showLockConfirm = ref(false)
 const lockConfirmCount = ref(0)
 let pendingLockResolve = null
+const restoring = ref(false)
 const showAlbumPicker = ref(false)
 const albums = ref([])
 const loadingAlbums = ref(false)
@@ -255,6 +270,7 @@ const isAlbumDetailView = computed(() => route.name === 'album-detail')
 const selectedAllArchived = computed(() => route.name === 'archive' || store.selectedAllArchived)
 // The Locked Folder's assets go through its unlocked session; they have no albums or favorites.
 const isLockedView = computed(() => route.name === 'locked')
+const isTrashView = computed(() => route.name === 'trash')
 
 // Role of the current user in the currently open album (for album-detail view).
 // v2: owner is identified via ownerId / owner.id (never in albumUsers).
@@ -281,6 +297,7 @@ const pageTitles = {
 	'favorites': t('integration_immich', 'Favorites'),
 	'archive': t('integration_immich', 'Archive'),
 	'locked': t('integration_immich', 'Locked Folder'),
+	'trash': t('integration_immich', 'Trash'),
 	'albums': t('integration_immich', 'Albums'),
 	'album-detail': t('integration_immich', 'Albums'),
 	'people': t('integration_immich', 'People'),
@@ -293,7 +310,7 @@ const pageTitles = {
 }
 
 // Views that contain individual selectable assets (photos/videos)
-const photoViews = new Set(['timeline', 'photos', 'videos', 'favorites', 'archive', 'locked', 'album-detail', 'person-detail', 'place-detail', 'partner-detail'])
+const photoViews = new Set(['timeline', 'photos', 'videos', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'place-detail', 'partner-detail'])
 
 const pageTitle = computed(() => pageTitles[route.name] ?? 'Immich')
 const isPhotoView = computed(() => photoViews.has(route.name))
@@ -533,6 +550,22 @@ async function moveSelectedToLockedFolder() {
 	})
 	if (confirmed) {
 		await moveSelected('locked')
+	}
+}
+
+async function restoreSelected() {
+	if (!store.selectedAssetsCanEdit || restoring.value) return
+	restoring.value = true
+	const ids = Array.from(store.selectedAssetIds)
+	try {
+		await restoreAssets(ids)
+		showSuccess(t('integration_immich', '{count} file(s) restored', { count: ids.length }))
+		store.clearSelection()
+		store.trashRestored()
+	} catch (e) {
+		showError(t('integration_immich', 'Error restoring files: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		restoring.value = false
 	}
 }
 

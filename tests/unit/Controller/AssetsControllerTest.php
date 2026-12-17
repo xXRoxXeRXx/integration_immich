@@ -266,6 +266,61 @@ class AssetsControllerTest extends TestCase {
 		$this->controller->timeline();
 	}
 
+	public function testTrashTimelineIncludesArchivedAssets(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnCallback(
+			static fn (string $key, mixed $default = null): mixed => $key === 'isTrashed' ? 'true' : $default
+		);
+		$this->immichService->expects($this->once())
+			->method('getTimelineBuckets')
+			->with('MONTH', null, null, null, false, null, false, null, true)
+			->willReturn([]);
+
+		$this->controller->timeline();
+	}
+
+	// --- restoreTrash() ---
+
+	private function restoreTrashWith(array $params): \OCP\AppFramework\Http\JSONResponse {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnCallback(
+			static fn (string $key, mixed $default = null): mixed => $params[$key] ?? $default
+		);
+		return $this->controller->restoreTrash();
+	}
+
+	public function testRestoreTrashRestoresTheGivenAssets(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$this->immichService->expects($this->once())->method('restoreAssets')->with([$id])->willReturn(['count' => 1]);
+		$this->immichService->expects($this->never())->method('restoreAllTrash');
+
+		$this->assertSame(['count' => 1], $this->restoreTrashWith(['assetIds' => [$id]])->getData());
+	}
+
+	public function testRestoreTrashRestoresEverythingOnlyWhenAsked(): void {
+		$this->immichService->expects($this->once())->method('restoreAllTrash')->willReturn(['count' => 5]);
+
+		$this->assertSame(['count' => 5], $this->restoreTrashWith(['all' => true])->getData());
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('invalidRestoreParams')]
+	public function testRestoreTrashRejectsInvalidRequests(array $params): void {
+		$this->immichService->expects($this->never())->method('restoreAllTrash');
+		$this->immichService->expects($this->never())->method('restoreAssets');
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->restoreTrashWith($params)->getStatus());
+	}
+
+	public static function invalidRestoreParams(): array {
+		return [
+			'nothing' => [[]],
+			'empty list' => [['assetIds' => []]],
+			'no list' => [['assetIds' => 'x']],
+			'invalid id' => [['assetIds' => ['x']]],
+			'nested id' => [['assetIds' => [['x']]]],
+		];
+	}
+
 	// --- visibility() ---
 
 	public function testVisibilityReturns412WhenNotConfigured(): void {

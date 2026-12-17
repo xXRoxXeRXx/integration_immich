@@ -64,7 +64,18 @@
 						<svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6h-8l-2-2H4c-1.11 0-2 .89-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2m-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3z" /></svg>
 					</button>
 					<button
-						v-if="isOwnedAsset"
+						v-if="isTrashed"
+						class="ic-lb-btn"
+						:class="{ 'ic-lb-btn--loading': restoringAsset }"
+						:title="t('integration_immich', 'Restore')"
+						:disabled="restoringAsset"
+						@click.stop="restoreCurrent"
+					>
+						<NcLoadingIcon v-if="restoringAsset" :size="20" />
+						<svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M14,14H16L12,10L8,14H10V18H14V14M6,7H18V19C18,19.5 17.8,20 17.39,20.39C17,20.8 16.5,21 16,21H8C7.5,21 7,20.8 6.61,20.39C6.2,20 6,19.5 6,19V7M19,4V6H5V4H8.5L9.5,3H14.5L15.5,4H19Z" /></svg>
+					</button>
+					<button
+						v-if="isOwnedAsset && !isTrashed"
 						class="ic-lb-btn"
 						:class="{ 'ic-lb-btn--loading': deletingAsset }"
 						:title="t('integration_immich', 'Delete')"
@@ -75,7 +86,7 @@
 						<svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6z" /></svg>
 					</button>
 					<button
-						v-if="currentAsset && !isLocked"
+						v-if="currentAsset && !isLocked && !isTrashed"
 						class="ic-lb-btn"
 						:title="t('integration_immich', 'Find similar')"
 						@click.stop="findSimilar"
@@ -249,7 +260,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useImmichStore } from '../store/immich.js'
 import { useRoute, useRouter } from 'vue-router'
-import { getPreviewUrl, getVideoUrl, getAssetInfo, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, isLockedAsset } from '../services/api.js'
+import { getPreviewUrl, getVideoUrl, getAssetInfo, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset } from '../services/api.js'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { translate as t, getCanonicalLocale } from '@nextcloud/l10n'
 import { NcButton, NcDialog, NcLoadingIcon, NcListItem, NcTextField } from '@nextcloud/vue'
@@ -264,6 +275,7 @@ const showInfo = ref(false)
 const fetchingInfo = ref(false)
 const downloadingAsset = ref(false)
 const deletingAsset = ref(false)
+const restoringAsset = ref(false)
 const showDeleteConfirm = ref(false)
 let pendingLbDeleteResolve = null
 const savingToNc = ref(false)
@@ -401,7 +413,8 @@ const isOwnedAsset = computed(() => {
 })
 // The Locked Folder's assets are read with its session; they belong to no album or favorites.
 const isLocked = computed(() => isLockedAsset(currentAsset.value))
-const canOrganize = computed(() => isOwnedAsset.value && !isLocked.value)
+const isTrashed = computed(() => currentAsset.value?.isTrashed === true)
+const canOrganize = computed(() => isOwnedAsset.value && !isLocked.value && !isTrashed.value)
 const prevAsset = computed(() => currentIndex.value > 0 ? assets.value[currentIndex.value - 1] : null)
 const nextAsset = computed(() => currentIndex.value < assets.value.length - 1 ? assets.value[currentIndex.value + 1] : null)
 const previewSrc = computed(() => currentAsset.value ? getPreviewUrl(currentAsset.value.id, isLocked.value) : '')
@@ -574,6 +587,23 @@ function onLbDeleteDialogAction(confirmed) {
 	showDeleteConfirm.value = false
 	pendingLbDeleteResolve?.(confirmed)
 	pendingLbDeleteResolve = null
+}
+
+async function restoreCurrent() {
+	if (!isTrashed.value || restoringAsset.value) return
+	restoringAsset.value = true
+	const assetId = currentAsset.value.id
+	try {
+		await restoreAssets([assetId])
+		store.removeAssetFromLightbox(assetId)
+		store.trashRestored()
+		showSuccess(t('integration_immich', '{count} file(s) restored', { count: 1 }))
+		if (assets.value.length === 0) close()
+	} catch (e) {
+		showError(t('integration_immich', 'Error restoring files: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		restoringAsset.value = false
+	}
 }
 
 async function deleteCurrent() {

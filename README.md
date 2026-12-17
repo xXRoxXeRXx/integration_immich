@@ -48,6 +48,7 @@ Timeline, albums, people, map, explore — all seamlessly integrated.
 | 🗄️ **Archive** | Browse archived photos and videos; archive or unarchive a selection |
 | 🔒 **Locked Folder** | Browse the Locked Folder after signing in to Immich and entering your PIN; move a selection in or out, or upload into it from Nextcloud Files (*Add to Immich Locked Folder*), which needs no PIN |
 | 🗑️ **Delete** | Delete files from Immich (moved to trash if enabled) via lightbox or selection menu |
+| ♻️ **Trash** | Browse deleted photos and videos and restore a selection or everything |
 | 💾 **Save to Nextcloud** | Select photos and videos and save the originals directly to your Nextcloud Files |
 | ⬆️ **Upload to Immich** | Send photos and videos from Nextcloud Files to Immich via the file action menu |
 | ☑️ **Multi-select** | Select multiple assets across any view for batch operations |
@@ -141,7 +142,7 @@ When creating an API key in Immich (*Account Settings → API Keys → New API k
 | `album.update` | Rename albums |
 | `albumAsset.create` | Add assets to albums |
 | `albumAsset.delete` | Remove assets from albums |
-| `asset.delete` | Delete assets from Immich (moves to trash if enabled) |
+| `asset.delete` | Delete assets from Immich (moves to trash if enabled) and restore them from the trash |
 | `asset.download` | Download originals and archives to Nextcloud |
 | `asset.read` | Timeline, asset details, EXIF metadata, search |
 | `asset.update` | Mark / unmark favorites, archive, move into the Locked Folder |

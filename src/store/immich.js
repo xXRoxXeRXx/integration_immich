@@ -13,9 +13,11 @@ const BUCKET_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
 const LAYOUT_STORAGE_KEY = 'grid_layout'
 
 // The Locked Folder is read with its unlocked session (locked=1), the archive with the API key.
-const visibilityParams = visibility => visibility === 'locked'
-	? { visibility, locked: '1' }
-	: { visibility }
+// The trash is no visibility in Immich, but a view of its own in the same way.
+const visibilityParams = visibility => {
+	if (visibility === 'trash') return { isTrashed: 'true' }
+	return visibility === 'locked' ? { visibility, locked: '1' } : { visibility }
+}
 
 /**
  * The grid and the lightbox tell videos by `isImage`, which only Immich's timeline
@@ -45,9 +47,9 @@ export const useImmichStore = defineStore('immich', {
 		// Favorites
 		favoriteBuckets: [],
 		favoriteAssets: {},
-		// Hidden from the timeline (keyed by visibility: 'archive', 'locked')
-		visibilityBuckets: { archive: [], locked: [] },
-		visibilityAssets: { archive: {}, locked: {} },
+		// Hidden from the timeline (keyed by visibility: 'archive', 'locked', or 'trash')
+		visibilityBuckets: { archive: [], locked: [], trash: [] },
+		visibilityAssets: { archive: {}, locked: {}, trash: {} },
 		// The Locked Folder answered 423 (it needs the Immich sign-in or the PIN again), or one of
 		// its photos or videos failed to load: its view asks Immich whether it is still open
 		lockedFolderNeedsUnlock: false,
@@ -332,6 +334,8 @@ export const useImmichStore = defineStore('immich', {
 			this.error = null
 			try {
 				const response = await getTimeline(visibilityParams(visibility))
+				// Files deleted since the last visit are missing from the months loaded then.
+				if (visibility === 'trash') this.visibilityAssets.trash = {}
 				this.visibilityBuckets[visibility] = Array.isArray(response.data) ? response.data : []
 			} catch (e) {
 				if (this.lockedFolderAnswer(visibility, e)) return
@@ -350,8 +354,10 @@ export const useImmichStore = defineStore('immich', {
 				const response = await getTimeline({ ...visibilityParams(visibility), timeBucket }, signal)
 				const assets = Array.isArray(response.data) ? response.data : []
 				// Marked, so that thumbnails and the lightbox fetch them with the Locked Folder's session.
-				this.visibilityAssets[visibility][timeBucket] = visibility === 'locked'
-					? assets.map(asset => ({ ...asset, visibility: 'locked' }))
+				// Trashed ones are marked for the lightbox, which offers to restore them.
+				const mark = { locked: { visibility: 'locked' }, trash: { isTrashed: true } }[visibility]
+				this.visibilityAssets[visibility][timeBucket] = mark
+					? assets.map(asset => ({ ...asset, ...mark }))
 					: assets
 				return true
 			} catch (e) {
@@ -409,6 +415,16 @@ export const useImmichStore = defineStore('immich', {
 			const keepInAlbum = visibility !== 'locked'
 			ids.forEach(id => this.removeAssetFromAllCaches(id, { keepInAlbum }))
 			if (keepInAlbum) this.patchAlbumAssetVisibility(ids, visibility)
+			this.reloadTimelines()
+		},
+
+		// After files came back from the trash, which may be to the timeline or the archive.
+		trashRestored() {
+			this.reloadTimelines()
+		},
+
+		// Drops the loaded timelines, so that each loads afresh, the open one at once.
+		reloadTimelines() {
 			this.timelineBuckets = []
 			this.timelineAssets = {}
 			this.filteredBuckets = { IMAGE: [], VIDEO: [] }

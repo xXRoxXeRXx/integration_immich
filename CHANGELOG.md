@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Trash view: browse the photos and videos in Immich's trash, including archived ones, and restore a selection, a single one from the lightbox, or everything. Thanks to @SchBenedikt (#226)
+
 ### Fixed
 
 - Archived photos and videos were missing from albums, and an album with only archived ones looked empty. Albums now show them with an archive badge, as in Immich's own web app, and they can be unarchived there; they stay hidden from the timeline (#242)

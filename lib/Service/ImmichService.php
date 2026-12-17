@@ -405,9 +405,11 @@ class ImmichService {
             $query['visibility'] = $visibility;
         }
         if ($isTrashed) {
+            // Without withStacked, which hides all but the primary asset of a stack.
             $query['isTrashed'] = 'true';
+        } else {
+            $query['withStacked'] = 'true';
         }
-        $query['withStacked'] = 'true';
 
         if ($personId !== null && $personId !== '') {
             $query['personId'] = $personId;
@@ -659,14 +661,14 @@ class ImmichService {
         return $this->requestBinary('/people/' . $id . '/thumbnail');
     }
 
-    // ---- Trash ----
+    // ---- Trash (needs asset.delete, as deleting does) ----
 
     public function restoreAssets(array $ids): array {
         return $this->request('POST', '/trash/restore/assets', ['body' => ['ids' => $ids]]);
     }
 
     public function restoreAllTrash(): array {
-        return $this->request('POST', '/trash/restore', []);
+        return $this->request('POST', '/trash/restore');
     }
 
     // ---- Map ----
