@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Changing a search filter, e.g. to only videos, no longer makes the page flash white: the previous results stay, dimmed, until the new ones and the thumbnails of the first of them are loaded (two seconds at most), and those thumbnails then show at once instead of fading in over empty tiles
+- The folder view is titled "Folders" instead of "Immich"
 
 ## [1.9.3] - 2026-12-18
 
