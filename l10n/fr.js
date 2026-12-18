@@ -11,6 +11,8 @@ OC.L10N.register(
     "Explore": "Explorer",
     "Open Immich": "Ouvrir Immich",
     "Select": "Sélectionner",
+    "Select all": "Tout sélectionner",
+    "Deselect all": "Tout désélectionner",
     "{count} selected": "{count} sélectionné(s)",
     "Save to Nextcloud": "Enregistrer dans Nextcloud",
     "Download": "Télécharger",

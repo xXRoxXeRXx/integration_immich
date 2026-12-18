@@ -73,80 +73,93 @@
 							</div>
 
 							<!-- Overflow menu: secondary selection actions via NcActions -->
-							<NcActions v-if="!isTrashView" :force-menu="true" :aria-label="t('integration_immich', 'More actions')">
+							<NcActions :force-menu="true" :aria-label="t('integration_immich', 'More actions')">
 								<NcActionButton
-									:disabled="store.selectedAssetIds.size === 0 || downloading"
-									@click="downloadSelected">
+									:disabled="!hasSelectableViewAssets"
+									@click="toggleSelectAllInCurrentView">
 									<template #icon>
-										<NcLoadingIcon v-if="downloading" :size="20" />
-										<DownloadIcon v-else :size="20" />
+										<CheckboxMultipleBlankOutlineIcon v-if="allCurrentViewSelected" :size="20" />
+										<CheckboxMultipleOutlineIcon v-else :size="20" />
 									</template>
-									{{ t('integration_immich', 'Download') }}
+									{{ allCurrentViewSelected
+										? t('integration_immich', 'Deselect all')
+										: t('integration_immich', 'Select all') }}
 								</NcActionButton>
-								<NcActionButton v-if="isAlbumDetailView && currentAlbumCanEdit"
-									type="error"
-									:disabled="store.selectedAssetIds.size === 0 || removingFromAlbum"
-									@click="removeFromCurrentAlbum">
-									<template #icon>
-										<FolderRemoveIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Remove from album') }}
-								</NcActionButton>
-								<NcActionButton v-else-if="!isAlbumDetailView && !isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || addingToAlbum"
-									@click="showAlbumPicker = true">
-									<template #icon>
-										<FolderPlusIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Add to album') }}
-								</NcActionButton>
-								<NcActionButton v-if="!isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || togglingFavorite"
-									@click="toggleFavoritesSelection">
-									<template #icon>
-										<HeartIcon v-if="selectedAllFavorited" :size="20" />
-										<HeartOutlineIcon v-else :size="20" />
-									</template>
-									{{ selectedAllFavorited
-										? t('integration_immich', 'Remove from favorites')
-										: t('integration_immich', 'Add to favorites') }}
-								</NcActionButton>
-								<NcActionButton v-if="isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || movingAssets"
-									@click="moveSelected('timeline')">
-									<template #icon>
-										<LockOpenIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Move out of Locked Folder') }}
-								</NcActionButton>
-								<NcActionButton v-if="!isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || movingAssets"
-									@click="moveSelected(selectedAllArchived ? 'timeline' : 'archive')">
-									<template #icon>
-										<ArchiveArrowUpIcon v-if="selectedAllArchived" :size="20" />
-										<ArchiveArrowDownIcon v-else :size="20" />
-									</template>
-									{{ selectedAllArchived
-										? t('integration_immich', 'Unarchive')
-										: t('integration_immich', 'Archive') }}
-								</NcActionButton>
-								<NcActionButton v-if="!isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || movingAssets"
-									@click="moveSelectedToLockedFolder">
-									<template #icon>
-										<LockIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Move to Locked Folder') }}
-								</NcActionButton>
-								<NcActionButton v-if="!isAlbumDetailView"
-									type="error"
-									:disabled="!store.selectedAssetsCanEdit || deleting"
-									@click="deleteSelectedAssets">
-									<template #icon>
-										<DeleteIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Delete') }}
-								</NcActionButton>
+								<template v-if="!isTrashView">
+									<NcActionButton
+										:disabled="store.selectedAssetIds.size === 0 || downloading"
+										@click="downloadSelected">
+										<template #icon>
+											<NcLoadingIcon v-if="downloading" :size="20" />
+											<DownloadIcon v-else :size="20" />
+										</template>
+										{{ t('integration_immich', 'Download') }}
+									</NcActionButton>
+									<NcActionButton v-if="isAlbumDetailView && currentAlbumCanEdit"
+										type="error"
+										:disabled="store.selectedAssetIds.size === 0 || removingFromAlbum"
+										@click="removeFromCurrentAlbum">
+										<template #icon>
+											<FolderRemoveIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Remove from album') }}
+									</NcActionButton>
+									<NcActionButton v-else-if="!isAlbumDetailView && !isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || addingToAlbum"
+										@click="showAlbumPicker = true">
+										<template #icon>
+											<FolderPlusIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Add to album') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || togglingFavorite"
+										@click="toggleFavoritesSelection">
+										<template #icon>
+											<HeartIcon v-if="selectedAllFavorited" :size="20" />
+											<HeartOutlineIcon v-else :size="20" />
+										</template>
+										{{ selectedAllFavorited
+											? t('integration_immich', 'Remove from favorites')
+											: t('integration_immich', 'Add to favorites') }}
+									</NcActionButton>
+									<NcActionButton v-if="isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || movingAssets"
+										@click="moveSelected('timeline')">
+										<template #icon>
+											<LockOpenIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Move out of Locked Folder') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || movingAssets"
+										@click="moveSelected(selectedAllArchived ? 'timeline' : 'archive')">
+										<template #icon>
+											<ArchiveArrowUpIcon v-if="selectedAllArchived" :size="20" />
+											<ArchiveArrowDownIcon v-else :size="20" />
+										</template>
+										{{ selectedAllArchived
+											? t('integration_immich', 'Unarchive')
+											: t('integration_immich', 'Archive') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || movingAssets"
+										@click="moveSelectedToLockedFolder">
+										<template #icon>
+											<LockIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Move to Locked Folder') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isAlbumDetailView"
+										type="error"
+										:disabled="!store.selectedAssetsCanEdit || deleting"
+										@click="deleteSelectedAssets">
+										<template #icon>
+											<DeleteIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Delete') }}
+									</NcActionButton>
+								</template>
 							</NcActions>
 
 														<NcButton variant="tertiary" @click="store.clearSelection()">
@@ -221,11 +234,13 @@ import { translate as t } from '@nextcloud/l10n'
 import { loadState } from '@nextcloud/initial-state'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
+import { canShowSelectButton, isCurrentViewFullySelected, resolveCurrentViewSelection } from './services/viewSelection.js'
 import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility } from './services/api.js'
 import Navigation from './components/Navigation.vue'
 import SetupView from './components/SetupView.vue'
 import LightboxView from './components/LightboxView.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
+import CheckboxMultipleBlankOutlineIcon from 'vue-material-design-icons/CheckboxMultipleBlankOutline.vue'
 import ContentSaveIcon from 'vue-material-design-icons/ContentSave.vue'
 import DownloadIcon from 'vue-material-design-icons/Download.vue'
 import FolderPlusIcon from 'vue-material-design-icons/FolderPlus.vue'
@@ -316,11 +331,23 @@ const pageTitles = {
 	'folders': t('integration_immich', 'Folders'),
 }
 
-// Views that contain individual selectable assets (photos/videos)
-const photoViews = new Set(['timeline', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'place-detail', 'partner-detail', 'memories'])
-
 const pageTitle = computed(() => pageTitles[route.name] ?? 'Immich')
-const isPhotoView = computed(() => photoViews.has(route.name))
+const isPhotoView = computed(() => canShowSelectButton(route, store))
+const currentViewSelection = computed(() => resolveCurrentViewSelection(route, store))
+const allCurrentViewSelected = computed(() => isCurrentViewFullySelected(currentViewSelection.value, store.selectedAssetIds))
+const hasSelectableViewAssets = computed(() => (
+	currentViewSelection.value.loadedAssetIds.length > 0
+	|| currentViewSelection.value.unloadedBuckets.length > 0
+))
+
+function toggleSelectAllInCurrentView() {
+	const selection = currentViewSelection.value
+	if (allCurrentViewSelected.value) {
+		store.deselectAssets(selection.loadedAssetIds)
+		return
+	}
+	store.selectAssets(selection.loadedAssetIds)
+}
 
 // Also clear selection when switching between partners on the same route.
 watch(() => route.fullPath, () => {

@@ -11,6 +11,8 @@ OC.L10N.register(
     "Explore": "Verkennen",
     "Open Immich": "Immich openen",
     "Select": "Selecteren",
+    "Select all": "Alles selecteren",
+    "Deselect all": "Alles deselecteren",
     "{count} selected": "{count} geselecteerd",
     "Save to Nextcloud": "Opslaan in Nextcloud",
     "Download": "Downloaden",

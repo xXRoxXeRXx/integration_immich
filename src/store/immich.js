@@ -827,6 +827,9 @@ export const useImmichStore = defineStore('immich', {
 			// Remove from search results
 			this.searchAssets = this.searchAssets.filter(a => a.id !== assetId)
 
+			// Remove from open folder files
+			this.folderAssets = this.folderAssets.filter(a => a.id !== assetId)
+
 			// Remove from explore data
 			this.exploreData.forEach(group => {
 				if (group.assets) {
@@ -859,6 +862,25 @@ export const useImmichStore = defineStore('immich', {
 		}
 		this.selectedAssetIds = next
 			this.isSelectionMode = true
+		},
+
+		selectAssets(ids) {
+			if (ids.length === 0) return
+			const next = new Set(this.selectedAssetIds)
+			for (const id of ids) {
+				next.add(id)
+			}
+			this.selectedAssetIds = next
+			this.isSelectionMode = true
+		},
+
+		deselectAssets(ids) {
+			if (ids.length === 0) return
+			const next = new Set(this.selectedAssetIds)
+			for (const id of ids) {
+				next.delete(id)
+			}
+			this.selectedAssetIds = next
 		},
 
 		clearSelection() {
@@ -932,6 +954,8 @@ export const useImmichStore = defineStore('immich', {
 			this.memories.forEach(memory => patchList(memory.assets))
 			// Search results
 			patchList(this.searchAssets)
+			// Open folder files
+			patchList(this.folderAssets)
 			// Lightbox assets
 			patchList(this.lightbox.assets)
 		},
@@ -993,6 +1017,8 @@ export const useImmichStore = defineStore('immich', {
 			}
 			// Search results
 			for (const a of state.searchAssets) map[a.id] = a
+			// Open folder files
+			for (const a of state.folderAssets) map[a.id] = a
 			// Partner buckets may omit ownerId; retain their known ownership even
 			// when another cache also contains the asset without that metadata.
 			for (const [partnerId, buckets] of Object.entries(state.partnerAssets)) {
