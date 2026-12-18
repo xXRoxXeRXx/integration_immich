@@ -8,6 +8,19 @@ export const OAUTH_POLL_MS = 1500
 export const OAUTH_POLL_LIMIT_MS = 10 * 60 * 1000
 
 /**
+ * Whether url is an http(s) address. The sign-in window has Nextcloud's origin until it leaves,
+ * so a javascript: or data: address from the server must never be opened in it.
+ */
+export function isHttpUrl(url) {
+	try {
+		const { protocol } = new URL(url)
+		return protocol === 'https:' || protocol === 'http:'
+	} catch {
+		return false
+	}
+}
+
+/**
  * Signs in to Immich with single sign-on in a window of its own. Call it in the click itself,
  * else the browser blocks the window; the address (getUrl) follows once the server has it.
  *
@@ -34,6 +47,9 @@ export function signInWithPopup(getUrl, checkSignedIn) {
 		let url
 		try {
 			url = await getUrl()
+			if (!isHttpUrl(url)) {
+				throw new Error('The sign-in address is not an http(s) address')
+			}
 		} catch (e) {
 			popup?.close()
 			throw e

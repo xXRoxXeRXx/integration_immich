@@ -120,8 +120,14 @@ async function initMap() {
 		})
 
 		// Tooltip is created lazily (only when first hovered) — no upfront DOM cost
+		// An element, not an HTML string: the ID comes from Immich and is never parsed as markup.
 		circle.bindTooltip(
-			() => `<img src="${getThumbnailUrl(marker.id)}" style="width:80px;height:80px;object-fit:cover;border-radius:4px;">`,
+			() => {
+				const img = document.createElement('img')
+				img.src = getThumbnailUrl(marker.id)
+				img.style.cssText = 'width:80px;height:80px;object-fit:cover;border-radius:4px;'
+				return img
+			},
 			{ direction: 'top', offset: [0, -8] },
 		)
 

@@ -128,6 +128,7 @@ import { generateUrl } from '@nextcloud/router'
 import { useImmichStore } from '../store/immich.js'
 import { getLockedStatus, lockedLogin, lockedOAuthStart, lockedUnlock, lockedLock, lockedSignOut } from '../services/api.js'
 import { expiryDelay } from '../services/lockedExpiry.js'
+import { isHttpUrl } from '../services/oauthPopup.js'
 import TimelineView from './TimelineView.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import LockIcon from 'vue-material-design-icons/LockOutline.vue'
@@ -271,6 +272,9 @@ async function signInWithOAuth() {
 	let url
 	try {
 		url = (await lockedOAuthStart()).data.url
+		if (!isHttpUrl(url)) {
+			throw new Error('The sign-in address is not an http(s) address')
+		}
 	} catch (e) {
 		popup?.close()
 		message.value = errorText(e)

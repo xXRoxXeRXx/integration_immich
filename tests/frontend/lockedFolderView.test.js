@@ -120,6 +120,22 @@ describe('Locked Folder view', () => {
 		expect(wrapper.text()).toContain(label)
 	})
 
+	it('never sends the sign-in window to an address that is not http(s)', async () => {
+		const popup = { closed: false, close: vi.fn(), location: { href: '' } }
+		const open = vi.spyOn(window, 'open').mockImplementation(() => popup)
+		apiMocks.getLockedStatus.mockResolvedValue({ data: { signedIn: false, passwordLogin: false, oauth: true, oauthButtonText: '' } })
+		apiMocks.lockedOAuthStart.mockResolvedValue({ data: { url: 'javascript:alert(document.cookie)' } })
+		await mountView()
+
+		await wrapper.findAll('div').find(node => node.text() === 'Sign in with single sign-on').trigger('click')
+		await flushPromises()
+
+		expect(apiMocks.lockedOAuthStart).toHaveBeenCalled()
+		expect(popup.location.href).toBe('')
+		expect(popup.close).toHaveBeenCalled()
+		open.mockRestore()
+	})
+
 	it('asks only for the PIN when signed in with the account in the settings', async () => {
 		apiMocks.getLockedStatus.mockResolvedValue({ data: { ...locked.data, account: true } })
 		await mountView()

@@ -67,6 +67,13 @@ class ConfigController extends Controller {
         $currentUrl = $this->immichService->getServerUrl();
         $sameUrl = $serverUrl === null || rtrim($serverUrl, '/') === $currentUrl;
         if ($doValidate) {
+            // The saved key belongs to the saved server: testing another one needs its own key.
+            if (!$sameUrl && !$newKey) {
+                return new JSONResponse(
+                    ['error' => 'Enter the API key for the new server URL to test the connection'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
             $urlToTest = $serverUrl !== null ? $serverUrl : $currentUrl;
             $keyToTest = $newKey ? $apiKey : $this->immichService->getApiKey();
 

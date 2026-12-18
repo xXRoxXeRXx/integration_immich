@@ -63,6 +63,15 @@ class AssetsController extends Controller {
     }
 
     /** Immich refused the Locked Folder's session: its PIN lapsed, or it was signed out. */
+    /**
+     * The Content-Type for a video served inline: Immich's when it is a video type, else video/mp4.
+     * Served inline on Nextcloud's origin, a type such as text/html or image/svg+xml must never pass.
+     */
+    private static function inlineVideoContentType(mixed $contentType): string {
+        $type = is_string($contentType) ? trim(explode(';', $contentType)[0]) : '';
+        return preg_match('#^video/[a-z0-9][a-z0-9.+-]*$#i', $type) === 1 ? $type : 'video/mp4';
+    }
+
     private function isLockedRefusal(\Exception $e): bool {
         return $e instanceof ImmichHttpException && $e->getStatus() === Http::STATUS_UNAUTHORIZED && $this->isLockedRequest();
     }
@@ -116,6 +125,12 @@ class AssetsController extends Controller {
 
             if ($userId !== null && $userId !== '' && (!is_string($userId) || !preg_match(ImmichService::UUID_PATTERN, $userId))) {
                 return new JSONResponse(['error' => 'Invalid user ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            if ($personId !== null && $personId !== '' && (!is_string($personId) || !preg_match(ImmichService::UUID_PATTERN, $personId))) {
+                return new JSONResponse(['error' => 'Invalid person ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            if ($albumId !== null && $albumId !== '' && (!is_string($albumId) || !preg_match(ImmichService::UUID_PATTERN, $albumId))) {
+                return new JSONResponse(['error' => 'Invalid album ID format'], Http::STATUS_BAD_REQUEST);
             }
 
             if ($timeBucket) {
@@ -325,7 +340,7 @@ class AssetsController extends Controller {
             $response = new DataDownloadResponse(
                 $result['body'],
                 $id,
-                $result['contentType']
+                self::inlineVideoContentType($result['contentType'] ?? '')
             );
 
             // Override Content-Disposition so the browser plays the video inline
@@ -881,6 +896,12 @@ class AssetsController extends Controller {
 
         if (empty($assetIds) || !is_array($assetIds)) {
             return new JSONResponse(['error' => 'assetIds must be a non-empty array'], Http::STATUS_BAD_REQUEST);
+        }
+        // The IDs become part of Immich request paths: anything but a UUID could reach other endpoints.
+        foreach ($assetIds as $id) {
+            if (!is_string($id) || !preg_match(ImmichService::UUID_PATTERN, $id)) {
+                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
         }
 
         if ($path === '' || $path === null) {

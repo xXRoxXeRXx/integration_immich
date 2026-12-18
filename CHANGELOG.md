@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Save to Nextcloud** now transfers one asset per request with a cancellable progress overlay, tab-close warning, immediate deselection of each saved file, per-asset error resilience, and Locked Folder expiry recovery (#245, #246)
 - Bulk selection guardrails: ZIP downloads are capped at 250 files with a hint toward **Save to Nextcloud**, favorite toggling runs with bounded concurrency, and bulk mutations (delete, archive/unarchive, Locked Folder move, restore, album add/remove) are chunked into batches of 500 IDs (#245, #248)
 
+### Security
+
+- **Test connection** with a changed server URL asks for the API key of the new server instead of sending the saved key to it; a sign-in on another server never sends the saved API key
+- Server URLs with credentials, a query or a fragment are refused, also when only testing the connection
+- The single sign-on address from Immich is opened only when it is an http(s) address
+- **Save to Nextcloud** and the timeline accept only valid asset, person and album IDs
+- Videos are served inline only with a video content type; map thumbnails no longer build HTML from Immich data
+
 ## [1.10.0] - 2026-12-18
 
 ### Changed
