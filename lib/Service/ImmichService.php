@@ -559,7 +559,31 @@ class ImmichService {
             }
             $assets[] = $asset;
         }
-        return $assets;
+        return self::sortBucketAssets($assets);
+    }
+
+    /**
+     * Newest first, as Immich orders a bucket: by the local day taken, then by fileCreatedAt.
+     * Immich sorts in a subquery but collects the columns with array_agg without ORDER BY,
+     * so Postgres does not guarantee that order in the response (its web client sorts too).
+     * A stable sort keeps Immich's order for equal times (it breaks ties by file name).
+     *
+     * @param list<array> $assets
+     * @return list<array>
+     */
+    private static function sortBucketAssets(array $assets): array {
+        $keys = [];
+        foreach ($assets as $i => $asset) {
+            $time = strtotime((string)($asset['fileCreatedAt'] ?? ''));
+            if ($time === false) {
+                return $assets; // unknown shape: leave Immich's order
+            }
+            $local = $time + (int)round((float)($asset['localOffsetHours'] ?? 0) * 3600);
+            $keys[$i] = [gmdate('Y-m-d', $local), $time];
+        }
+        $order = array_keys($assets);
+        usort($order, static fn(int $a, int $b): int => $keys[$b] <=> $keys[$a]);
+        return array_map(static fn(int $i): array => $assets[$i], $order);
     }
 
     public function getAsset(string $id): array {
