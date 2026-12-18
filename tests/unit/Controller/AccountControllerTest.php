@@ -62,8 +62,7 @@ class AccountControllerTest extends TestCase {
 
 	public function testFeaturesOfTheServerInTheForm(): void {
 		$this->params = ['server_url' => self::SERVER];
-		$this->server->method('getServerFeatures')->willReturn(['passwordLogin' => false, 'oauth' => true]);
-		$this->server->method('getOAuthButtonText')->willReturn('Login with Authentik');
+		$this->server->method('getSignInOptions')->willReturn(['passwordLogin' => false, 'oauth' => true, 'oauthButtonText' => 'Login with Authentik']);
 
 		$data = $this->controller->features()->getData();
 
@@ -73,14 +72,11 @@ class AccountControllerTest extends TestCase {
 		$this->assertSame(self::CALLBACK, $data['callbackUrl']);
 	}
 
-	public function testFeaturesWithoutOAuthSkipTheButtonText(): void {
+	public function testFeaturesOfAnUnreachableServerAreAnError(): void {
 		$this->params = ['server_url' => self::SERVER];
-		$this->server->method('getServerFeatures')->willReturn(['passwordLogin' => true, 'oauth' => false]);
-		$this->server->expects($this->never())->method('getOAuthButtonText');
+		$this->server->method('getSignInOptions')->willThrowException(new \Exception('Connection refused'));
 
-		$data = $this->controller->features()->getData();
-
-		$this->assertSame('', $data['oauthButtonText']);
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $this->controller->features()->getStatus());
 	}
 
 	public function testLoginStoresTheSessionForTheServer(): void {

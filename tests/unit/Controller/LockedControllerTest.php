@@ -33,8 +33,7 @@ class LockedControllerTest extends TestCase {
 		$this->immichService = $this->createMock(ImmichService::class);
 		$this->immichService->method('isConfigured')->willReturn(true);
 		$this->immichService->method('getServerUrl')->willReturn(self::SERVER);
-		$this->immichService->method('getServerFeatures')->willReturn(['passwordLogin' => true, 'oauth' => true]);
-		$this->immichService->method('getOAuthButtonText')->willReturn('Login with Authentik');
+		$this->immichService->method('getSignInOptions')->willReturn(['passwordLogin' => true, 'oauth' => true, 'oauthButtonText' => 'Login with Authentik']);
 		$this->immichService->method('getApiKeyInfo')->willReturn(['id' => 'key-1']);
 		$this->session = $this->createMock(ImmichService::class);
 		$this->immichService->method('withSession')->willReturn($this->session);

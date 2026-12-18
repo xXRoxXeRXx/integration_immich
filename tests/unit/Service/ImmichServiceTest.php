@@ -1406,27 +1406,130 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $this->serviceWithClient($client, [], $cache)->getCameras());
 	}
 
-	public function testOAuthButtonTextComesFromTheServerConfig(): void {
+	/**
+	 * A client answering GET requests from $answers (URL => body, or an exception
+	 * to throw); other URLs get a 404. The URLs asked are added to $urls.
+	 *
+	 * @param array<string, string|\Exception> $answers
+	 */
+	private function signInClient(array $answers, array &$urls): \OCP\Http\Client\IClient {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
-		$client->expects($this->once())->method('get')
-			->with('https://photos.example.com/api/server/config', $this->anything())
-			->willReturn($this->okResponse('{"oauthButtonText":"  Login with Authentik  "}'));
-
-		$this->assertSame('Login with Authentik', $this->serviceWithClient($client)->getOAuthButtonText());
+		$client->method('get')->willReturnCallback(function (string $url) use ($answers, &$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
+			$answer = $answers[$url] ?? null;
+			if ($answer instanceof \Exception) {
+				throw $answer;
+			}
+			if (is_string($answer)) {
+				return $this->okResponse($answer);
+			}
+			$response = $this->createMock(\OCP\Http\Client\IResponse::class);
+			$response->method('getStatusCode')->willReturn(404);
+			$response->method('getBody')->willReturn('{"message":"Not Found"}');
+			return $response;
+		});
+		return $client;
 	}
 
-	public function testOAuthButtonTextIsEmptyWhenTheConfigCannotBeRead(): void {
-		$client = $this->createMock(\OCP\Http\Client\IClient::class);
-		$client->method('get')->willThrowException(new \Exception('Connection refused'));
+	private const VERSION_URL = 'https://photos.example.com/api/server/version';
+	private const PUBLIC_CONFIG_URL = 'https://photos.example.com/api/public/config';
+	private const FEATURES_URL = 'https://photos.example.com/api/server/features';
+	private const SERVER_CONFIG_URL = 'https://photos.example.com/api/server/config';
 
-		$this->assertSame('', $this->serviceWithClient($client)->getOAuthButtonText());
+	public function testSignInOptionsComeFromThePublicConfigOnImmich32AndLater(): void {
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::VERSION_URL => '{"major":4,"minor":0,"patch":0}',
+			self::PUBLIC_CONFIG_URL => '{"oauth":{"enabled":true,"autoLaunch":false,"buttonText":"  Login with Authentik  "},'
+				. '"passwordLogin":{"enabled":false},"server":{"loginPageMessage":""}}',
+		], $urls));
+
+		$this->assertSame(
+			['passwordLogin' => false, 'oauth' => true, 'oauthButtonText' => 'Login with Authentik'],
+			$service->getSignInOptions()
+		);
+		// one request instead of the two deprecated ones
+		$this->assertSame([self::VERSION_URL, self::PUBLIC_CONFIG_URL], $urls);
 	}
 
-	public function testOAuthButtonTextIsEmptyWhenTheServerSetsNone(): void {
-		$client = $this->createMock(\OCP\Http\Client\IClient::class);
-		$client->method('get')->willReturn($this->okResponse('{"loginPageMessage":""}'));
+	public function testSignInOptionsLeaveOutTheButtonTextWithoutOAuth(): void {
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::VERSION_URL => '{"major":3,"minor":2,"patch":0}',
+			self::PUBLIC_CONFIG_URL => '{"oauth":{"enabled":false,"autoLaunch":false,"buttonText":"Login with OAuth"},"passwordLogin":{"enabled":true}}',
+		], $urls));
 
-		$this->assertSame('', $this->serviceWithClient($client)->getOAuthButtonText());
+		$this->assertSame(['passwordLogin' => true, 'oauth' => false, 'oauthButtonText' => ''], $service->getSignInOptions());
+	}
+
+	/** @return array<string, array{0: ?string}> */
+	public static function serversWithoutPublicConfigProvider(): array {
+		return [
+			'3.1' => ['{"major":3,"minor":1,"patch":5}'],
+			'2.7' => ['{"major":2,"minor":7,"patch":0}'],
+			'version unknown' => [null],
+		];
+	}
+
+	/** @dataProvider serversWithoutPublicConfigProvider */
+	public function testSignInOptionsComeFromFeaturesAndConfigBeforeImmich32(?string $version): void {
+		$urls = [];
+		$answers = [
+			self::FEATURES_URL => '{"oauth":true,"passwordLogin":true}',
+			self::SERVER_CONFIG_URL => '{"oauthButtonText":"  Login with Authentik  "}',
+		];
+		if ($version !== null) {
+			$answers[self::VERSION_URL] = $version;
+		}
+		$service = $this->serviceWithClient($this->signInClient($answers, $urls));
+
+		$this->assertSame(
+			['passwordLogin' => true, 'oauth' => true, 'oauthButtonText' => 'Login with Authentik'],
+			$service->getSignInOptions()
+		);
+		$this->assertNotContains(self::PUBLIC_CONFIG_URL, $urls);
+	}
+
+	/** @return array<string, array{0: string|\Exception}> */
+	public static function unusablePublicConfigProvider(): array {
+		return [
+			'request fails' => [new \Exception('Connection reset')],
+			'another shape' => ['{"oauth":true,"passwordLogin":true}'],
+		];
+	}
+
+	/** @dataProvider unusablePublicConfigProvider */
+	public function testSignInOptionsFallBackWhenThePublicConfigIsUnusable(string|\Exception $publicConfig): void {
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::VERSION_URL => '{"major":4,"minor":0,"patch":0}',
+			self::PUBLIC_CONFIG_URL => $publicConfig,
+			self::FEATURES_URL => '{"oauth":false,"passwordLogin":true}',
+		], $urls));
+
+		$this->assertSame(['passwordLogin' => true, 'oauth' => false, 'oauthButtonText' => ''], $service->getSignInOptions());
+		// without OAuth its button text is not asked for
+		$this->assertNotContains(self::SERVER_CONFIG_URL, $urls);
+	}
+
+	public function testSignInOptionsKeepOAuthWhenTheOldConfigCannotBeRead(): void {
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::FEATURES_URL => '{"oauth":true,"passwordLogin":false}',
+			self::SERVER_CONFIG_URL => new \Exception('Connection refused'),
+		], $urls));
+
+		$this->assertSame(['passwordLogin' => false, 'oauth' => true, 'oauthButtonText' => ''], $service->getSignInOptions());
+	}
+
+	public function testSignInOptionsWithoutAButtonTextInTheOldConfig(): void {
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::FEATURES_URL => '{"oauth":true,"passwordLogin":true}',
+			self::SERVER_CONFIG_URL => '{"loginPageMessage":""}',
+		], $urls));
+
+		$this->assertSame('', $service->getSignInOptions()['oauthButtonText']);
 	}
 
 	public function testUniqueFolderPathsCacheKeyContainsTheServer(): void {

@@ -1572,8 +1572,55 @@ class ImmichService {
 
     // ---- Locked Folder ----
 
-    /** Which sign-ins the Immich server offers: ['passwordLogin' => bool, 'oauth' => bool, ...]. */
-    public function getServerFeatures(): array {
+    /**
+     * Which sign-ins the Immich server offers, and the label of its OAuth button
+     * ('' when none is set: the sign-in then keeps its own label).
+     *
+     * Immich 3.2+ answers all of it in GET /public/config; the two requests older
+     * versions need (/server/features, /server/config) are deprecated since 3.2.
+     * /public/config is still marked alpha, so if it fails or answers in another
+     * shape, the old endpoints are asked instead.
+     *
+     * @return array{passwordLogin: bool, oauth: bool, oauthButtonText: string}
+     */
+    public function getSignInOptions(): array {
+        if ($this->serverSupportsPublicConfig()) {
+            try {
+                $config = $this->request('GET', '/public/config', ['anonymous' => true]);
+                $oauth = $config['oauth']['enabled'] ?? null;
+                $password = $config['passwordLogin']['enabled'] ?? null;
+                if (is_bool($oauth) && is_bool($password)) {
+                    $text = $config['oauth']['buttonText'] ?? '';
+                    return [
+                        'passwordLogin' => $password,
+                        'oauth' => $oauth,
+                        'oauthButtonText' => $oauth && is_string($text) ? trim($text) : '',
+                    ];
+                }
+            } catch (\Exception $e) {
+                $this->logger->info('Immich public config could not be read, asking the server features instead: ' . $e->getMessage(), [
+                    'app' => Application::APP_ID,
+                ]);
+            }
+        }
+        $features = $this->getServerFeatures();
+        $oauth = ($features['oauth'] ?? false) === true;
+        return [
+            'passwordLogin' => ($features['passwordLogin'] ?? false) === true,
+            'oauth' => $oauth,
+            'oauthButtonText' => $oauth ? $this->getOAuthButtonText() : '',
+        ];
+    }
+
+    /** Whether the server has GET /public/config (added in Immich 3.2). */
+    private function serverSupportsPublicConfig(): bool {
+        $version = $this->serverVersion();
+        return $version !== null
+            && ($version['major'] > 3 || ($version['major'] === 3 && $version['minor'] >= 2));
+    }
+
+    /** Which sign-ins an Immich server before 3.2 offers: ['passwordLogin' => bool, 'oauth' => bool, ...]. */
+    private function getServerFeatures(): array {
         return $this->request('GET', '/server/features', ['anonymous' => true]);
     }
 
@@ -1581,7 +1628,7 @@ class ImmichService {
      * The label the Immich admin gave the OAuth button (e.g. "Login with Authentik"), or '' when
      * none is set or the server's config cannot be read: the sign-in then keeps its own label.
      */
-    public function getOAuthButtonText(): string {
+    private function getOAuthButtonText(): string {
         try {
             $config = $this->request('GET', '/server/config', ['anonymous' => true]);
         } catch (\Exception $e) {
