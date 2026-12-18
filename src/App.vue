@@ -76,7 +76,7 @@
 							<!-- Overflow menu: secondary selection actions via NcActions -->
 							<NcActions :force-menu="true" :aria-label="t('integration_immich', 'More actions')">
 								<NcActionButton
-									:disabled="!hasSelectableViewAssets"
+									:disabled="!hasSelectableViewAssets || loadingBuckets || saving"
 									@click="toggleSelectAllInCurrentView">
 									<template #icon>
 										<CheckboxMultipleBlankOutlineIcon v-if="allCurrentViewSelected" :size="20" />
@@ -164,7 +164,7 @@
 								</template>
 							</NcActions>
 
-							<NcButton variant="tertiary" :disabled="saving" @click="store.clearSelection()">
+							<NcButton variant="tertiary" :disabled="saving || loadingBuckets" @click="store.clearSelection()">
 								{{ t('integration_immich', 'Cancel') }}
 							</NcButton>
 						</div>
@@ -246,7 +246,7 @@ import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '
 import { useImmichStore } from './store/immich.js'
 import { canShowSelectButton, isCurrentViewFullySelected, resolveCurrentViewSelection } from './services/viewSelection.js'
 import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility } from './services/api.js'
-import { DOWNLOAD_MAX_ASSETS, FAVORITE_CONCURRENCY, BULK_MUTATION_CHUNK_SIZE, chunkIds, runWithConcurrency } from './services/bulkGuardrails.js'
+import { DOWNLOAD_MAX_ASSETS, FAVORITE_CONCURRENCY, BULK_MUTATION_CHUNK_SIZE, SELECT_ALL_BUCKET_CONCURRENCY, chunkIds, runWithConcurrency } from './services/bulkGuardrails.js'
 import Navigation from './components/Navigation.vue'
 import SetupView from './components/SetupView.vue'
 import LightboxView from './components/LightboxView.vue'
@@ -269,8 +269,10 @@ import LockOpenIcon from 'vue-material-design-icons/LockOpenVariantOutline.vue'
 const store = useImmichStore()
 const route = useRoute()
 const saving = ref(false)
+const loadingBuckets = ref(false)
 const batchProgress = ref(null)
 let activeSaveCancel = null
+let activeBucketLoadCancel = null
 let isUnmounted = false
 
 function onBeforeUnload(event) {
@@ -367,18 +369,92 @@ const hasSelectableViewAssets = computed(() => (
 	|| currentViewSelection.value.unloadedBuckets.length > 0
 ))
 
-function toggleSelectAllInCurrentView() {
+async function toggleSelectAllInCurrentView() {
+	if (loadingBuckets.value || saving.value) return
 	const selection = currentViewSelection.value
 	if (allCurrentViewSelected.value) {
 		store.deselectAssets(selection.loadedAssetIds)
 		return
 	}
-	store.selectAssets(selection.loadedAssetIds)
+	if (selection.loadedAssetIds.length > 0) {
+		store.selectAssets(selection.loadedAssetIds)
+	}
+	if (selection.unloadedBuckets.length === 0 || !selection.fetchBucket) {
+		return
+	}
+
+	loadingBuckets.value = true
+	const total = selection.totalBuckets
+	let loaded = selection.loadedBucketCount
+	let failed = 0
+	const controller = new AbortController()
+	let cancelled = false
+
+	function updateBucketProgress() {
+		if (isUnmounted || cancelled || activeBucketLoadCancel !== cancelLoad) return
+		batchProgress.value = {
+			label: t('integration_immich', 'Loading months ({loaded}/{total})', { loaded, total }),
+			completed: loaded,
+			total,
+			failed,
+			cancellable: true,
+			cancelling: cancelled,
+			onCancel: cancelLoad,
+		}
+	}
+
+	function cancelLoad() {
+		cancelled = true
+		controller.abort()
+		if (activeBucketLoadCancel === cancelLoad) {
+			batchProgress.value = null
+			loadingBuckets.value = false
+		}
+	}
+	activeBucketLoadCancel = cancelLoad
+	updateBucketProgress()
+
+	try {
+		await runWithConcurrency(selection.unloadedBuckets, SELECT_ALL_BUCKET_CONCURRENCY, async (timeBucket) => {
+			if (cancelled || controller.signal.aborted || isUnmounted) return
+			let ok = false
+			try {
+				ok = await selection.fetchBucket(timeBucket, controller.signal)
+			} catch (e) {
+				if (cancelled || controller.signal.aborted || isUnmounted) return
+				failed += 1
+				updateBucketProgress()
+				return
+			}
+			if (cancelled || controller.signal.aborted || isUnmounted) return
+			if (ok) {
+				loaded += 1
+				const latest = resolveCurrentViewSelection(route, store)
+				if (latest.loadedAssetIds.length > 0) {
+					store.selectAssets(latest.loadedAssetIds)
+				}
+				updateBucketProgress()
+			} else if (isLockedView.value && store.lockedFolderNeedsUnlock) {
+				cancelLoad()
+			}
+		})
+
+		if (!cancelled && !isUnmounted && failed > 0) {
+			showError(t('integration_immich', 'Could not load {failed} month(s). Loaded months remain selected.', { failed }))
+		}
+	} finally {
+		if (activeBucketLoadCancel === cancelLoad) {
+			activeBucketLoadCancel = null
+			batchProgress.value = null
+			loadingBuckets.value = false
+		}
+	}
 }
 
 // Also clear selection when switching between partners on the same route.
 watch(() => route.fullPath, () => {
 	activeSaveCancel?.()
+	activeBucketLoadCancel?.()
 	if (store.isSelectionMode) {
 		store.clearSelection()
 	}
@@ -401,6 +477,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
 	isUnmounted = true
 	activeSaveCancel?.()
+	activeBucketLoadCancel?.()
 	window.removeEventListener('beforeunload', onBeforeUnload)
 	batchProgress.value = null
 })

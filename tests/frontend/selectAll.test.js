@@ -81,6 +81,10 @@ vi.mock('@nextcloud/vue', () => ({
 	NcListItem: { template: '<div />' },
 	NcEmptyContent: { template: '<div><slot /></div>' },
 	NcLoadingIcon: { template: '<span />' },
+	NcProgressBar: {
+		props: ['value', 'size'],
+		template: '<div class="nc-progress-bar" :data-value="value" />',
+	},
 	NcTextField: { template: '<input />' },
 	NcPopover: { template: '<div><slot name="trigger" /><slot /></div>' },
 	NcSelect: { template: '<div />' },

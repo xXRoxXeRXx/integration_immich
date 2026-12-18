@@ -6,6 +6,7 @@
 export const DOWNLOAD_MAX_ASSETS = 250
 export const FAVORITE_CONCURRENCY = 5
 export const BULK_MUTATION_CHUNK_SIZE = 500
+export const SELECT_ALL_BUCKET_CONCURRENCY = 3
 
 /**
  * Split an array of IDs into sequential chunks of at most `chunkSize` items.

@@ -330,7 +330,9 @@
     "{failed} failed": "{failed} en échec",
     "Save cancelled: {saved} saved, {failed} failed": "Enregistrement annulé : {saved} enregistré(s), {failed} en échec",
     "Save cancelled: {count} file(s) saved to Nextcloud": "Enregistrement annulé : {count} fichier(s) enregistré(s) dans Nextcloud",
-    "Save cancelled": "Enregistrement annulé"
+    "Save cancelled": "Enregistrement annulé",
+    "Loading months ({loaded}/{total})": "Chargement des mois ({loaded}/{total})",
+    "Could not load {failed} month(s). Loaded months remain selected.": "Impossible de charger {failed} mois. Les mois chargés restent sélectionnés."
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }
