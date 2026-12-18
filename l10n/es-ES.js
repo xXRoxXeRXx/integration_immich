@@ -325,7 +325,13 @@ OC.L10N.register(
     "Description": "Descripción",
     "Search in descriptions": "Buscar en descripciones",
     "e.g. birthday party": "p. ej. fiesta de cumpleaños",
-    "Search for text in the photo": "Buscar texto en la foto"
+    "Search for text in the photo": "Buscar texto en la foto",
+    "ZIP download is limited to {max} files. Use \"Save to Nextcloud\" for larger selections.": "La descarga ZIP está limitada a {max} archivos. Usa «Guardar en Nextcloud» para selecciones más grandes.",
+    "Saving to Nextcloud ({done}/{total})": "Guardando en Nextcloud ({done}/{total})",
+    "{failed} failed": "{failed} con error",
+    "Save cancelled: {saved} saved, {failed} failed": "Guardado cancelado: {saved} guardados, {failed} con error",
+    "Save cancelled: {count} file(s) saved to Nextcloud": "Guardado cancelado: {count} archivo(s) guardado(s) en Nextcloud",
+    "Save cancelled": "Guardado cancelado"
   },
   "nplurals=2; plural=(n != 1);"
 );

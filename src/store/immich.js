@@ -883,6 +883,13 @@ export const useImmichStore = defineStore('immich', {
 			this.selectedAssetIds = next
 		},
 
+		deselectAsset(id) {
+			if (!this.selectedAssetIds.has(id)) return
+			const next = new Set(this.selectedAssetIds)
+			next.delete(id)
+			this.selectedAssetIds = next
+		},
+
 		clearSelection() {
 			this.selectedAssetIds = new Set()
 			this.isSelectionMode = false
