@@ -313,7 +313,18 @@
     "No photos found for this search. Try removing a filter.": "No se encontraron fotos para esta búsqueda. Prueba a quitar un filtro.",
     "{name} +{count}": "{name} +{count}",
     "_Show {count} more person_::_Show {count} more people_": ["Mostrar {count} persona más", "Mostrar {count} personas más"],
-    "_{count} person_::_{count} people_": ["{count} persona", "{count} personas"]
+    "_{count} person_::_{count} people_": ["{count} persona", "{count} personas"],
+    "Search type": "Tipo de búsqueda",
+    "Where to look for the text you type": "Dónde buscar el texto que escribes",
+    "Content": "Contenido",
+    "Search by content": "Buscar por contenido",
+    "File name": "Nombre de archivo",
+    "Search in file names": "Buscar en nombres de archivo",
+    "e.g. IMG_1234 or PXL_2024": "p. ej. IMG_1234 o PXL_2024",
+    "Description": "Descripción",
+    "Search in descriptions": "Buscar en descripciones",
+    "e.g. birthday party": "p. ej. fiesta de cumpleaños",
+    "Search for text in the photo": "Buscar texto en la foto"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

@@ -314,7 +314,18 @@ OC.L10N.register(
     "No photos found for this search. Try removing a filter.": "Für diese Suche wurden keine Fotos gefunden. Entfernen Sie einen Filter.",
     "{name} +{count}": "{name} +{count}",
     "_Show {count} more person_::_Show {count} more people_": ["{count} weitere Person anzeigen","{count} weitere Personen anzeigen"],
-    "_{count} person_::_{count} people_": ["{count} Person","{count} Personen"]
+    "_{count} person_::_{count} people_": ["{count} Person","{count} Personen"],
+    "Search type": "Suchtyp",
+    "Where to look for the text you type": "Wo nach dem eingegebenen Text gesucht wird",
+    "Content": "Inhalt",
+    "Search by content": "Nach Inhalt suchen",
+    "File name": "Dateiname",
+    "Search in file names": "In Dateinamen suchen",
+    "e.g. IMG_1234 or PXL_2024": "z. B. IMG_1234 oder PXL_2024",
+    "Description": "Beschreibung",
+    "Search in descriptions": "In Beschreibungen suchen",
+    "e.g. birthday party": "z. B. Geburtstagsfeier",
+    "Search for text in the photo": "Nach Text im Foto suchen"
   },
   "nplurals=2; plural=(n != 1);"
 );

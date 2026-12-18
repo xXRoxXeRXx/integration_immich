@@ -41,7 +41,11 @@ vi.mock('@nextcloud/vue', () => {
 	const Stub = { template: '<div><slot name="icon" /><slot /></div>' }
 	return {
 		NcButton: { template: '<button v-bind="$attrs"><slot name="icon" /><slot /></button>' },
-		NcCheckboxRadioSwitch: Stub,
+		NcCheckboxRadioSwitch: {
+			props: ['value', 'modelValue'],
+			emits: ['update:modelValue'],
+			template: '<label class="radio" :data-checked="value === modelValue" @click="$emit(\'update:modelValue\', value)"><slot /></label>',
+		},
 		NcChip: {
 			props: ['text'],
 			emits: ['close'],
@@ -70,7 +74,7 @@ async function mountView(props = {}) {
 	await flushPromises()
 }
 
-const searchField = () => wrapper.find('input[aria-label="Search by description"]')
+const searchField = () => wrapper.find('input.text-field')
 
 beforeEach(() => {
 	setActivePinia(createPinia())
@@ -151,6 +155,37 @@ describe('Search view', () => {
 		await ben.trigger('click')
 
 		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'snow', p: 'ben' } })
+	})
+
+	it('searches the text in file names as a filter, newest first', async () => {
+		await mountView({ query: 'IMG_12', filters: { mode: 'filename' } })
+
+		expect(apiMocks.searchSmart).toHaveBeenCalledWith('', 1, expect.objectContaining({ fileName: 'IMG_12', description: '' }))
+		expect(wrapper.text()).toContain('File name')
+	})
+
+	it('searches the text in the photo instead of an older text-in-the-photo filter', async () => {
+		await mountView({ query: 'Hotel', filters: { mode: 'ocr', ocr: 'Welcome' } })
+
+		expect(apiMocks.searchSmart).toHaveBeenCalledWith('', 1, expect.objectContaining({ ocr: 'Hotel' }))
+	})
+
+	it('searches the typed text again when the search type changes, and keeps the choice', async () => {
+		await mountView({ query: 'party' })
+		await searchField().setValue('birthday')
+
+		const description = wrapper.findAll('.popover')[0].findAll('.radio').find(radio => radio.text() === 'Description')
+		await description.trigger('click')
+
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'birthday', mode: 'description' } })
+		expect(storage.get('search_mode')).toBe('description')
+	})
+
+	it('uses the last search type on an empty search page', async () => {
+		storage.set('search_mode', 'filename')
+		await mountView()
+
+		expect(searchField().attributes('aria-label')).toBe('Search in file names')
 	})
 
 	it('labels the people filter with the first name and how many more', async () => {

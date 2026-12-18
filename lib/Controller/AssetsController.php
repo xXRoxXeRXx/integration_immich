@@ -426,6 +426,12 @@ class AssetsController extends Controller {
             $filters['similarAssetId'] = $similar;
         }
 
+        // Smart search has no file name or description filter: these are searched
+        // on their own (newest first), not combined with a ranking.
+        if (($query !== '' || $similar !== '') && (isset($filters['fileName']) || isset($filters['description']))) {
+            return new JSONResponse(['error' => 'fileName and description cannot be combined with query or similar'], Http::STATUS_BAD_REQUEST);
+        }
+
         if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
             return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
         }
@@ -501,8 +507,9 @@ class AssetsController extends Controller {
             $filters['tagId'] = $tagId;
         }
 
-        // Free-text filters: folder (part of the file path), text in the photo (OCR), camera, place.
-        foreach (['folder' => 1000, 'ocr' => 200, 'make' => 100, 'model' => 100, 'country' => 100, 'state' => 100, 'city' => 100] as $key => $maxLength) {
+        // Free-text filters: folder (part of the file path), text in the photo (OCR),
+        // part of the file name or of the description, camera, place.
+        foreach (['folder' => 1000, 'ocr' => 200, 'fileName' => 255, 'description' => 500, 'make' => 100, 'model' => 100, 'country' => 100, 'state' => 100, 'city' => 100] as $key => $maxLength) {
             $value = trim((string)$this->request->getParam($key, ''));
             if ($value === '') {
                 continue;

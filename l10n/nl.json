@@ -313,7 +313,18 @@
     "No photos found for this search. Try removing a filter.": "Geen foto's gevonden voor deze zoekopdracht. Probeer een filter te verwijderen.",
     "{name} +{count}": "{name} +{count}",
     "_Show {count} more person_::_Show {count} more people_": ["Nog {count} persoon tonen", "Nog {count} personen tonen"],
-    "_{count} person_::_{count} people_": ["{count} persoon", "{count} personen"]
+    "_{count} person_::_{count} people_": ["{count} persoon", "{count} personen"],
+    "Search type": "Zoektype",
+    "Where to look for the text you type": "Waar naar de getypte tekst wordt gezocht",
+    "Content": "Inhoud",
+    "Search by content": "Zoeken op inhoud",
+    "File name": "Bestandsnaam",
+    "Search in file names": "Zoeken in bestandsnamen",
+    "e.g. IMG_1234 or PXL_2024": "bijv. IMG_1234 of PXL_2024",
+    "Description": "Beschrijving",
+    "Search in descriptions": "Zoeken in beschrijvingen",
+    "e.g. birthday party": "bijv. verjaardagsfeest",
+    "Search for text in the photo": "Zoeken naar tekst in de foto"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

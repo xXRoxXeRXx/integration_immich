@@ -26,8 +26,8 @@
 				<div ref="fieldWrap" class="search-view__field" @focusout="onFieldFocusOut">
 					<NcTextField ref="textField"
 						v-model="input"
-						:label="t('integration_immich', 'Search by description')"
-						:placeholder="t('integration_immich', 'e.g. children playing in the snow')"
+						:label="currentMode.label"
+						:placeholder="currentMode.placeholder"
 						:show-trailing-button="input !== ''"
 						trailing-button-icon="close"
 						role="combobox"
@@ -93,6 +93,31 @@
 
 			<!-- Filter by: one button per filter, showing its value; each opens its own popover -->
 			<div class="search-view__filter-bar" role="group" :aria-label="t('integration_immich', 'Filter by')">
+				<NcPopover popover-base-class="search-view__filter-popover" popup-role="dialog">
+					<template #trigger>
+						<NcButton :variant="draftMode !== 'smart' ? 'secondary' : 'tertiary'">
+							<template #icon>
+								<TextSearchIcon :size="20" />
+							</template>
+							{{ draftMode !== 'smart' ? currentMode.title : t('integration_immich', 'Search type') }}
+						</NcButton>
+					</template>
+					<fieldset class="search-view__popover">
+						<legend class="search-view__popover-hint">
+							{{ t('integration_immich', 'Where to look for the text you type') }}
+						</legend>
+						<NcCheckboxRadioSwitch v-for="option in searchModes"
+							:key="option.id"
+							type="radio"
+							name="search-mode"
+							:value="option.id"
+							:model-value="draftMode"
+							@update:model-value="onModeChanged">
+							{{ option.title }}
+						</NcCheckboxRadioSwitch>
+					</fieldset>
+				</NcPopover>
+
 				<NcPopover popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('people')">
@@ -350,15 +375,6 @@
 								</span>
 							</template>
 						</NcSelect>
-						<form @submit.prevent="submit">
-							<NcTextField v-model="draft.ocr"
-								:label="t('integration_immich', 'Text in the photo')"
-								:placeholder="t('integration_immich', 'e.g. a word on a sign')"
-								:show-trailing-button="draft.ocr.trim() !== '' && draft.ocr.trim() !== (props.filters.ocr ?? '')"
-								trailing-button-icon="arrowEnd"
-								:trailing-button-label="t('integration_immich', 'Apply')"
-								@trailing-button-click="submit" />
-						</form>
 						<NcSelect v-model="draft.camera"
 							:options="cameraOptions"
 							:loading="camerasLoading"
@@ -408,7 +424,7 @@
 				<span class="search-view__count">
 					{{ props.filters.similar
 						? (props.filters.folder ? t('integration_immich', 'Most similar first (up to 500)') : t('integration_immich', 'Most similar first'))
-						: !props.query
+						: !effectiveQuery()
 						? t('integration_immich', 'Newest first')
 						: (props.filters.folder ? t('integration_immich', 'Best matches first (up to 500)') : t('integration_immich', 'Best matches first')) }}
 				</span>
@@ -517,6 +533,7 @@ import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getSearc
 import { DATE_PRESETS, dateRange, formatDay, parseDay } from '../services/searchDates.js'
 import { UNNAMED_TERMS, filterPeople, parseTerms, rankOptions, rankPeople, rollUpFolderCounts } from '../services/searchPeople.js'
 import { addRecentSearch, loadRecentSearches, matchingRecentSearches, removeRecentSearch, saveRecentSearches } from '../services/searchHistory.js'
+import { appStorage } from '../services/storage.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AccountMultipleIcon from 'vue-material-design-icons/AccountMultiple.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
@@ -534,6 +551,7 @@ import ImageOffOutlineIcon from 'vue-material-design-icons/ImageOffOutline.vue'
 import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarker.vue'
 import TagMultipleIcon from 'vue-material-design-icons/TagMultiple.vue'
+import TextSearchIcon from 'vue-material-design-icons/TextSearch.vue'
 import TuneIcon from 'vue-material-design-icons/Tune.vue'
 import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
 import ViewQuiltIcon from 'vue-material-design-icons/ViewQuilt.vue'
@@ -558,6 +576,55 @@ const input = ref(props.query)
 const scroller = ref(null)
 const textField = ref(null)
 const fieldWrap = ref(null)
+
+// ---- Search type ----
+// What the text is searched in, as in Immich: by content (smart search, ranked
+// by similarity) or in the file name, the description or the text in the photo
+// (each a filter, newest first). The last choice is kept in the browser.
+const MODE_STORAGE_KEY = 'search_mode'
+const searchModes = [
+	{
+		id: 'smart',
+		title: t('integration_immich', 'Content'),
+		label: t('integration_immich', 'Search by content'),
+		placeholder: t('integration_immich', 'e.g. children playing in the snow'),
+	},
+	{
+		id: 'filename',
+		title: t('integration_immich', 'File name'),
+		label: t('integration_immich', 'Search in file names'),
+		placeholder: t('integration_immich', 'e.g. IMG_1234 or PXL_2024'),
+	},
+	{
+		id: 'description',
+		title: t('integration_immich', 'Description'),
+		label: t('integration_immich', 'Search in descriptions'),
+		placeholder: t('integration_immich', 'e.g. birthday party'),
+	},
+	{
+		id: 'ocr',
+		title: t('integration_immich', 'Text in the photo'),
+		label: t('integration_immich', 'Search for text in the photo'),
+		placeholder: t('integration_immich', 'e.g. a word on a sign'),
+	},
+]
+const MODES = searchModes.map(mode => mode.id)
+const routeMode = () => (MODES.includes(props.filters.mode) ? props.filters.mode : 'smart')
+const storedMode = appStorage.getItem(MODE_STORAGE_KEY)
+const draftMode = ref(props.query ? routeMode() : (MODES.includes(storedMode) ? storedMode : 'smart'))
+const currentMode = computed(() => searchModes.find(mode => mode.id === draftMode.value))
+
+// The text as smart search query; '' when it is searched as a filter instead.
+function effectiveQuery() {
+	return routeMode() === 'smart' ? props.query.trim() : ''
+}
+
+function onModeChanged(mode) {
+	draftMode.value = MODES.includes(mode) ? mode : 'smart'
+	appStorage.setItem(MODE_STORAGE_KEY, draftMode.value)
+	// a typed text is searched again in the new way
+	if (input.value.trim() !== '') submitText()
+}
 
 // ---- Recent searches ----
 const recentSearches = ref(loadRecentSearches())
@@ -1061,6 +1128,8 @@ function storeFilters() {
 	const f = props.filters
 	// Presets are relative to today, in the user's time zone.
 	const range = f.date ? dateRange(f.date, { from: f.from, to: f.to }) : {}
+	const text = props.query.trim()
+	const mode = routeMode()
 	return {
 		personIds: [...props.people],
 		takenAfter: range.takenAfter ?? '',
@@ -1071,7 +1140,10 @@ function storeFilters() {
 		state: f.state ?? '',
 		city: f.city ?? '',
 		folder: f.folder ?? '',
-		ocr: f.ocr ?? '',
+		// searching the text in the photo replaces a text-in-the-photo filter
+		ocr: mode === 'ocr' && text ? text : (f.ocr ?? ''),
+		fileName: mode === 'filename' ? text : '',
+		description: mode === 'description' ? text : '',
 		make: f.make ?? '',
 		model: f.model ?? '',
 		type: f.type ?? '',
@@ -1085,16 +1157,17 @@ function sameFilters(a, b) {
 
 function load() {
 	input.value = props.query
+	if (props.query) draftMode.value = routeMode()
 	syncSelectedPeople()
 	syncDraft()
 	const filters = storeFilters()
 	loadFacets(filters)
 	// Keep the previous results when coming back to the same search (e.g. from the lightbox).
-	if (props.query.trim() === store.searchQuery && sameFilters(filters, store.searchFilters)
+	if (effectiveQuery() === store.searchQuery && sameFilters(filters, store.searchFilters)
 		&& (store.searchAssets.length > 0 || store.searchLoading)) {
 		return
 	}
-	store.fetchSearchAssets(props.query.trim(), filters)
+	store.fetchSearchAssets(effectiveQuery(), filters)
 }
 
 onMounted(() => {
@@ -1112,9 +1185,13 @@ watch(() => JSON.stringify([props.query, props.people, props.filters]), load)
 function currentRouteQuery() {
 	const query = {}
 	const q = input.value.trim()
-	if (q !== '') query.q = q
-	// "Find similar" stays until a text is searched instead (or it is removed).
-	else if (props.filters.similar) query.similar = props.filters.similar
+	if (q !== '') {
+		query.q = q
+		if (draftMode.value !== 'smart') query.mode = draftMode.value
+	} else if (props.filters.similar) {
+		// "Find similar" stays until a text is searched instead (or it is removed).
+		query.similar = props.filters.similar
+	}
 	if (selectedPeople.value.length > 0) query.p = selectedPeople.value.map(p => p.id).join(',')
 	if (draft.date?.id === 'custom') {
 		// A custom range only counts once both days are picked.
@@ -1134,7 +1211,8 @@ function currentRouteQuery() {
 		if (draft.place.city) query.city = draft.place.city
 	}
 	if (draft.folder?.id) query.folder = draft.folder.id
-	if (draft.ocr.trim()) query.ocr = draft.ocr.trim()
+	// (an older address may still have a text-in-the-photo filter; the search type replaces it)
+	if (draft.ocr.trim() && query.mode !== 'ocr') query.ocr = draft.ocr.trim()
 	if (draft.camera?.make) query.make = draft.camera.make
 	if (draft.camera?.model) query.model = draft.camera.model
 	if (draft.type?.id) query.type = draft.type.id
@@ -1145,7 +1223,7 @@ function go() {
 	const query = currentRouteQuery()
 	const current = { ...(props.query ? { q: props.query } : {}), ...(props.people.length ? { p: props.people.join(',') } : {}), ...props.filters }
 	if (sameFilters(Object.entries(query).sort(), Object.entries(current).sort())) {
-		if (Object.keys(query).length > 0) store.fetchSearchAssets(props.query.trim(), storeFilters())
+		if (Object.keys(query).length > 0) store.fetchSearchAssets(effectiveQuery(), storeFilters())
 	} else {
 		router.push({ name: 'search', query })
 	}

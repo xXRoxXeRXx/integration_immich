@@ -813,6 +813,16 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $this->controller->searchSmart()->getStatus());
 	}
 
+	public function testSearchSmartPassesAFileNameOrDescriptionWithoutText(): void {
+		$this->searchParams(['fileName' => ' IMG_1234 ', 'description' => 'birthday']);
+		$this->immichService->expects($this->once())
+			->method('searchSmart')
+			->with('', 1, ImmichService::SMART_SEARCH_PAGE_SIZE, ['personIds' => [], 'fileName' => 'IMG_1234', 'description' => 'birthday'])
+			->willReturn(['items' => [], 'nextPage' => null]);
+
+		$this->assertEquals(Http::STATUS_OK, $this->controller->searchSmart()->getStatus());
+	}
+
 	public static function invalidSearchParamsProvider(): array {
 		return [
 			'person id' => [['personIds' => 'not-a-uuid']],
@@ -827,6 +837,10 @@ class AssetsControllerTest extends TestCase {
 			'text and similar' => [['query' => 'beach', 'similar' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890']],
 			'long folder' => [['folder' => str_repeat('a', 1001)]],
 			'long query' => [['query' => str_repeat('a', 501)]],
+			'long file name' => [['fileName' => str_repeat('a', 256)]],
+			'long description' => [['description' => str_repeat('a', 501)]],
+			'text and file name' => [['query' => 'beach', 'fileName' => 'IMG']],
+			'similar and description' => [['similar' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', 'description' => 'party']],
 		];
 	}
 

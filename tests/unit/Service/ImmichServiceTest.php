@@ -823,6 +823,42 @@ class ImmichServiceTest extends TestCase {
 		], $requests[0][1]);
 	}
 
+	public function testFileNameAndDescriptionSearchUseMetadataSearchWithEscapedPatterns(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[],"nextPage":"2"}}'], $requests));
+
+		$result = $service->searchSmart('', 1, 100, ['personIds' => [], 'fileName' => 'IMG_12', 'description' => '100% fun']);
+
+		$this->assertSame('2', $result['nextPage']);
+		$this->assertSame('https://photos.example.com/api/search/metadata', $requests[0][0]);
+		$this->assertEquals([
+			'page' => 1,
+			'size' => 100,
+			'visibility' => 'timeline',
+			'originalFileName' => 'IMG\\_12',
+			'description' => '100\\% fun',
+			'order' => 'desc',
+		], $requests[0][1]);
+	}
+
+	public function testAlbumCountsKeepAFileNameFilter(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient(['{"total":2}'], $requests, [
+			'https://photos.example.com/api/server/version' => '{"major":3,"minor":4,"patch":2}',
+			'https://photos.example.com/api/albums?shared=false&isOwned=true' => '[{"id":"a1","albumName":"Summer"}]',
+			'https://photos.example.com/api/albums?shared=true&isShared=true' => '[]',
+		]));
+
+		$service->getSearchFacets(['fileName' => 'PXL_', 'description' => 'party'], ['albums']);
+
+		$this->assertEquals(['filter' => [
+			'visibility' => ['eq' => 'timeline'],
+			'albumIds' => ['any' => ['a1']],
+			'originalFileName' => ['like' => 'PXL\\_'],
+			'description' => ['like' => 'party'],
+		]], $requests[0][1]);
+	}
+
 	/** @return array<string, array{0: string}> */
 	public static function serverVersionsWithSearchFilterProvider(): array {
 		return [

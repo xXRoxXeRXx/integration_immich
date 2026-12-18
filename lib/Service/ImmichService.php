@@ -812,7 +812,9 @@ class ImmichService {
      * Filters (all optional): personIds (photo shows all of them), takenAfter /
      * takenBefore (ISO-8601 instants, after inclusive, before exclusive), albumId,
      * tagId (also finds the photos of its sub-tags),
-     * folder (part of the file path), ocr (text in the photo), make, model (camera),
+     * folder (part of the file path), ocr (text in the photo), fileName (part of
+     * the file name), description (part of the description; both only without a
+     * text or "find similar", smart search has no such filter), make, model (camera),
      * type (IMAGE|VIDEO), country, state, city (place), similarAssetId ("find similar": ranks by that photo's
      * embedding instead of a text).
      *
@@ -1223,7 +1225,7 @@ class ImmichService {
     }
 
     /**
-     * Immich matches originalPath with ILIKE '%' || value || '%', so `%` and `_`
+     * Immich matches originalPath, originalFileName and description with ILIKE '%' || value || '%', so `%` and `_`
      * typed by the user would act as wildcards. Escape them (and the escape char).
      */
     private static function escapeLike(string $value): string {
@@ -1295,6 +1297,14 @@ class ImmichService {
             // only /search/metadata knows this flat field
             $body['originalPath'] = self::escapeLike($f['folder']);
         }
+        // Only /search/metadata knows these flat fields too (callers do not combine
+        // them with smart search); Immich matches them as ILIKE '%…%' as well.
+        if (!empty($f['fileName'])) {
+            $body['originalFileName'] = self::escapeLike($f['fileName']);
+        }
+        if (!empty($f['description'])) {
+            $body['description'] = self::escapeLike($f['description']);
+        }
         foreach (['ocr', 'make', 'model', 'type', 'country', 'state', 'city'] as $key) {
             if (!empty($f[$key])) {
                 $body[$key] = $f[$key];
@@ -1337,6 +1347,12 @@ class ImmichService {
         }
         if (!empty($f['folder'])) {
             $filter['originalPath'] = ['like' => self::escapeLike($f['folder'])];
+        }
+        if (!empty($f['fileName'])) {
+            $filter['originalFileName'] = ['like' => self::escapeLike($f['fileName'])];
+        }
+        if (!empty($f['description'])) {
+            $filter['description'] = ['like' => self::escapeLike($f['description'])];
         }
         if (!empty($f['ocr'])) {
             $filter['ocr'] = ['matches' => $f['ocr']];

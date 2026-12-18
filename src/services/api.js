@@ -117,7 +117,7 @@ export function searchByLocation(field, value) {
 export function searchSmart(query, page = 1, filters = {}) {
 	const params = { query, page }
 	if (filters.personIds?.length > 0) params.personIds = filters.personIds.join(',')
-	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'tagId', 'folder', 'ocr', 'make', 'model', 'type', 'country', 'state', 'city']) {
+	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'tagId', 'folder', 'ocr', 'fileName', 'description', 'make', 'model', 'type', 'country', 'state', 'city']) {
 		if (filters[key]) params[key] = filters[key]
 	}
 	if (filters.similarAssetId) params.similar = filters.similarAssetId
@@ -134,7 +134,7 @@ export function searchSmart(query, page = 1, filters = {}) {
 export function searchFacets(facets, filters = {}) {
 	const params = { facets: facets.join(',') }
 	if (filters.personIds?.length > 0) params.personIds = filters.personIds.join(',')
-	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'tagId', 'folder', 'ocr', 'make', 'model', 'type', 'country', 'state', 'city']) {
+	for (const key of ['takenAfter', 'takenBefore', 'albumId', 'tagId', 'folder', 'ocr', 'fileName', 'description', 'make', 'model', 'type', 'country', 'state', 'city']) {
 		if (filters[key]) params[key] = filters[key]
 	}
 	return axios.get(`${baseUrl}/search/facets`, { params })

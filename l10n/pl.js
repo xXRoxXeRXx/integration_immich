@@ -314,7 +314,18 @@ OC.L10N.register(
     "No photos found for this search. Try removing a filter.": "Nie znaleziono zdjęć dla tego wyszukiwania. Spróbuj usunąć filtr.",
     "{name} +{count}": "{name} +{count}",
     "_Show {count} more person_::_Show {count} more people_": ["Pokaż jeszcze {count} osobę","Pokaż jeszcze {count} osoby","Pokaż jeszcze {count} osób","Pokaż jeszcze {count} osoby"],
-    "_{count} person_::_{count} people_": ["{count} osoba","{count} osoby","{count} osób","{count} osoby"]
+    "_{count} person_::_{count} people_": ["{count} osoba","{count} osoby","{count} osób","{count} osoby"],
+    "Search type": "Typ wyszukiwania",
+    "Where to look for the text you type": "Gdzie szukać wpisanego tekstu",
+    "Content": "Treść",
+    "Search by content": "Szukaj według treści",
+    "File name": "Nazwa pliku",
+    "Search in file names": "Szukaj w nazwach plików",
+    "e.g. IMG_1234 or PXL_2024": "np. IMG_1234 lub PXL_2024",
+    "Description": "Opis",
+    "Search in descriptions": "Szukaj w opisach",
+    "e.g. birthday party": "np. przyjęcie urodzinowe",
+    "Search for text in the photo": "Szukaj tekstu na zdjęciu"
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );
