@@ -435,12 +435,6 @@
 						: (props.filters.folder ? t('integration_immich', 'Best matches first (up to 500)') : t('integration_immich', 'Best matches first')) }}
 				</span>
 				<NcLoadingIcon v-if="store.searchLoading" :size="16" />
-				<button class="search-view__select-all"
-					:title="t('integration_immich', 'Select all photos')"
-					:aria-label="t('integration_immich', 'Select all photos')"
-					@click="store.toggleAssetsSelection(store.searchAssets.map(asset => asset.id))">
-					<CheckboxMultipleOutlineIcon :size="18" />
-				</button>
 				<div class="search-view__layout-toggle">
 					<button
 						class="search-view__layout-btn"
@@ -550,7 +544,6 @@ import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import CalendarBlankIcon from 'vue-material-design-icons/CalendarBlank.vue'
 import CameraIcon from 'vue-material-design-icons/Camera.vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
-import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 import ClockOutlineIcon from 'vue-material-design-icons/ClockOutline.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import FolderOutlineIcon from 'vue-material-design-icons/FolderOutline.vue'
@@ -1611,22 +1604,6 @@ function onScroll() {
 	align-items: center;
 	gap: 8px;
 }
-
-.search-view__select-all {
-	all: unset;
-	box-sizing: border-box;
-	width: 28px;
-	height: 28px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 6px;
-	cursor: pointer;
-	color: var(--color-text-maxcontrast);
-}
-
-.search-view__select-all:hover { color: var(--color-main-text); background: var(--color-background-hover); }
-.search-view__select-all:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 .search-view__layout-toggle {
 	margin-left: auto;

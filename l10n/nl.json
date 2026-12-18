@@ -10,6 +10,8 @@
     "Explore": "Verkennen",
     "Open Immich": "Immich openen",
     "Select": "Selecteren",
+    "Select all": "Alles selecteren",
+    "Deselect all": "Alles deselecteren",
     "{count} selected": "{count} geselecteerd",
     "Save to Nextcloud": "Opslaan in Nextcloud",
     "Download": "Downloaden",
@@ -322,7 +324,15 @@
     "Description": "Beschrijving",
     "Search in descriptions": "Zoeken in beschrijvingen",
     "e.g. birthday party": "bijv. verjaardagsfeest",
-    "Search for text in the photo": "Zoeken naar tekst in de foto"
+    "Search for text in the photo": "Zoeken naar tekst in de foto",
+    "ZIP download is limited to {max} files. Use \"Save to Nextcloud\" for larger selections.": "ZIP-download is beperkt tot {max} bestanden. Gebruik \"Opslaan in Nextcloud\" voor grotere selecties.",
+    "Saving to Nextcloud ({done}/{total})": "Opslaan naar Nextcloud ({done}/{total})",
+    "{failed} failed": "{failed} mislukt",
+    "Save cancelled: {saved} saved, {failed} failed": "Opslaan geannuleerd: {saved} opgeslagen, {failed} mislukt",
+    "Save cancelled: {count} file(s) saved to Nextcloud": "Opslaan geannuleerd: {count} bestand(en) opgeslagen naar Nextcloud",
+    "Save cancelled": "Opslaan geannuleerd",
+    "Loading months ({loaded}/{total})": "Maanden laden ({loaded}/{total})",
+    "Could not load {failed} month(s). Loaded months remain selected.": "Kon {failed} maand(en) niet laden. Geladen maanden blijven geselecteerd."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

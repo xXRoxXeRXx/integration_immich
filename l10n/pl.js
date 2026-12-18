@@ -11,6 +11,8 @@ OC.L10N.register(
     "Explore": "Odkrywaj",
     "Open Immich": "Otwórz Immich",
     "Select": "Zaznacz",
+    "Select all": "Zaznacz wszystko",
+    "Deselect all": "Odznacz wszystko",
     "{count} selected": "Zaznaczono: {count}",
     "Save to Nextcloud": "Zapisz w Nextcloud",
     "Download": "Pobierz",
@@ -323,7 +325,15 @@ OC.L10N.register(
     "Description": "Opis",
     "Search in descriptions": "Szukaj w opisach",
     "e.g. birthday party": "np. przyjęcie urodzinowe",
-    "Search for text in the photo": "Szukaj tekstu na zdjęciu"
+    "Search for text in the photo": "Szukaj tekstu na zdjęciu",
+    "ZIP download is limited to {max} files. Use \"Save to Nextcloud\" for larger selections.": "Pobieranie ZIP jest ograniczone do {max} plików. Użyj „Zapisz w Nextcloud” dla większych zaznaczeń.",
+    "Saving to Nextcloud ({done}/{total})": "Zapisywanie do Nextcloud ({done}/{total})",
+    "{failed} failed": "{failed} nie powiodło się",
+    "Save cancelled: {saved} saved, {failed} failed": "Zapisywanie anulowane: {saved} zapisano, {failed} nie powiodło się",
+    "Save cancelled: {count} file(s) saved to Nextcloud": "Zapisywanie anulowane: zapisano {count} plik(ów) w Nextcloud",
+    "Save cancelled": "Zapisywanie anulowane",
+    "Loading months ({loaded}/{total})": "Ładowanie miesięcy ({loaded}/{total})",
+    "Could not load {failed} month(s). Loaded months remain selected.": "Nie udało się załadować {failed} miesiąca/miesięcy. Załadowane miesiące pozostają zaznaczone."
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );

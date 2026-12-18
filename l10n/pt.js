@@ -11,6 +11,8 @@ OC.L10N.register(
     "Explore": "Explorar",
     "Open Immich": "Abrir Immich",
     "Select": "Selecionar",
+    "Select all": "Selecionar tudo",
+    "Deselect all": "Desmarcar tudo",
     "{count} selected": "{count} selecionado(s)",
     "Save to Nextcloud": "Salvar no Nextcloud",
     "Download": "Baixar",
@@ -323,7 +325,15 @@ OC.L10N.register(
     "Description": "Descrição",
     "Search in descriptions": "Pesquisar nas descrições",
     "e.g. birthday party": "p. ex. festa de aniversário",
-    "Search for text in the photo": "Pesquisar texto na foto"
+    "Search for text in the photo": "Pesquisar texto na foto",
+    "ZIP download is limited to {max} files. Use \"Save to Nextcloud\" for larger selections.": "O download em ZIP é limitado a {max} arquivos. Use \"Salvar no Nextcloud\" para seleções maiores.",
+    "Saving to Nextcloud ({done}/{total})": "A guardar no Nextcloud ({done}/{total})",
+    "{failed} failed": "{failed} falharam",
+    "Save cancelled: {saved} saved, {failed} failed": "Gravação cancelada: {saved} guardado(s), {failed} falharam",
+    "Save cancelled: {count} file(s) saved to Nextcloud": "Gravação cancelada: {count} ficheiro(s) guardado(s) no Nextcloud",
+    "Save cancelled": "Gravação cancelada",
+    "Loading months ({loaded}/{total})": "A carregar meses ({loaded}/{total})",
+    "Could not load {failed} month(s). Loaded months remain selected.": "Não foi possível carregar {failed} mês(es). Os meses carregados permanecem selecionados."
   },
   "nplurals=2; plural=(n > 1);"
 );

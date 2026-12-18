@@ -11,6 +11,8 @@ OC.L10N.register(
     "Explore": "Explorer",
     "Open Immich": "Ouvrir Immich",
     "Select": "Sélectionner",
+    "Select all": "Tout sélectionner",
+    "Deselect all": "Tout désélectionner",
     "{count} selected": "{count} sélectionné(s)",
     "Save to Nextcloud": "Enregistrer dans Nextcloud",
     "Download": "Télécharger",
@@ -323,7 +325,15 @@ OC.L10N.register(
     "Description": "Description",
     "Search in descriptions": "Rechercher dans les descriptions",
     "e.g. birthday party": "p. ex. fête d’anniversaire",
-    "Search for text in the photo": "Rechercher du texte dans la photo"
+    "Search for text in the photo": "Rechercher du texte dans la photo",
+    "ZIP download is limited to {max} files. Use \"Save to Nextcloud\" for larger selections.": "Le téléchargement ZIP est limité à {max} fichiers. Utilisez « Enregistrer dans Nextcloud » pour les sélections plus importantes.",
+    "Saving to Nextcloud ({done}/{total})": "Enregistrement dans Nextcloud ({done}/{total})",
+    "{failed} failed": "{failed} en échec",
+    "Save cancelled: {saved} saved, {failed} failed": "Enregistrement annulé : {saved} enregistré(s), {failed} en échec",
+    "Save cancelled: {count} file(s) saved to Nextcloud": "Enregistrement annulé : {count} fichier(s) enregistré(s) dans Nextcloud",
+    "Save cancelled": "Enregistrement annulé",
+    "Loading months ({loaded}/{total})": "Chargement des mois ({loaded}/{total})",
+    "Could not load {failed} month(s). Loaded months remain selected.": "Impossible de charger {failed} mois. Les mois chargés restent sélectionnés."
   },
   "nplurals=2; plural=(n > 1);"
 );

@@ -11,6 +11,8 @@ OC.L10N.register(
     "Explore": "Erkunden",
     "Open Immich": "Immich öffnen",
     "Select": "Auswählen",
+    "Select all": "Alle auswählen",
+    "Deselect all": "Auswahl aufheben",
     "{count} selected": "{count} ausgewählt",
     "Save to Nextcloud": "In Nextcloud speichern",
     "Download": "Herunterladen",
@@ -323,7 +325,15 @@ OC.L10N.register(
     "Description": "Beschreibung",
     "Search in descriptions": "In Beschreibungen suchen",
     "e.g. birthday party": "z. B. Geburtstagsfeier",
-    "Search for text in the photo": "Nach Text im Foto suchen"
+    "Search for text in the photo": "Nach Text im Foto suchen",
+    "ZIP download is limited to {max} files. Use \"Save to Nextcloud\" for larger selections.": "Der ZIP-Download ist auf {max} Dateien begrenzt. Verwenden Sie für größere Auswahlen „In Nextcloud speichern“.",
+    "Saving to Nextcloud ({done}/{total})": "Speichere in Nextcloud ({done}/{total})",
+    "{failed} failed": "{failed} fehlgeschlagen",
+    "Save cancelled: {saved} saved, {failed} failed": "Speichern abgebrochen: {saved} gespeichert, {failed} fehlgeschlagen",
+    "Save cancelled: {count} file(s) saved to Nextcloud": "Speichern abgebrochen: {count} Datei(en) in Nextcloud gespeichert",
+    "Save cancelled": "Speichern abgebrochen",
+    "Loading months ({loaded}/{total})": "Lade Monate ({loaded}/{total})",
+    "Could not load {failed} month(s). Loaded months remain selected.": "{failed} Monat(e) konnten nicht geladen werden. Geladene Monate bleiben ausgewählt."
   },
   "nplurals=2; plural=(n != 1);"
 );

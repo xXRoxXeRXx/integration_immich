@@ -16,7 +16,7 @@
 					<!-- Normal mode: title + optional select button -->
 					<template v-if="!store.isSelectionMode">
 						<h2 class="view-toolbar__title">{{ pageTitle }}</h2>
-						<NcButton v-if="isPhotoView"
+						<NcButton v-if="showSelectButton"
 							variant="tertiary"
 							class="view-toolbar__select-btn"
 							@click="store.enterSelectionMode()">
@@ -62,7 +62,8 @@
 							<!-- Secondary actions: visible on desktop, collapsed on mobile -->
 							<div v-if="!isTrashView" class="selection-actions-desktop">
 								<NcButton variant="secondary"
-									:disabled="store.selectedAssetIds.size === 0 || downloading"
+									:disabled="store.selectedAssetIds.size === 0 || downloadLimitExceeded || downloading"
+									:title="downloadLimitExceeded ? downloadLimitHint : undefined"
 									@click="downloadSelected">
 									<template #icon>
 										<NcLoadingIcon v-if="downloading" :size="20" />
@@ -73,83 +74,97 @@
 							</div>
 
 							<!-- Overflow menu: secondary selection actions via NcActions -->
-							<NcActions v-if="!isTrashView" :force-menu="true" :aria-label="t('integration_immich', 'More actions')">
+							<NcActions :force-menu="true" :aria-label="t('integration_immich', 'More actions')">
 								<NcActionButton
-									:disabled="store.selectedAssetIds.size === 0 || downloading"
-									@click="downloadSelected">
+									:disabled="!hasSelectableViewAssets || loadingBuckets || saving"
+									@click="toggleSelectAllInCurrentView">
 									<template #icon>
-										<NcLoadingIcon v-if="downloading" :size="20" />
-										<DownloadIcon v-else :size="20" />
+										<CheckboxMultipleBlankOutlineIcon v-if="allCurrentViewSelected" :size="20" />
+										<CheckboxMultipleOutlineIcon v-else :size="20" />
 									</template>
-									{{ t('integration_immich', 'Download') }}
+									{{ allCurrentViewSelected
+										? t('integration_immich', 'Deselect all')
+										: t('integration_immich', 'Select all') }}
 								</NcActionButton>
-								<NcActionButton v-if="isAlbumDetailView && currentAlbumCanEdit"
-									type="error"
-									:disabled="store.selectedAssetIds.size === 0 || removingFromAlbum"
-									@click="removeFromCurrentAlbum">
-									<template #icon>
-										<FolderRemoveIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Remove from album') }}
-								</NcActionButton>
-								<NcActionButton v-else-if="!isAlbumDetailView && !isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || addingToAlbum"
-									@click="showAlbumPicker = true">
-									<template #icon>
-										<FolderPlusIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Add to album') }}
-								</NcActionButton>
-								<NcActionButton v-if="!isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || togglingFavorite"
-									@click="toggleFavoritesSelection">
-									<template #icon>
-										<HeartIcon v-if="selectedAllFavorited" :size="20" />
-										<HeartOutlineIcon v-else :size="20" />
-									</template>
-									{{ selectedAllFavorited
-										? t('integration_immich', 'Remove from favorites')
-										: t('integration_immich', 'Add to favorites') }}
-								</NcActionButton>
-								<NcActionButton v-if="isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || movingAssets"
-									@click="moveSelected('timeline')">
-									<template #icon>
-										<LockOpenIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Move out of Locked Folder') }}
-								</NcActionButton>
-								<NcActionButton v-if="!isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || movingAssets"
-									@click="moveSelected(selectedAllArchived ? 'timeline' : 'archive')">
-									<template #icon>
-										<ArchiveArrowUpIcon v-if="selectedAllArchived" :size="20" />
-										<ArchiveArrowDownIcon v-else :size="20" />
-									</template>
-									{{ selectedAllArchived
-										? t('integration_immich', 'Unarchive')
-										: t('integration_immich', 'Archive') }}
-								</NcActionButton>
-								<NcActionButton v-if="!isLockedView"
-									:disabled="!store.selectedAssetsCanEdit || movingAssets"
-									@click="moveSelectedToLockedFolder">
-									<template #icon>
-										<LockIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Move to Locked Folder') }}
-								</NcActionButton>
-								<NcActionButton v-if="!isAlbumDetailView"
-									type="error"
-									:disabled="!store.selectedAssetsCanEdit || deleting"
-									@click="deleteSelectedAssets">
-									<template #icon>
-										<DeleteIcon :size="20" />
-									</template>
-									{{ t('integration_immich', 'Delete') }}
-								</NcActionButton>
+								<template v-if="!isTrashView">
+									<NcActionButton
+										:disabled="store.selectedAssetIds.size === 0 || downloadLimitExceeded || downloading"
+										:title="downloadLimitExceeded ? downloadLimitHint : undefined"
+										@click="downloadSelected">
+										<template #icon>
+											<NcLoadingIcon v-if="downloading" :size="20" />
+											<DownloadIcon v-else :size="20" />
+										</template>
+										{{ t('integration_immich', 'Download') }}
+									</NcActionButton>
+									<NcActionButton v-if="isAlbumDetailView && currentAlbumCanEdit"
+										type="error"
+										:disabled="store.selectedAssetIds.size === 0 || removingFromAlbum"
+										@click="removeFromCurrentAlbum">
+										<template #icon>
+											<FolderRemoveIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Remove from album') }}
+									</NcActionButton>
+									<NcActionButton v-else-if="!isAlbumDetailView && !isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || addingToAlbum"
+										@click="showAlbumPicker = true">
+										<template #icon>
+											<FolderPlusIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Add to album') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || togglingFavorite"
+										@click="toggleFavoritesSelection">
+										<template #icon>
+											<HeartIcon v-if="selectedAllFavorited" :size="20" />
+											<HeartOutlineIcon v-else :size="20" />
+										</template>
+										{{ selectedAllFavorited
+											? t('integration_immich', 'Remove from favorites')
+											: t('integration_immich', 'Add to favorites') }}
+									</NcActionButton>
+									<NcActionButton v-if="isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || movingAssets"
+										@click="moveSelected('timeline')">
+										<template #icon>
+											<LockOpenIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Move out of Locked Folder') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || movingAssets"
+										@click="moveSelected(selectedAllArchived ? 'timeline' : 'archive')">
+										<template #icon>
+											<ArchiveArrowUpIcon v-if="selectedAllArchived" :size="20" />
+											<ArchiveArrowDownIcon v-else :size="20" />
+										</template>
+										{{ selectedAllArchived
+											? t('integration_immich', 'Unarchive')
+											: t('integration_immich', 'Archive') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isLockedView"
+										:disabled="!store.selectedAssetsCanEdit || movingAssets"
+										@click="moveSelectedToLockedFolder">
+										<template #icon>
+											<LockIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Move to Locked Folder') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isAlbumDetailView"
+										type="error"
+										:disabled="!store.selectedAssetsCanEdit || deleting"
+										@click="deleteSelectedAssets">
+										<template #icon>
+											<DeleteIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Delete') }}
+									</NcActionButton>
+								</template>
 							</NcActions>
 
-														<NcButton variant="tertiary" @click="store.clearSelection()">
+							<NcButton variant="tertiary" :disabled="saving || loadingBuckets" @click="store.clearSelection()">
 								{{ t('integration_immich', 'Cancel') }}
 							</NcButton>
 						</div>
@@ -162,6 +177,14 @@
 		</NcAppContent>
 	</NcContent>
 	<LightboxView />
+	<BatchProgressOverlay v-if="batchProgress"
+		:label="batchProgress.label"
+		:completed="batchProgress.completed"
+		:total="batchProgress.total"
+		:failed="batchProgress.failed"
+		:cancellable="batchProgress.cancellable"
+		:cancelling="batchProgress.cancelling"
+		@cancel="batchProgress.onCancel?.()" />
 	<NcDialog v-if="showAlbumPicker"
 		:name="t('integration_immich', 'Select album')"
 		@closing="showAlbumPicker = false">
@@ -214,18 +237,22 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { NcContent, NcAppContent, NcButton, NcLoadingIcon, NcDialog, NcActions, NcActionButton, NcListItem } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { loadState } from '@nextcloud/initial-state'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
+import { canShowSelectButton, isCurrentViewFullySelected, resolveCurrentViewSelection } from './services/viewSelection.js'
 import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility } from './services/api.js'
+import { DOWNLOAD_MAX_ASSETS, FAVORITE_CONCURRENCY, BULK_MUTATION_CHUNK_SIZE, SELECT_ALL_BUCKET_CONCURRENCY, chunkIds, runWithConcurrency } from './services/bulkGuardrails.js'
 import Navigation from './components/Navigation.vue'
 import SetupView from './components/SetupView.vue'
 import LightboxView from './components/LightboxView.vue'
+import BatchProgressOverlay from './components/BatchProgressOverlay.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
+import CheckboxMultipleBlankOutlineIcon from 'vue-material-design-icons/CheckboxMultipleBlankOutline.vue'
 import ContentSaveIcon from 'vue-material-design-icons/ContentSave.vue'
 import DownloadIcon from 'vue-material-design-icons/Download.vue'
 import FolderPlusIcon from 'vue-material-design-icons/FolderPlus.vue'
@@ -242,6 +269,17 @@ import LockOpenIcon from 'vue-material-design-icons/LockOpenVariantOutline.vue'
 const store = useImmichStore()
 const route = useRoute()
 const saving = ref(false)
+const loadingBuckets = ref(false)
+const batchProgress = ref(null)
+const fullyLoadedViewAssetIds = ref(null)
+let activeSaveCancel = null
+let activeBucketLoadCancel = null
+let isUnmounted = false
+
+function onBeforeUnload(event) {
+	event.preventDefault()
+	event.returnValue = ''
+}
 const downloading = ref(false)
 const addingToAlbum = ref(false)
 const removingFromAlbum = ref(false)
@@ -258,6 +296,13 @@ const restoring = ref(false)
 const showAlbumPicker = ref(false)
 const albums = ref([])
 const loadingAlbums = ref(false)
+
+const downloadLimitExceeded = computed(() => store.selectedAssetIds.size > DOWNLOAD_MAX_ASSETS)
+const downloadLimitHint = t(
+	'integration_immich',
+	'ZIP download is limited to {max} files. Use "Save to Nextcloud" for larger selections.',
+	{ max: DOWNLOAD_MAX_ASSETS },
+)
 
 // True when ALL selected assets are already favorited → show "remove" action
 const selectedAllFavorited = computed(() => {
@@ -316,16 +361,130 @@ const pageTitles = {
 	'folders': t('integration_immich', 'Folders'),
 }
 
-// Views that contain individual selectable assets (photos/videos)
-const photoViews = new Set(['timeline', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'place-detail', 'partner-detail', 'memories'])
-
 const pageTitle = computed(() => pageTitles[route.name] ?? 'Immich')
-const isPhotoView = computed(() => photoViews.has(route.name))
+const showSelectButton = computed(() => canShowSelectButton(route, store))
+const currentViewSelection = computed(() => resolveCurrentViewSelection(route, store))
+const allCurrentViewSelected = computed(() => isCurrentViewFullySelected(
+	currentViewSelection.value,
+	store.selectedAssetIds,
+	fullyLoadedViewAssetIds.value,
+))
+const hasSelectableViewAssets = computed(() => (
+	currentViewSelection.value.loadedAssetIds.length > 0
+	|| currentViewSelection.value.unloadedBuckets.length > 0
+))
+
+async function toggleSelectAllInCurrentView() {
+	if (loadingBuckets.value || saving.value) return
+	const selection = currentViewSelection.value
+	if (allCurrentViewSelected.value) {
+		const idsToDeselect = fullyLoadedViewAssetIds.value
+			? [...new Set([...fullyLoadedViewAssetIds.value, ...selection.loadedAssetIds])]
+			: selection.loadedAssetIds
+		store.deselectAssets(idsToDeselect)
+		return
+	}
+	if (selection.loadedAssetIds.length > 0) {
+		store.selectAssets(selection.loadedAssetIds)
+	}
+	if (selection.unloadedBuckets.length === 0 || !selection.fetchBucket) {
+		if (selection.unloadedBuckets.length === 0 && selection.loadedAssetIds.length > 0) {
+			fullyLoadedViewAssetIds.value = [...selection.loadedAssetIds]
+		}
+		return
+	}
+
+	loadingBuckets.value = true
+	const hadErrorBeforeLoad = store.error !== null
+	const allViewIds = new Set(selection.loadedAssetIds)
+	const total = selection.totalBuckets
+	let loaded = selection.loadedBucketCount
+	let failed = 0
+	const controller = new AbortController()
+	let cancelled = false
+
+	function updateBucketProgress() {
+		if (isUnmounted || cancelled || activeBucketLoadCancel !== cancelLoad) return
+		batchProgress.value = {
+			label: t('integration_immich', 'Loading months ({loaded}/{total})', { loaded, total }),
+			completed: loaded,
+			total,
+			failed,
+			cancellable: true,
+			cancelling: cancelled,
+			onCancel: cancelLoad,
+		}
+	}
+
+	function cancelLoad() {
+		cancelled = true
+		controller.abort()
+		if (activeBucketLoadCancel === cancelLoad) {
+			batchProgress.value = null
+			loadingBuckets.value = false
+		}
+	}
+	activeBucketLoadCancel = cancelLoad
+	updateBucketProgress()
+
+	try {
+		await runWithConcurrency(selection.unloadedBuckets, SELECT_ALL_BUCKET_CONCURRENCY, async (timeBucket) => {
+			if (cancelled || controller.signal.aborted || isUnmounted) return
+			let ok = false
+			try {
+				ok = await selection.fetchBucket(timeBucket, controller.signal)
+			} catch (e) {
+				if (cancelled || controller.signal.aborted || isUnmounted) return
+				if (!hadErrorBeforeLoad) {
+					store.error = null
+				}
+				failed += 1
+				updateBucketProgress()
+				return
+			}
+			if (cancelled || controller.signal.aborted || isUnmounted) return
+			if (ok) {
+				loaded += 1
+				const latest = resolveCurrentViewSelection(route, store)
+				if (latest.loadedAssetIds.length > 0) {
+					latest.loadedAssetIds.forEach(id => allViewIds.add(id))
+					store.selectAssets(latest.loadedAssetIds)
+				}
+				updateBucketProgress()
+			} else if (isLockedView.value && store.lockedFolderNeedsUnlock) {
+				cancelLoad()
+			}
+		})
+
+		if (!cancelled && !isUnmounted) {
+			if (failed > 0) {
+				showError(t('integration_immich', 'Could not load {failed} month(s). Loaded months remain selected.', { failed }))
+			} else if (allViewIds.size > 0) {
+				fullyLoadedViewAssetIds.value = [...allViewIds]
+			}
+		}
+	} finally {
+		if (activeBucketLoadCancel === cancelLoad) {
+			activeBucketLoadCancel = null
+			batchProgress.value = null
+			loadingBuckets.value = false
+		}
+	}
+}
 
 // Also clear selection when switching between partners on the same route.
 watch(() => route.fullPath, () => {
+	activeSaveCancel?.({ silent: true })
+	activeBucketLoadCancel?.()
+	fullyLoadedViewAssetIds.value = null
 	if (store.isSelectionMode) {
 		store.clearSelection()
+	}
+})
+
+watch(() => store.isSelectionMode, (active) => {
+	if (!active) {
+		fullyLoadedViewAssetIds.value = null
 	}
 })
 
@@ -343,7 +502,16 @@ onMounted(() => {
 	if (configured) store.fetchCurrentUser()
 })
 
+onBeforeUnmount(() => {
+	isUnmounted = true
+	activeSaveCancel?.({ silent: true })
+	activeBucketLoadCancel?.()
+	window.removeEventListener('beforeunload', onBeforeUnload)
+	batchProgress.value = null
+})
+
 async function saveToNextcloud() {
+	if (saving.value || store.selectedAssetIds.size === 0) return
 	const picker = getFilePickerBuilder(t('integration_immich', 'Choose save location in Nextcloud'))
 		.setMultiSelect(false)
 		.allowDirectories(true)
@@ -367,36 +535,113 @@ async function saveToNextcloud() {
 	if (!path) return
 
 	saving.value = true
-	try {
-		const assetIds = [...store.selectedAssetIds]
-		const response = await saveAssetsToNextcloud(assetIds, path, isLockedView.value)
-		const { saved, failed } = response.data
+	const assetIds = [...store.selectedAssetIds]
+	const total = assetIds.length
+	let saved = 0
+	let failed = 0
+	let processed = 0
+	let cancelled = false
+	let abortedOnLeave = false
+	let stoppedByLock = false
 
-		if (failed === 0) {
+	function cancelSave({ silent = false } = {}) {
+		cancelled = true
+		if (silent) {
+			abortedOnLeave = true
+			window.removeEventListener('beforeunload', onBeforeUnload)
+			if (activeSaveCancel === cancelSave) {
+				activeSaveCancel = null
+				batchProgress.value = null
+				saving.value = false
+			}
+			return
+		}
+		if (batchProgress.value) {
+			batchProgress.value = { ...batchProgress.value, cancelling: true }
+		}
+	}
+
+	function updateSaveProgress() {
+		if (isUnmounted || abortedOnLeave || activeSaveCancel !== cancelSave) return
+		batchProgress.value = {
+			label: t('integration_immich', 'Saving to Nextcloud ({done}/{total})', { done: processed, total }),
+			completed: processed,
+			total,
+			failed,
+			cancellable: true,
+			cancelling: cancelled,
+			onCancel: () => cancelSave(),
+		}
+	}
+
+	activeSaveCancel = cancelSave
+	window.addEventListener('beforeunload', onBeforeUnload)
+	updateSaveProgress()
+	try {
+		for (const id of assetIds) {
+			if (cancelled || abortedOnLeave || isUnmounted) break
+			try {
+				const response = await saveAssetsToNextcloud([id], path, isLockedView.value)
+				if (abortedOnLeave || isUnmounted) break
+				const data = response?.data ?? {}
+				const savedIds = Array.isArray(data.savedIds) ? data.savedIds : (data.saved > 0 ? [id] : [])
+				if (savedIds.length > 0) {
+					saved += savedIds.length
+					savedIds.forEach(savedId => store.deselectAsset(savedId))
+				} else {
+					failed += data.failed > 0 ? data.failed : 1
+				}
+			} catch (e) {
+				if (abortedOnLeave || isUnmounted) break
+				const lockedSaved = store.lockedSaveAnswer(e)
+				if (lockedSaved !== null) {
+					saved += lockedSaved
+					stoppedByLock = true
+					break
+				}
+				failed += 1
+			}
+			processed += 1
+			updateSaveProgress()
+		}
+
+		if (isUnmounted || abortedOnLeave) return
+
+		if (stoppedByLock) {
+			if (saved > 0) {
+				showError(t('integration_immich', '{count} file(s) saved, then the Locked Folder locked itself. Enter your PIN and save again to save the rest.', { count: saved }))
+			} else {
+				showError(t('integration_immich', 'The Locked Folder locked itself. Enter your PIN and save again.'))
+			}
+		} else if (cancelled) {
+			if (failed > 0) {
+				showError(t('integration_immich', 'Save cancelled: {saved} saved, {failed} failed', { saved, failed }))
+			} else if (saved > 0) {
+				showSuccess(t('integration_immich', 'Save cancelled: {count} file(s) saved to Nextcloud', { count: saved }))
+			} else {
+				showSuccess(t('integration_immich', 'Save cancelled'))
+			}
+		} else if (failed === 0) {
 			showSuccess(t('integration_immich', '{count} file(s) saved to Nextcloud', { count: saved }))
+			store.clearSelection()
 		} else if (saved > 0) {
 			showError(t('integration_immich', '{saved} saved, {failed} failed', { saved, failed }))
 		} else {
 			showError(t('integration_immich', 'Save failed'))
 		}
-		store.clearSelection()
-	} catch (e) {
-		const saved = store.lockedSaveAnswer(e)
-		if (saved === null) {
-			showError(t('integration_immich', 'Error saving: {msg}', { msg: e.message }))
-		} else if (saved > 0) {
-			showError(t('integration_immich', '{count} file(s) saved, then the Locked Folder locked itself. Enter your PIN and save again to save the rest.', { count: saved }))
-		} else {
-			showError(t('integration_immich', 'The Locked Folder locked itself. Enter your PIN and save again.'))
-		}
 	} finally {
-		saving.value = false
+		if (activeSaveCancel === cancelSave) {
+			window.removeEventListener('beforeunload', onBeforeUnload)
+			activeSaveCancel = null
+			batchProgress.value = null
+			saving.value = false
+		}
 	}
 }
 
 async function downloadSelected() {
 	const assetIds = [...store.selectedAssetIds]
-	if (assetIds.length === 0) return
+	if (assetIds.length === 0 || assetIds.length > DOWNLOAD_MAX_ASSETS) return
 
 	downloading.value = true
 	try {
@@ -449,10 +694,14 @@ async function addToAlbum(albumId) {
 	showAlbumPicker.value = false
 	try {
 		const assetIds = [...store.selectedAssetIds]
-		const response = await addAssetsToAlbum(albumId, assetIds)
-		const results = response.data ?? []
-		const succeeded = results.filter(r => r.success).length
-		const failed = results.filter(r => !r.success).length
+		let succeeded = 0
+		let failed = 0
+		for (const chunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
+			const response = await addAssetsToAlbum(albumId, chunk)
+			const results = response.data ?? []
+			succeeded += results.filter(r => r.success).length
+			failed += results.filter(r => !r.success).length
+		}
 
 		if (failed === 0) {
 			showSuccess(t('integration_immich', '{count} asset(s) added to album', { count: succeeded }))
@@ -476,10 +725,15 @@ async function removeFromCurrentAlbum() {
 	removingFromAlbum.value = true
 	try {
 		const assetIds = [...store.selectedAssetIds]
-		const response = await removeAssetsFromAlbum(albumId, assetIds)
-		const results = response.data ?? []
-		const succeeded = results.filter(r => r.success !== false).length
-		const failed = results.length - succeeded
+		let succeeded = 0
+		let failed = 0
+		for (const chunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
+			const response = await removeAssetsFromAlbum(albumId, chunk)
+			const results = response.data ?? []
+			const chunkSucceeded = results.filter(r => r.success !== false).length
+			succeeded += chunkSucceeded
+			failed += results.length - chunkSucceeded
+		}
 		if (failed === 0) {
 			showSuccess(t('integration_immich', '{count} asset(s) removed from album', { count: succeeded }))
 		} else if (succeeded > 0) {
@@ -500,9 +754,13 @@ async function toggleFavoritesSelection() {
 	if (!store.selectedAssetsCanEdit || togglingFavorite.value) return
 	const removing = selectedAllFavorited.value
 	togglingFavorite.value = true
+	const succeededIds = []
 	try {
 		const assetIds = [...store.selectedAssetIds]
-		await Promise.all(assetIds.map(id => updateAsset(id, { isFavorite: !removing })))
+		await runWithConcurrency(assetIds, FAVORITE_CONCURRENCY, async (id) => {
+			await updateAsset(id, { isFavorite: !removing })
+			succeededIds.push(id)
+		})
 		// Patch isFavorite in all loaded caches immediately so the UI updates
 		store.patchAssetFavorite(assetIds, !removing)
 		if (removing) {
@@ -521,6 +779,10 @@ async function toggleFavoritesSelection() {
 		}
 		store.clearSelection()
 	} catch (e) {
+		if (succeededIds.length > 0) {
+			store.patchAssetFavorite(succeededIds, !removing)
+			store.invalidateFavoriteCache()
+		}
 		showError(t('integration_immich', 'Error updating favorites: {msg}', { msg: e.message }))
 	} finally {
 		togglingFavorite.value = false
@@ -532,8 +794,12 @@ async function moveSelected(visibility) {
 	if (!store.selectedAssetsCanEdit || movingAssets.value) return
 	movingAssets.value = true
 	const ids = Array.from(store.selectedAssetIds)
+	const movedIds = []
 	try {
-		await setAssetsVisibility(ids, visibility, isLockedView.value)
+		for (const chunk of chunkIds(ids, BULK_MUTATION_CHUNK_SIZE)) {
+			await setAssetsVisibility(chunk, visibility, isLockedView.value)
+			movedIds.push(...chunk)
+		}
 		const messages = {
 			timeline: isLockedView.value
 				? t('integration_immich', '{count} file(s) moved out of the Locked Folder', { count: ids.length })
@@ -545,6 +811,10 @@ async function moveSelected(visibility) {
 		store.clearSelection()
 		store.assetsMoved(ids, visibility)
 	} catch (e) {
+		if (movedIds.length > 0) {
+			fullyLoadedViewAssetIds.value = null
+			store.assetsMoved(movedIds, visibility)
+		}
 		showError(t('integration_immich', 'Error moving files: {msg}', { msg: e.response?.data?.error || e.message }))
 	} finally {
 		movingAssets.value = false
@@ -573,12 +843,20 @@ async function restoreSelected() {
 	if (!store.selectedAssetsCanEdit || restoring.value) return
 	restoring.value = true
 	const ids = Array.from(store.selectedAssetIds)
+	let restoredAny = false
 	try {
-		await restoreAssets(ids)
+		for (const chunk of chunkIds(ids, BULK_MUTATION_CHUNK_SIZE)) {
+			await restoreAssets(chunk)
+			restoredAny = true
+		}
 		showSuccess(t('integration_immich', '{count} file(s) restored', { count: ids.length }))
 		store.clearSelection()
 		store.trashRestored()
 	} catch (e) {
+		if (restoredAny) {
+			fullyLoadedViewAssetIds.value = null
+			store.trashRestored()
+		}
 		showError(t('integration_immich', 'Error restoring files: {msg}', { msg: e.response?.data?.error || e.message }))
 	} finally {
 		restoring.value = false
@@ -604,13 +882,21 @@ async function deleteSelectedAssets() {
 
 	deleting.value = true
 	const ids = Array.from(store.selectedAssetIds)
+	const deletedIds = []
 	try {
-		await deleteAssets(ids, isLockedView.value)
+		for (const chunk of chunkIds(ids, BULK_MUTATION_CHUNK_SIZE)) {
+			await deleteAssets(chunk, isLockedView.value)
+			deletedIds.push(...chunk)
+		}
 		showSuccess(t('integration_immich', '{count} file(s) deleted', { count: ids.length }))
 		// Remove from all caches
 		ids.forEach(id => store.removeAssetFromAllCaches(id))
 		store.clearSelection()
 	} catch (e) {
+		if (deletedIds.length > 0) {
+			fullyLoadedViewAssetIds.value = null
+			deletedIds.forEach(id => store.removeAssetFromAllCaches(id))
+		}
 		showError(t('integration_immich', 'Error deleting files: {msg}', { msg: e.response?.data?.error || e.message }))
 	} finally {
 		deleting.value = false

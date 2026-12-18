@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Unified **Select** toolbar button across Search (when results are loaded) and Folders (when direct files are present), Trash overflow menu, and **Select all / Deselect all** in the selection overflow menu with throttled loading of unloaded time buckets, progress overlay, and cancellation (#245, #247, #249)
+
+### Changed
+
+- **Save to Nextcloud** now transfers one asset per request with a cancellable progress overlay, tab-close warning, immediate deselection of each saved file, per-asset error resilience, and Locked Folder expiry recovery (#245, #246)
+- Bulk selection guardrails: ZIP downloads are capped at 250 files with a hint toward **Save to Nextcloud**, favorite toggling runs with bounded concurrency, and bulk mutations (delete, archive/unarchive, Locked Folder move, restore, album add/remove) are chunked into batches of 500 IDs (#245, #248)
+
 ## [1.10.0] - 2026-12-18
 
 ### Changed
