@@ -12,7 +12,7 @@
 					<MagnifyIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
-			<NcAppNavigationSpacer />
+			<NcAppNavigationSpacer class="immich-navigation__spacer" />
 			<NcAppNavigationItem :name="t('integration_immich', 'All media')"
 				:to="{ name: 'timeline' }"
 				:active="$route.name === 'timeline'">
@@ -55,7 +55,7 @@
 					<AccountMultipleIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
-			<NcAppNavigationSpacer />
+			<NcAppNavigationSpacer class="immich-navigation__spacer" />
 			<NcAppNavigationItem :name="t('integration_immich', 'Favorites')"
 				:to="{ name: 'favorites' }"
 				:active="$route.name === 'favorites'">
@@ -139,3 +139,11 @@ const config = loadState('integration_immich', 'user-config', {})
 const rawUrl = config?.server_url || ''
 const immichUrl = rawUrl.startsWith('http://') || rawUrl.startsWith('https://') ? rawUrl : ''
 </script>
+
+<style scoped>
+/* Half the default gap (22px) between the groups of menu entries.
+   Both classes, to win over the component's own scoped rule. */
+.immich-navigation__spacer.app-navigation-spacer {
+	height: 11px;
+}
+</style>
