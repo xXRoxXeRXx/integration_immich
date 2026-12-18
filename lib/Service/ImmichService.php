@@ -678,7 +678,18 @@ class ImmichService {
     }
 
     public function updateAsset(string $id, array $data): array {
-        return $this->request('PUT', '/assets/' . $id, ['body' => $data]);
+        return $this->request($this->assetUpdateMethod(), '/assets/' . $id, ['body' => $data]);
+    }
+
+    /**
+     * The method that updates assets (PUT/PATCH /assets and /assets/{id}). Immich
+     * takes PATCH since v3.0, makes it the default in v4 and drops PUT in v5;
+     * v2 knows only PUT. If the version cannot be read, PUT is sent, which every
+     * version up to v4 takes.
+     */
+    private function assetUpdateMethod(): string {
+        $version = $this->serverVersion();
+        return $version !== null && $version['major'] >= 3 ? 'PATCH' : 'PUT';
     }
 
     /**
@@ -686,7 +697,7 @@ class ImmichService {
      * Moving into the Locked Folder needs no PIN; only reading it or moving out does.
      */
     public function setAssetsVisibility(array $assetIds, string $visibility): void {
-        $this->request('PUT', '/assets', ['body' => ['ids' => $assetIds, 'visibility' => $visibility]]);
+        $this->request($this->assetUpdateMethod(), '/assets', ['body' => ['ids' => $assetIds, 'visibility' => $visibility]]);
     }
 
     public function deleteAssets(array $assetIds): void {

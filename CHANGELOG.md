@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The search field offers your recent searches, as Immich does: the last five, kept in your browser, searched again with a click or the arrow keys, and removable one by one or all at once
 - The "Photos" and "Videos" pages are gone from the navigation: the search filters by media type. Old links to them open the search with that filter
 - The gaps between the groups of entries in the navigation are half as high
+- Ready for Immich v5: favourites, descriptions and moves to the archive or the Locked Folder are sent as PATCH on Immich 3 and later, as Immich v5 no longer takes PUT for them; Immich 2 still gets PUT
 
 ### Fixed
 

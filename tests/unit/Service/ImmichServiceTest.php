@@ -374,6 +374,47 @@ class ImmichServiceTest extends TestCase {
 		], $calls);
 	}
 
+	/** @return array<string, array{0: ?string, 1: string}> */
+	public static function assetUpdateMethodProvider(): array {
+		return [
+			'2.7 knows only PUT' => ['{"major":2,"minor":7,"patch":5}', 'put'],
+			'3.0 takes PATCH' => ['{"major":3,"minor":0,"patch":0}', 'patch'],
+			'4.0 (PUT dropped in v5)' => ['{"major":4,"minor":0,"patch":0}', 'patch'],
+			'version unknown' => [null, 'put'],
+		];
+	}
+
+	/** @dataProvider assetUpdateMethodProvider */
+	public function testAssetsAreUpdatedWithTheMethodTheServerVersionTakes(?string $version, string $method): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url) use ($version): \OCP\Http\Client\IResponse {
+			if ($url === 'https://photos.example.com/api/server/version' && $version !== null) {
+				return $this->okResponse($version);
+			}
+			$response = $this->createMock(\OCP\Http\Client\IResponse::class);
+			$response->method('getStatusCode')->willReturn(404);
+			$response->method('getBody')->willReturn('{}');
+			return $response;
+		});
+		$calls = [];
+		$record = function (string $url, array $options) use (&$calls): \OCP\Http\Client\IResponse {
+			$calls[] = [$url, json_decode($options['body'], true)];
+			return $this->okResponse('{}');
+		};
+		$other = $method === 'put' ? 'patch' : 'put';
+		$client->expects($this->exactly(2))->method($method)->willReturnCallback($record);
+		$client->expects($this->never())->method($other);
+		$service = $this->serviceWithClient($client);
+
+		$service->updateAsset('id-1', ['isFavorite' => true]);
+		$service->setAssetsVisibility(['id-1'], 'archive');
+
+		$this->assertSame([
+			['https://photos.example.com/api/assets/id-1', ['isFavorite' => true]],
+			['https://photos.example.com/api/assets', ['ids' => ['id-1'], 'visibility' => 'archive']],
+		], $calls);
+	}
+
 	public function testSetAssetsVisibilityUpdatesAssetsInBulk(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->expects($this->once())
