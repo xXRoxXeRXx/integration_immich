@@ -298,8 +298,6 @@ const currentAlbumCanEdit = computed(() =>
 
 const pageTitles = {
 	'timeline': t('integration_immich', 'All media'),
-	'photos': t('integration_immich', 'Photos'),
-	'videos': t('integration_immich', 'Videos'),
 	'favorites': t('integration_immich', 'Favorites'),
 	'archive': t('integration_immich', 'Archive'),
 	'locked': t('integration_immich', 'Locked Folder'),
@@ -319,7 +317,7 @@ const pageTitles = {
 }
 
 // Views that contain individual selectable assets (photos/videos)
-const photoViews = new Set(['timeline', 'photos', 'videos', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'place-detail', 'partner-detail', 'memories'])
+const photoViews = new Set(['timeline', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'place-detail', 'partner-detail', 'memories'])
 
 const pageTitle = computed(() => pageTitles[route.name] ?? 'Immich')
 const isPhotoView = computed(() => photoViews.has(route.name))

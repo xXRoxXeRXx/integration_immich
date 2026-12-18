@@ -46,9 +46,6 @@ export const useImmichStore = defineStore('immich', {
 		partnerBucketGenerations: {},
 		partners: [],
 		currentPartnerId: null,
-		// Filtered timelines (keyed by assetType: 'IMAGE' | 'VIDEO')
-		filteredBuckets: { IMAGE: [], VIDEO: [] },
-		filteredAssets: { IMAGE: {}, VIDEO: {} },
 		// Favorites
 		favoriteBuckets: [],
 		favoriteAssets: {},
@@ -249,58 +246,6 @@ export const useImmichStore = defineStore('immich', {
 			if (this.partnerAssets[partnerId]) delete this.partnerAssets[partnerId][timeBucket]
 		},
 
-		// ---- Filtered timelines (Fotos / Videos) ----
-
-		async fetchFilteredBuckets(assetType) {
-			this.loading = true
-			this.error = null
-			try {
-				// Immich's timeline/buckets endpoint does not support assetType filtering.
-				// Reuse the main timeline bucket structure; PHP will filter the asset content.
-				if (this.timelineBuckets.length === 0) {
-					const response = await getTimeline({ withPartners: this.includePartnerAssets })
-					this.timelineBuckets = Array.isArray(response.data) ? response.data : []
-				}
-				this.filteredBuckets[assetType] = this.timelineBuckets.map(b => {
-					const copy = { ...b }
-					const loaded = this.filteredAssets[assetType][b.timeBucket]
-					if (loaded) copy.count = loaded.length
-					return copy
-				})
-			} catch (e) {
-				const isTimeout = e.code === 'ECONNABORTED' || e.message?.includes('timeout')
-				this.error = isTimeout
-					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
-					: (e.response?.data?.error || e.message)
-			} finally {
-				this.loading = false
-			}
-		},
-
-		async fetchFilteredBucket(assetType, timeBucket, signal = null) {
-			if (this.filteredAssets[assetType][timeBucket]) return true
-			try {
-				// Pass assetType so PHP backend can filter the returned assets by type
-				const response = await getTimeline({ assetType, timeBucket, withPartners: this.includePartnerAssets }, signal)
-				const assets = Array.isArray(response.data) ? response.data : []
-				this.filteredAssets[assetType][timeBucket] = assets
-				// Update bucket count to match actual filtered asset count for correct height estimation
-				const bucket = this.filteredBuckets[assetType].find(b => b.timeBucket === timeBucket)
-				if (bucket) {
-					bucket.count = assets.length
-				}
-				return true
-			} catch (e) {
-				if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return false
-				this.error = e.response?.data?.error || e.message
-				throw e
-			}
-		},
-
-		unloadFilteredBucket(assetType, timeBucket) {
-			delete this.filteredAssets[assetType][timeBucket]
-		},
-
 		// ---- Favorites ----
 
 		async fetchFavoriteBuckets() {
@@ -436,8 +381,6 @@ export const useImmichStore = defineStore('immich', {
 		reloadTimelines() {
 			this.timelineBuckets = []
 			this.timelineAssets = {}
-			this.filteredBuckets = { IMAGE: [], VIDEO: [] }
-			this.filteredAssets = { IMAGE: {}, VIDEO: {} }
 			this.memoriesDay = null
 			this.invalidateFavoriteCache()
 			for (const visibility of Object.keys(this.visibilityBuckets)) {
@@ -844,13 +787,6 @@ export const useImmichStore = defineStore('immich', {
 				this.timelineAssets[bucket] = this.timelineAssets[bucket].filter(a => a.id !== assetId)
 			}
 
-			// Remove from filtered assets (photos/videos)
-			for (const type in this.filteredAssets) {
-				for (const bucket in this.filteredAssets[type]) {
-					this.filteredAssets[type][bucket] = this.filteredAssets[type][bucket].filter(a => a.id !== assetId)
-				}
-			}
-
 			// Remove from favorite assets
 			for (const bucket in this.favoriteAssets) {
 				this.favoriteAssets[bucket] = this.favoriteAssets[bucket].filter(a => a.id !== assetId)
@@ -968,12 +904,6 @@ export const useImmichStore = defineStore('immich', {
 			for (const key of Object.keys(this.timelineAssets)) {
 				patchList(this.timelineAssets[key])
 			}
-			// Filtered (Fotos / Videos)
-			for (const cache of Object.values(this.filteredAssets)) {
-				for (const key of Object.keys(cache)) {
-					patchList(cache[key])
-				}
-			}
 			// Favorites
 			for (const key of Object.keys(this.favoriteAssets)) {
 				patchList(this.favoriteAssets[key])
@@ -1032,12 +962,6 @@ export const useImmichStore = defineStore('immich', {
 			// Timeline
 			for (const assets of Object.values(state.timelineAssets)) {
 				for (const a of assets) map[a.id] = a
-			}
-			// Filtered (photos / videos)
-			for (const cache of Object.values(state.filteredAssets)) {
-				for (const assets of Object.values(cache)) {
-					for (const a of assets) map[a.id] = a
-				}
 			}
 			// Favorites
 			for (const assets of Object.values(state.favoriteAssets)) {

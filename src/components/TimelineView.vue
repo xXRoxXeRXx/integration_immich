@@ -131,7 +131,6 @@ import ViewQuiltIcon from 'vue-material-design-icons/ViewQuilt.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 
 const props = defineProps({
-	assetType: { type: String, default: null },
 	isFavorite: { type: Boolean, default: false },
 	userId: { type: String, default: null },
 	// 'archive', 'locked' or 'trash': the assets hidden from the timeline
@@ -146,19 +145,17 @@ const emptyDescription = computed(() => {
 	return t('integration_immich', 'Your Immich library does not contain any photos yet.')
 })
 
-// Point to the right store state based on assetType / isFavorite prop
+// Point to the right store state based on the props
 const buckets = computed(() => {
 	if (props.visibility) return store.visibilityBuckets[props.visibility] || []
 	if (props.userId) return store.partnerBuckets[props.userId] || []
 	if (props.isFavorite) return store.favoriteBuckets
-	if (props.assetType) return store.filteredBuckets[props.assetType]
 	return store.timelineBuckets
 })
 const assetsCache = computed(() => {
 	if (props.visibility) return store.visibilityAssets[props.visibility] || {}
 	if (props.userId) return store.partnerAssets[props.userId] || {}
 	if (props.isFavorite) return store.favoriteAssets
-	if (props.assetType) return store.filteredAssets[props.assetType]
 	return store.timelineAssets
 })
 
@@ -171,7 +168,6 @@ function getDatasetId() {
 	if (props.visibility) return `visibility:${props.visibility}`
 	if (props.userId) return `partner:${props.userId}`
 	if (props.isFavorite) return 'favorites'
-	if (props.assetType) return `filtered:${props.assetType}`
 	return 'timeline'
 }
 scheduler.setDataset(getDatasetId())
@@ -233,7 +229,7 @@ const windowIndices = computed(() => getVirtualWindowIndices(
 	contentOffset.value,
 ))
 
-// --- Fetch/unload helpers depending on assetType / isFavorite ---
+// --- Fetch/unload helpers depending on the props ---
 async function fetchBuckets() {
 	if (props.visibility) {
 		await store.fetchVisibilityBuckets(props.visibility)
@@ -241,8 +237,6 @@ async function fetchBuckets() {
 		await store.fetchPartnerBuckets(props.userId)
 	} else if (props.isFavorite) {
 		await store.fetchFavoriteBuckets()
-	} else if (props.assetType) {
-		await store.fetchFilteredBuckets(props.assetType)
 	} else {
 		await store.fetchTimelineBuckets()
 	}
@@ -255,8 +249,6 @@ async function fetchBucket(timeBucket, signal, context) {
 		return store.fetchPartnerBucket(context.userId, timeBucket, signal)
 	} else if (context.isFavorite) {
 		return store.fetchFavoriteBucket(timeBucket, signal)
-	} else if (context.assetType) {
-		return store.fetchFilteredBucket(context.assetType, timeBucket, signal)
 	} else {
 		return store.fetchTimelineBucket(timeBucket, signal)
 	}
@@ -269,8 +261,6 @@ function unloadBucket(timeBucket) {
 		store.unloadPartnerBucket(props.userId, timeBucket)
 	} else if (props.isFavorite) {
 		store.unloadFavoriteBucket(timeBucket)
-	} else if (props.assetType) {
-		store.unloadFilteredBucket(props.assetType, timeBucket)
 	} else {
 		store.unloadTimelineBucket(timeBucket)
 	}
@@ -283,7 +273,6 @@ function loadBucket(timeBucket, options = {}) {
 		visibility: props.visibility,
 		userId: props.userId,
 		isFavorite: props.isFavorite,
-		assetType: props.assetType,
 	}
 	return scheduler.request(timeBucket, signal => fetchBucket(timeBucket, signal, context), options)
 }
@@ -359,9 +348,9 @@ onMounted(async () => {
 	await fetchBuckets()
 })
 
-// When navigating between timeline / photos / videos / favorites, Vue Router reuses this
+// When navigating between timeline / favorites / partners / archive, Vue Router reuses this
 // component instance — onMounted does NOT fire again. Watch the props instead.
-watch([() => props.assetType, () => props.isFavorite, () => props.userId, () => props.visibility, () => store.assetsMovedGeneration], async () => {
+watch([() => props.isFavorite, () => props.userId, () => props.visibility, () => store.assetsMovedGeneration], async () => {
 	scheduler.setDataset(getDatasetId())
 	resetScroll()
 	await fetchBuckets()

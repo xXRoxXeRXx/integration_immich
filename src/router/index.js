@@ -20,8 +20,9 @@ import TrashView from '../components/TrashView.vue'
 
 const routes = [
 	{ path: '/', name: 'timeline', component: TimelineView },
-	{ path: '/photos', name: 'photos', component: TimelineView, props: { assetType: 'IMAGE' } },
-	{ path: '/videos', name: 'videos', component: TimelineView, props: { assetType: 'VIDEO' } },
+	// The former Photos and Videos pages: the search filters by media type now
+	{ path: '/photos', redirect: { name: 'search', query: { type: 'IMAGE' } } },
+	{ path: '/videos', redirect: { name: 'search', query: { type: 'VIDEO' } } },
 	{ path: '/favorites', name: 'favorites', component: TimelineView, props: { isFavorite: true } },
 	{ path: '/archive', name: 'archive', component: TimelineView, props: { visibility: 'archive' } },
 	{ path: '/locked', name: 'locked', component: LockedFolderView },

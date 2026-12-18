@@ -2,8 +2,6 @@ OC.L10N.register(
   "integration_immich",
   {
     "All media": "Tous les médias",
-    "Photos": "Photos",
-    "Videos": "Vidéos",
     "Favorites": "Favoris",
     "Albums": "Albums",
     "People": "Personnes",

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The search works like Immich's: below the search field, one button per filter (people, date, place, album, tag, media type, more filters) shows its value and opens the filter in a popover. People are picked from their faces. The filters in use show as chips above the results; closing a chip removes just that filter
 - The search has search types, as in Immich: the text is looked for by content (as before), in the file names, in the descriptions or as text in the photo. File name, description and text in the photo find all matches, newest first; the last choice is kept in your browser. Text in the photo moved from "More filters" to the search types
 - The search field offers your recent searches, as Immich does: the last five, kept in your browser, searched again with a click or the arrow keys, and removable one by one or all at once
+- The "Photos" and "Videos" pages are gone from the navigation: the search filters by media type. Old links to them open the search with that filter
 
 ### Fixed
 
