@@ -149,7 +149,7 @@
 								</NcActionButton>
 							</NcActions>
 
-														<NcButton variant="tertiary" @click="store.clearSelection()">
+							<NcButton variant="tertiary" :disabled="saving" @click="store.clearSelection()">
 								{{ t('integration_immich', 'Cancel') }}
 							</NcButton>
 						</div>
@@ -162,6 +162,14 @@
 		</NcAppContent>
 	</NcContent>
 	<LightboxView />
+	<BatchProgressOverlay v-if="batchProgress"
+		:label="batchProgress.label"
+		:completed="batchProgress.completed"
+		:total="batchProgress.total"
+		:failed="batchProgress.failed"
+		:cancellable="batchProgress.cancellable"
+		:cancelling="batchProgress.cancelling"
+		@cancel="batchProgress.onCancel?.()" />
 	<NcDialog v-if="showAlbumPicker"
 		:name="t('integration_immich', 'Select album')"
 		@closing="showAlbumPicker = false">
@@ -214,7 +222,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { NcContent, NcAppContent, NcButton, NcLoadingIcon, NcDialog, NcActions, NcActionButton, NcListItem } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
@@ -225,6 +233,7 @@ import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFr
 import Navigation from './components/Navigation.vue'
 import SetupView from './components/SetupView.vue'
 import LightboxView from './components/LightboxView.vue'
+import BatchProgressOverlay from './components/BatchProgressOverlay.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 import ContentSaveIcon from 'vue-material-design-icons/ContentSave.vue'
 import DownloadIcon from 'vue-material-design-icons/Download.vue'
@@ -242,6 +251,14 @@ import LockOpenIcon from 'vue-material-design-icons/LockOpenVariantOutline.vue'
 const store = useImmichStore()
 const route = useRoute()
 const saving = ref(false)
+const batchProgress = ref(null)
+let activeSaveCancel = null
+let isUnmounted = false
+
+function onBeforeUnload(event) {
+	event.preventDefault()
+	event.returnValue = ''
+}
 const downloading = ref(false)
 const addingToAlbum = ref(false)
 const removingFromAlbum = ref(false)
@@ -324,6 +341,7 @@ const isPhotoView = computed(() => photoViews.has(route.name))
 
 // Also clear selection when switching between partners on the same route.
 watch(() => route.fullPath, () => {
+	activeSaveCancel?.()
 	if (store.isSelectionMode) {
 		store.clearSelection()
 	}
@@ -343,7 +361,15 @@ onMounted(() => {
 	if (configured) store.fetchCurrentUser()
 })
 
+onBeforeUnmount(() => {
+	isUnmounted = true
+	activeSaveCancel?.()
+	window.removeEventListener('beforeunload', onBeforeUnload)
+	batchProgress.value = null
+})
+
 async function saveToNextcloud() {
+	if (saving.value || store.selectedAssetIds.size === 0) return
 	const picker = getFilePickerBuilder(t('integration_immich', 'Choose save location in Nextcloud'))
 		.setMultiSelect(false)
 		.allowDirectories(true)
@@ -367,29 +393,93 @@ async function saveToNextcloud() {
 	if (!path) return
 
 	saving.value = true
-	try {
-		const assetIds = [...store.selectedAssetIds]
-		const response = await saveAssetsToNextcloud(assetIds, path, isLockedView.value)
-		const { saved, failed } = response.data
+	const assetIds = [...store.selectedAssetIds]
+	const total = assetIds.length
+	let saved = 0
+	let failed = 0
+	let processed = 0
+	let cancelled = false
+	let stoppedByLock = false
 
-		if (failed === 0) {
+	function cancelSave() {
+		cancelled = true
+		if (batchProgress.value) {
+			batchProgress.value = { ...batchProgress.value, cancelling: true }
+		}
+	}
+
+	function updateSaveProgress() {
+		if (isUnmounted) return
+		batchProgress.value = {
+			label: t('integration_immich', 'Saving to Nextcloud ({done}/{total})', { done: processed, total }),
+			completed: processed,
+			total,
+			failed,
+			cancellable: true,
+			cancelling: cancelled,
+			onCancel: cancelSave,
+		}
+	}
+
+	activeSaveCancel = cancelSave
+	window.addEventListener('beforeunload', onBeforeUnload)
+	updateSaveProgress()
+	try {
+		for (const id of assetIds) {
+			if (cancelled) break
+			try {
+				const response = await saveAssetsToNextcloud([id], path, isLockedView.value)
+				const data = response?.data ?? {}
+				const savedIds = Array.isArray(data.savedIds) ? data.savedIds : (data.saved > 0 ? [id] : [])
+				if (savedIds.length > 0) {
+					saved += savedIds.length
+					savedIds.forEach(savedId => store.deselectAsset(savedId))
+				} else {
+					failed += data.failed > 0 ? data.failed : 1
+				}
+			} catch (e) {
+				const lockedSaved = store.lockedSaveAnswer(e)
+				if (lockedSaved !== null) {
+					saved += lockedSaved
+					stoppedByLock = true
+					break
+				}
+				failed += 1
+			}
+			processed += 1
+			updateSaveProgress()
+		}
+
+		if (isUnmounted) return
+
+		if (stoppedByLock) {
+			if (saved > 0) {
+				showError(t('integration_immich', '{count} file(s) saved, then the Locked Folder locked itself. Enter your PIN and save again to save the rest.', { count: saved }))
+			} else {
+				showError(t('integration_immich', 'The Locked Folder locked itself. Enter your PIN and save again.'))
+			}
+		} else if (cancelled) {
+			if (failed > 0) {
+				showError(t('integration_immich', 'Save cancelled: {saved} saved, {failed} failed', { saved, failed }))
+			} else if (saved > 0) {
+				showSuccess(t('integration_immich', 'Save cancelled: {count} file(s) saved to Nextcloud', { count: saved }))
+			} else {
+				showSuccess(t('integration_immich', 'Save cancelled'))
+			}
+		} else if (failed === 0) {
 			showSuccess(t('integration_immich', '{count} file(s) saved to Nextcloud', { count: saved }))
+			store.clearSelection()
 		} else if (saved > 0) {
 			showError(t('integration_immich', '{saved} saved, {failed} failed', { saved, failed }))
 		} else {
 			showError(t('integration_immich', 'Save failed'))
 		}
-		store.clearSelection()
-	} catch (e) {
-		const saved = store.lockedSaveAnswer(e)
-		if (saved === null) {
-			showError(t('integration_immich', 'Error saving: {msg}', { msg: e.message }))
-		} else if (saved > 0) {
-			showError(t('integration_immich', '{count} file(s) saved, then the Locked Folder locked itself. Enter your PIN and save again to save the rest.', { count: saved }))
-		} else {
-			showError(t('integration_immich', 'The Locked Folder locked itself. Enter your PIN and save again.'))
-		}
 	} finally {
+		window.removeEventListener('beforeunload', onBeforeUnload)
+		if (activeSaveCancel === cancelSave) {
+			activeSaveCancel = null
+		}
+		batchProgress.value = null
 		saving.value = false
 	}
 }

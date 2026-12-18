@@ -322,7 +322,12 @@
     "Description": "Beschreibung",
     "Search in descriptions": "In Beschreibungen suchen",
     "e.g. birthday party": "z. B. Geburtstagsfeier",
-    "Search for text in the photo": "Nach Text im Foto suchen"
+    "Search for text in the photo": "Nach Text im Foto suchen",
+    "Saving to Nextcloud ({done}/{total})": "Speichere in Nextcloud ({done}/{total})",
+    "{failed} failed": "{failed} fehlgeschlagen",
+    "Save cancelled: {saved} saved, {failed} failed": "Speichern abgebrochen: {saved} gespeichert, {failed} fehlgeschlagen",
+    "Save cancelled: {count} file(s) saved to Nextcloud": "Speichern abgebrochen: {count} Datei(en) in Nextcloud gespeichert",
+    "Save cancelled": "Speichern abgebrochen"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

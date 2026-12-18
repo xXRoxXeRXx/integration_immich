@@ -357,7 +357,12 @@
     "Description": "Opis",
     "Search in descriptions": "Szukaj w opisach",
     "e.g. birthday party": "np. przyjęcie urodzinowe",
-    "Search for text in the photo": "Szukaj tekstu na zdjęciu"
+    "Search for text in the photo": "Szukaj tekstu na zdjęciu",
+    "Saving to Nextcloud ({done}/{total})": "Zapisywanie do Nextcloud ({done}/{total})",
+    "{failed} failed": "{failed} nie powiodło się",
+    "Save cancelled: {saved} saved, {failed} failed": "Zapisywanie anulowane: {saved} zapisano, {failed} nie powiodło się",
+    "Save cancelled: {count} file(s) saved to Nextcloud": "Zapisywanie anulowane: zapisano {count} plik(ów) w Nextcloud",
+    "Save cancelled": "Zapisywanie anulowane"
   },
   "pluralForm": "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 }
