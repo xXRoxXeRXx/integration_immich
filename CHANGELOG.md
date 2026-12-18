@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-18
+
 ### Added
 
 - Unified **Select** toolbar button across Search (when results are loaded) and Folders (when direct files are present), Trash overflow menu, and **Select all / Deselect all** in the selection overflow menu with throttled loading of unloaded time buckets, progress overlay, and cancellation (#245, #247, #249)
