@@ -133,7 +133,19 @@ class ImmichService {
         if ($token !== '') {
             return ['Authorization' => 'Bearer ' . $token];
         }
+        // The API key belongs to the configured server: a clone for another server never sends it.
+        if ($this->serverUrlOverride !== null && $this->serverUrlOverride !== $this->storedServerUrl()) {
+            return [];
+        }
         return ['x-api-key' => $this->getApiKey()];
+    }
+
+    /** The configured server URL, also on a clone for another server. */
+    private function storedServerUrl(): string {
+        return rtrim(
+            $this->config->getUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_SERVER_URL, ''),
+            '/'
+        );
     }
 
     /** The account's sign-in as stored: ['server' => ..., 'email' => ..., 'token' => (encrypted)], or null. */
@@ -215,6 +227,10 @@ class ImmichService {
         }
         if (empty($parsed['host'])) {
             throw new \InvalidArgumentException('Invalid server URL: missing host');
+        }
+        // '/api/...' is appended to the URL: credentials, a query or a fragment in it would change the requests.
+        if (isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['query']) || isset($parsed['fragment'])) {
+            throw new \InvalidArgumentException('Invalid server URL: must not contain credentials, a query or a fragment');
         }
     }
 
@@ -390,6 +406,11 @@ class ImmichService {
      * so a failed validation never overwrites a previously-working configuration.
      */
     public function validateConnectionWithCredentials(string $serverUrl, string $apiKey): array {
+        try {
+            $this->checkServerUrl($serverUrl);
+        } catch (\InvalidArgumentException $e) {
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
         $client = $this->clientService->newClient();
         $url = rtrim($serverUrl, '/') . '/api/auth/validateToken';
 
@@ -1728,6 +1749,11 @@ class ImmichService {
         ]);
         if (!is_string($result['url'] ?? null) || $result['url'] === '') {
             throw new \RuntimeException('Immich did not return an OAuth URL');
+        }
+        // The page opens this URL in a window of Nextcloud's origin: only http(s), never javascript: or data:.
+        $parsed = parse_url($result['url']);
+        if (!is_array($parsed) || !in_array(strtolower($parsed['scheme'] ?? ''), ['http', 'https'], true) || empty($parsed['host'])) {
+            throw new \RuntimeException('Immich returned an OAuth URL that is not http(s)');
         }
         return $result['url'];
     }

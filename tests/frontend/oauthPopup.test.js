@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OAUTH_POLL_LIMIT_MS, OAUTH_POLL_MS, signInWithPopup } from '../../src/services/oauthPopup.js'
+import { OAUTH_POLL_LIMIT_MS, OAUTH_POLL_MS, isHttpUrl, signInWithPopup } from '../../src/services/oauthPopup.js'
 
 let popup
 
@@ -15,7 +15,25 @@ afterEach(() => {
 	vi.restoreAllMocks()
 })
 
+describe('isHttpUrl', () => {
+	it.each(['https://idp.example.com/auth', 'http://idp.example.com/auth?x=1'])('accepts %s', (url) => {
+		expect(isHttpUrl(url)).toBe(true)
+	})
+
+	it.each(['javascript:alert(1)', 'JAVASCRIPT:alert(1)', 'data:text/html,x', '//idp.example.com', '', undefined])('refuses %s', (url) => {
+		expect(isHttpUrl(url)).toBe(false)
+	})
+})
+
 describe('signInWithPopup', () => {
+	it('never sends the window to an address that is not http(s) and closes it', async () => {
+		const signIn = signInWithPopup(async () => 'javascript:alert(document.cookie)', async () => false)
+		await expect(signIn.opened).rejects.toThrow()
+		expect(popup.location.href).toBe('')
+		expect(popup.close).toHaveBeenCalled()
+		await expect(signIn.done).resolves.toBeNull()
+	})
+
 	it('opens the window at once, then sends it to the identity provider', async () => {
 		const signIn = signInWithPopup(async () => 'https://idp.example.com/auth', async () => false)
 		expect(window.open).toHaveBeenCalledTimes(1)

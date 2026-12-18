@@ -112,6 +112,27 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
 
+	/** @return array<string, array{string, string}> */
+	public static function invalidTimelineIds(): array {
+		return [
+			'person' => ['personId', 'not-a-uuid'],
+			'album' => ['albumId', '../albums'],
+		];
+	}
+
+	/** @dataProvider invalidTimelineIds */
+	public function testTimelineReturns400ForAnInvalidPersonOrAlbumId(string $param, string $value): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnCallback(
+			static fn (string $name, $default = null) => $name === $param ? $value : $default
+		);
+		$this->immichService->expects($this->never())->method('getTimelineBuckets');
+
+		$response = $this->controller->timeline();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
 	public function testPartnersReturnsList(): void {
 		$partners = [['id' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', 'name' => 'Partner']];
 		$this->immichService->method('isConfigured')->willReturn(true);
@@ -534,6 +555,33 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_UNAUTHORIZED, $response->getStatus());
 	}
 
+	/** @return list<array{string, string}> */
+	public static function videoContentTypes(): array {
+		return [
+			['video/mp4', 'video/mp4'],
+			['video/quicktime', 'video/quicktime'],
+			['video/webm; codecs="vp9"', 'video/webm'],
+			['text/html', 'video/mp4'],
+			['image/svg+xml', 'video/mp4'],
+			['', 'video/mp4'],
+		];
+	}
+
+	/** @dataProvider videoContentTypes */
+	public function testVideoIsServedInlineOnlyAsAVideoType(string $upstream, string $served): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getHeader')->willReturn('');
+		$this->immichService->method('getVideoStream')->willReturn([
+			'body' => '', 'statusCode' => 200, 'contentType' => $upstream,
+			'contentLength' => '', 'contentRange' => '', 'acceptRanges' => '',
+		]);
+
+		$response = $this->controller->videoStream('a1b2c3d4-e5f6-7890-abcd-ef1234567890');
+
+		$this->assertSame($served, $response->getHeaders()['Content-Type']);
+		$this->assertSame('inline', $response->getHeaders()['Content-Disposition']);
+	}
+
 	// --- saveToNextcloud() ---
 
 	/** A controller whose user folder holds the folder "Photos", which takes the new files. */
@@ -614,6 +662,34 @@ class AssetsControllerTest extends TestCase {
 		$this->assertSame(1, $data['saved']);
 		$this->assertSame([$second], $data['savedIds']);
 		$this->assertSame(1, $data['failed']);
+	}
+
+	/** @return list<array{mixed}> */
+	public static function invalidSaveAssetIds(): array {
+		return [
+			['../users/me'],
+			['a1b2c3d4-e5f6-7890-abcd-ef1234567890/../../users/me'],
+			['a1b2c3d4-e5f6-7890-abcd-ef1234567890?x=1'],
+			[123],
+			[['nested']],
+		];
+	}
+
+	/** @dataProvider invalidSaveAssetIds */
+	public function testSaveRefusesAnIdThatIsNotAUuid(mixed $badId): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnMap([
+			['assetIds', [], ['a1b2c3d4-e5f6-7890-abcd-ef1234567890', $badId]],
+			['path', '', 'Photos'],
+		]);
+		$this->immichService->expects($this->never())->method('getAsset');
+		$this->immichService->expects($this->never())->method('getAssetOriginal');
+		$target = $this->createMock(Folder::class);
+		$target->expects($this->never())->method('newFile');
+
+		$response = $this->saveController($target)->saveToNextcloud();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
 
 	// --- searchLocation() ---

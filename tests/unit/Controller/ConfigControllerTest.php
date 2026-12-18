@@ -193,6 +193,41 @@ class ConfigControllerTest extends TestCase {
 		$this->assertTrue($this->controller->setConfig()->getData()['success']);
 	}
 
+	public function testValidationOfAnotherServerNeverSendsTheSavedKey(): void {
+		$this->immichService->method('getServerUrl')->willReturn('https://photos.example.com');
+		$this->immichService->method('getApiKey')->willReturn('saved-key');
+		$this->request->method('getParam')->willReturnCallback(fn (string $name, $default = null) => match ($name) {
+			'server_url' => 'https://other.example.org',
+			'validate' => true,
+			default => $default,
+		});
+		$this->immichService->expects($this->never())->method('validateConnectionWithCredentials');
+		$this->immichService->expects($this->never())->method('validateConnection');
+		$this->immichService->expects($this->never())->method('setServerUrl');
+
+		$response = $this->controller->setConfig();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertArrayHasKey('error', $response->getData());
+	}
+
+	public function testValidationOfAnotherServerUsesTheNewKey(): void {
+		$this->immichService->method('getServerUrl')->willReturn('https://photos.example.com');
+		$this->immichService->method('getApiKey')->willReturn('saved-key');
+		$this->request->method('getParam')->willReturnCallback(fn (string $name, $default = null) => match ($name) {
+			'server_url' => 'https://other.example.org',
+			'api_key' => 'new-key',
+			'validate' => true,
+			default => $default,
+		});
+		$this->immichService->expects($this->once())
+			->method('validateConnectionWithCredentials')
+			->with('https://other.example.org', 'new-key')
+			->willReturn(['success' => true, 'data' => []]);
+
+		$this->assertTrue($this->controller->setConfig()->getData()['success']);
+	}
+
 	public function testGetConfigIncludesTheAdministratorsDefaults(): void {
 		$this->immichService->method('getServerUrl')->willReturn('');
 		$this->immichService->method('getApiKey')->willReturn('');

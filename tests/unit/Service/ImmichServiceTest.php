@@ -633,6 +633,89 @@ class ImmichServiceTest extends TestCase {
 		$this->service->withServerUrl('ftp://photos.example.com');
 	}
 
+	/** @return list<array{string}> */
+	public static function serverUrlsWithExtraParts(): array {
+		return [
+			['https://user:secret@photos.example.com'],
+			['https://photos.example.com?x=1'],
+			['https://photos.example.com#frag'],
+		];
+	}
+
+	/** @dataProvider serverUrlsWithExtraParts */
+	public function testWithServerUrlRefusesCredentialsQueryAndFragment(string $url): void {
+		$this->expectException(\InvalidArgumentException::class);
+		$this->service->withServerUrl($url);
+	}
+
+	public function testCloneForAnotherServerNeverSendsTheApiKey(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->with(
+				'https://other.example.org/api/assets/' . $id,
+				$this->callback(static fn (array $options): bool =>
+					!isset($options['headers']['x-api-key']) && !isset($options['headers']['Authorization']))
+			)
+			->willReturn($this->okResponse('{}'));
+		$service = $this->serviceWithClient($client);
+
+		$service->withServerUrl('https://other.example.org')->getAsset($id);
+	}
+
+	public function testCloneForTheConfiguredServerKeepsTheApiKey(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->with(
+				'https://photos.example.com/api/assets/' . $id,
+				$this->callback(static fn (array $options): bool => ($options['headers']['x-api-key'] ?? null) === 'test-key')
+			)
+			->willReturn($this->okResponse('{}'));
+		$service = $this->serviceWithClient($client);
+
+		$service->withServerUrl('https://photos.example.com/')->getAsset($id);
+	}
+
+	public function testValidateConnectionWithCredentialsRefusesAnAddressThatIsNotHttp(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->never())->method('post');
+		$service = $this->serviceWithClient($client);
+
+		$result = $service->validateConnectionWithCredentials('file:///etc/passwd', 'key');
+
+		$this->assertFalse($result['success']);
+	}
+
+	/** @return list<array{string}> */
+	public static function oauthUrlsThatAreNotHttp(): array {
+		return [
+			['javascript:alert(1)'],
+			['data:text/html,<script>alert(1)</script>'],
+			['//idp.example.com/auth'],
+		];
+	}
+
+	/** @dataProvider oauthUrlsThatAreNotHttp */
+	public function testOAuthAuthorizeRefusesAnAddressThatIsNotHttp(string $url): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturn($this->okResponse(json_encode(['url' => $url])));
+		$service = $this->serviceWithClient($client);
+
+		$this->expectException(\RuntimeException::class);
+		$service->oauthAuthorize('https://cloud.example.com/cb', 'state', 'challenge');
+	}
+
+	public function testOAuthAuthorizeReturnsAnHttpsAddress(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturn($this->okResponse('{"url":"https://idp.example.com/auth?state=s"}'));
+		$service = $this->serviceWithClient($client);
+
+		$this->assertSame('https://idp.example.com/auth?state=s', $service->oauthAuthorize('https://cloud.example.com/cb', 'state', 'challenge'));
+	}
+
 	public function testGetDefaultServerUrlReturnsEmptyStringWhenNotSet(): void {
 		$this->config->method('getAppValue')
 			->with(Application::APP_ID, 'default_server_url', '')
