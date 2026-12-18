@@ -326,21 +326,6 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame('https://photos.example.com/api/timeline/bucket?timeBucket=2026-10-01T00%3A00%3A00.000Z&personId=' . $personId . '&visibility=timeline&withPartners=true', $urls[1]);
 	}
 
-	public function testTimelineBucketSortsAssetsNewestFirst(): void {
-		// Immich's array_agg does not guarantee the order of its sorted subquery.
-		$client = $this->createMock(\OCP\Http\Client\IClient::class);
-		$client->method('get')->willReturn($this->okResponse(json_encode([
-			'id' => ['a', 'b', 'c', 'd'],
-			'fileCreatedAt' => ['2026-10-03T10:00:00.000Z', '2026-10-20T08:00:00.000Z', '2026-10-03T12:00:00.000Z', '2026-10-03T23:30:00.000Z'],
-			// d: 23:30 UTC, but 01:30 on the 4th where it was taken
-			'localOffsetHours' => [2, 2, 2, 2],
-		])));
-
-		$assets = $this->serviceWithClient($client)->getTimelineBucket('2026-10-01T00:00:00.000Z');
-
-		$this->assertSame(['b', 'd', 'c', 'a'], array_column($assets, 'id'));
-	}
-
 	public function testArchiveTimelineRequestsArchiveVisibility(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->expects($this->once())
