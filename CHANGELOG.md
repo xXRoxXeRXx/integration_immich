@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-18
+
 ### Fixed
 
 - The masonry layout shows the photos and videos newest first from left to right, row by row, as the grid does. It filled columns from top to bottom, so the order jumped across a row. The rows now keep each photo's shape and fill the full width
