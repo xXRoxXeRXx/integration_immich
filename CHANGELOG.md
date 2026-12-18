@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-18
+
 ### Fixed
 
 - The photos and videos of a month show newest first again. Immich sorts them but does not guarantee that order in its answer, so they could come out mixed up
