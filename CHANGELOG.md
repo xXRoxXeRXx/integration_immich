@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The search has search types, as in Immich: the text is looked for by content (as before), in the file names, in the descriptions or as text in the photo. File name, description and text in the photo find all matches, newest first; the last choice is kept in your browser. Text in the photo moved from "More filters" to the search types
 - The search field offers your recent searches, as Immich does: the last five, kept in your browser, searched again with a click or the arrow keys, and removable one by one or all at once
 
+### Fixed
+
+- Changing a search filter, e.g. to only videos, no longer makes the page flash white: the previous results stay, dimmed, until the new ones and the thumbnails of the first of them are loaded (two seconds at most), and those thumbnails then show at once instead of fading in over empty tiles
+
 ## [1.9.3] - 2026-12-18
 
 ### Fixed

@@ -17,7 +17,8 @@
 			<!-- Skeleton shown until image loads -->
 			<div class="photo-grid__skeleton" />
 
-			<img :src="getThumbnailUrl(asset.id, isLockedAsset(asset))"
+			<img :ref="showIfCached"
+				:src="getThumbnailUrl(asset.id, isLockedAsset(asset))"
 				:alt="asset.originalFileName || ''"
 				loading="lazy"
 				class="photo-grid__image"
@@ -129,11 +130,24 @@ function onCheckboxClick(asset) {
 }
 
 function onLoad(e) {
-	const img = e.target
+	showImage(e.target)
+}
+
+function showImage(img) {
 	img.classList.add('photo-grid__image--loaded')
 	const skeleton = img.previousElementSibling
 	if (skeleton?.classList.contains('photo-grid__skeleton')) {
 		skeleton.style.display = 'none'
+	}
+}
+
+// A thumbnail the browser has already (e.g. preloaded for new search results)
+// shows at once: fading it in let the empty tile show through, and with a whole
+// page of them the grid flashed white.
+function showIfCached(img) {
+	if (img && img.complete && img.naturalWidth > 0 && !img.classList.contains('photo-grid__image--loaded')) {
+		img.classList.add('photo-grid__image--instant')
+		showImage(img)
 	}
 }
 
@@ -229,6 +243,10 @@ function canSelect() {
 
 .photo-grid__image--loaded {
 	opacity: 1;
+}
+
+.photo-grid__image--instant {
+	transition: none;
 }
 
 /* ---- Hover overlay ---- */

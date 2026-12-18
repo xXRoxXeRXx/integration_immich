@@ -5,12 +5,17 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent } from '../services/api.js'
+import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
+import { preloadImages } from '../services/preloadImages.js'
 import { appStorage } from '../services/storage.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
 const BUCKET_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
 const LAYOUT_STORAGE_KEY = 'grid_layout'
+// New search results show once the thumbnails of the first ones (about a screenful)
+// are loaded, but after this long at the latest.
+const SEARCH_PRELOAD_THUMBNAILS = 40
+const SEARCH_PRELOAD_TIMEOUT_MS = 2000
 
 // The Locked Folder is read with its unlocked session (locked=1), the archive with the API key.
 // The trash is no visibility in Immich, but a view of its own in the same way.
@@ -681,13 +686,15 @@ export const useImmichStore = defineStore('immich', {
 			const generation = ++this.searchRequestGeneration
 			this.searchQuery = query
 			this.searchFilters = { ...filters, personIds: [...(filters.personIds ?? [])] }
-			this.searchAssets = []
+			// The previous results stay on screen until the new ones are there, so a
+			// changed filter does not blank the page; they can no longer be extended.
 			this.searchNextPage = null
 			this.searchLoadingMore = false
 			this.searchError = null
 			this.searchMoreError = null
 			const hasFilter = Object.values(this.searchFilters).some(v => Array.isArray(v) ? v.length > 0 : !!v)
 			if (!query && !hasFilter) {
+				this.searchAssets = []
 				this.searchLoading = false
 				return
 			}
@@ -696,10 +703,20 @@ export const useImmichStore = defineStore('immich', {
 			try {
 				const response = await searchSmart(query, 1, this.searchFilters)
 				if (generation !== this.searchRequestGeneration) return
-				this.searchAssets = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				// Swapping in the results before their thumbnails are loaded turned the
+				// whole grid into empty tiles for a moment; the previous results stay
+				// until then instead.
+				await preloadImages(
+					items.slice(0, SEARCH_PRELOAD_THUMBNAILS).map(asset => getThumbnailUrl(asset.id, isLockedAsset(asset))),
+					SEARCH_PRELOAD_TIMEOUT_MS,
+				)
+				if (generation !== this.searchRequestGeneration) return
+				this.searchAssets = items
 				this.searchNextPage = response.data?.nextPage ?? null
 			} catch (e) {
 				if (generation !== this.searchRequestGeneration) return
+				this.searchAssets = []
 				const isTimeout = e.code === 'ECONNABORTED' || e.message?.includes('timeout')
 				if (e.response?.status === 409 && e.response?.data?.error === 'not_indexed') {
 					this.searchError = t('integration_immich', 'This photo is not ready for "Find similar" yet. Try again once Immich has finished processing it.')

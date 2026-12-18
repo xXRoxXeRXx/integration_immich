@@ -428,6 +428,7 @@
 						? t('integration_immich', 'Newest first')
 						: (props.filters.folder ? t('integration_immich', 'Best matches first (up to 500)') : t('integration_immich', 'Best matches first')) }}
 				</span>
+				<NcLoadingIcon v-if="store.searchLoading" :size="16" />
 				<button class="search-view__select-all"
 					:title="t('integration_immich', 'Select all photos')"
 					:aria-label="t('integration_immich', 'Select all photos')"
@@ -486,9 +487,12 @@
 			</template>
 		</NcEmptyContent>
 
+		<!-- While a changed search loads, the previous results stay, dimmed. -->
 		<div v-else
 			ref="scroller"
 			class="search-view__scroll"
+			:class="{ 'search-view__scroll--loading': store.searchLoading }"
+			:aria-busy="store.searchLoading ? 'true' : 'false'"
 			@scroll.passive="onScroll">
 			<PhotoGrid
 				:assets="store.searchAssets"
@@ -1167,6 +1171,8 @@ function load() {
 		&& (store.searchAssets.length > 0 || store.searchLoading)) {
 		return
 	}
+	// the results of the new search start at the top
+	if (scroller.value) scroller.value.scrollTop = 0
 	store.fetchSearchAssets(effectiveQuery(), filters)
 }
 
@@ -1640,6 +1646,12 @@ function onScroll() {
 	overflow-y: auto;
 	padding: 16px;
 	box-sizing: border-box;
+}
+
+.search-view__scroll--loading {
+	opacity: 0.5;
+	pointer-events: none;
+	transition: opacity 0.2s ease 0.15s;
 }
 
 .search-view__more {
