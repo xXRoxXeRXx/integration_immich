@@ -62,7 +62,8 @@
 							<!-- Secondary actions: visible on desktop, collapsed on mobile -->
 							<div v-if="!isTrashView" class="selection-actions-desktop">
 								<NcButton variant="secondary"
-									:disabled="store.selectedAssetIds.size === 0 || downloading"
+									:disabled="store.selectedAssetIds.size === 0 || downloadLimitExceeded || downloading"
+									:title="downloadLimitExceeded ? downloadLimitHint : undefined"
 									@click="downloadSelected">
 									<template #icon>
 										<NcLoadingIcon v-if="downloading" :size="20" />
@@ -75,7 +76,8 @@
 							<!-- Overflow menu: secondary selection actions via NcActions -->
 							<NcActions v-if="!isTrashView" :force-menu="true" :aria-label="t('integration_immich', 'More actions')">
 								<NcActionButton
-									:disabled="store.selectedAssetIds.size === 0 || downloading"
+									:disabled="store.selectedAssetIds.size === 0 || downloadLimitExceeded || downloading"
+									:title="downloadLimitExceeded ? downloadLimitHint : undefined"
 									@click="downloadSelected">
 									<template #icon>
 										<NcLoadingIcon v-if="downloading" :size="20" />
@@ -230,6 +232,7 @@ import { loadState } from '@nextcloud/initial-state'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
 import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility } from './services/api.js'
+import { DOWNLOAD_MAX_ASSETS, FAVORITE_CONCURRENCY, BULK_MUTATION_CHUNK_SIZE, chunkIds, runWithConcurrency } from './services/bulkGuardrails.js'
 import Navigation from './components/Navigation.vue'
 import SetupView from './components/SetupView.vue'
 import LightboxView from './components/LightboxView.vue'
@@ -275,6 +278,13 @@ const restoring = ref(false)
 const showAlbumPicker = ref(false)
 const albums = ref([])
 const loadingAlbums = ref(false)
+
+const downloadLimitExceeded = computed(() => store.selectedAssetIds.size > DOWNLOAD_MAX_ASSETS)
+const downloadLimitHint = t(
+	'integration_immich',
+	'ZIP download is limited to {max} files. Use "Save to Nextcloud" for larger selections.',
+	{ max: DOWNLOAD_MAX_ASSETS },
+)
 
 // True when ALL selected assets are already favorited → show "remove" action
 const selectedAllFavorited = computed(() => {
@@ -486,7 +496,7 @@ async function saveToNextcloud() {
 
 async function downloadSelected() {
 	const assetIds = [...store.selectedAssetIds]
-	if (assetIds.length === 0) return
+	if (assetIds.length === 0 || assetIds.length > DOWNLOAD_MAX_ASSETS) return
 
 	downloading.value = true
 	try {
@@ -539,10 +549,14 @@ async function addToAlbum(albumId) {
 	showAlbumPicker.value = false
 	try {
 		const assetIds = [...store.selectedAssetIds]
-		const response = await addAssetsToAlbum(albumId, assetIds)
-		const results = response.data ?? []
-		const succeeded = results.filter(r => r.success).length
-		const failed = results.filter(r => !r.success).length
+		let succeeded = 0
+		let failed = 0
+		for (const chunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
+			const response = await addAssetsToAlbum(albumId, chunk)
+			const results = response.data ?? []
+			succeeded += results.filter(r => r.success).length
+			failed += results.filter(r => !r.success).length
+		}
 
 		if (failed === 0) {
 			showSuccess(t('integration_immich', '{count} asset(s) added to album', { count: succeeded }))
@@ -566,10 +580,15 @@ async function removeFromCurrentAlbum() {
 	removingFromAlbum.value = true
 	try {
 		const assetIds = [...store.selectedAssetIds]
-		const response = await removeAssetsFromAlbum(albumId, assetIds)
-		const results = response.data ?? []
-		const succeeded = results.filter(r => r.success !== false).length
-		const failed = results.length - succeeded
+		let succeeded = 0
+		let failed = 0
+		for (const chunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
+			const response = await removeAssetsFromAlbum(albumId, chunk)
+			const results = response.data ?? []
+			const chunkSucceeded = results.filter(r => r.success !== false).length
+			succeeded += chunkSucceeded
+			failed += results.length - chunkSucceeded
+		}
 		if (failed === 0) {
 			showSuccess(t('integration_immich', '{count} asset(s) removed from album', { count: succeeded }))
 		} else if (succeeded > 0) {
@@ -590,9 +609,13 @@ async function toggleFavoritesSelection() {
 	if (!store.selectedAssetsCanEdit || togglingFavorite.value) return
 	const removing = selectedAllFavorited.value
 	togglingFavorite.value = true
+	const succeededIds = []
 	try {
 		const assetIds = [...store.selectedAssetIds]
-		await Promise.all(assetIds.map(id => updateAsset(id, { isFavorite: !removing })))
+		await runWithConcurrency(assetIds, FAVORITE_CONCURRENCY, async (id) => {
+			await updateAsset(id, { isFavorite: !removing })
+			succeededIds.push(id)
+		})
 		// Patch isFavorite in all loaded caches immediately so the UI updates
 		store.patchAssetFavorite(assetIds, !removing)
 		if (removing) {
@@ -611,6 +634,10 @@ async function toggleFavoritesSelection() {
 		}
 		store.clearSelection()
 	} catch (e) {
+		if (succeededIds.length > 0) {
+			store.patchAssetFavorite(succeededIds, !removing)
+			store.invalidateFavoriteCache()
+		}
 		showError(t('integration_immich', 'Error updating favorites: {msg}', { msg: e.message }))
 	} finally {
 		togglingFavorite.value = false
@@ -622,8 +649,12 @@ async function moveSelected(visibility) {
 	if (!store.selectedAssetsCanEdit || movingAssets.value) return
 	movingAssets.value = true
 	const ids = Array.from(store.selectedAssetIds)
+	const movedIds = []
 	try {
-		await setAssetsVisibility(ids, visibility, isLockedView.value)
+		for (const chunk of chunkIds(ids, BULK_MUTATION_CHUNK_SIZE)) {
+			await setAssetsVisibility(chunk, visibility, isLockedView.value)
+			movedIds.push(...chunk)
+		}
 		const messages = {
 			timeline: isLockedView.value
 				? t('integration_immich', '{count} file(s) moved out of the Locked Folder', { count: ids.length })
@@ -635,6 +666,9 @@ async function moveSelected(visibility) {
 		store.clearSelection()
 		store.assetsMoved(ids, visibility)
 	} catch (e) {
+		if (movedIds.length > 0) {
+			store.assetsMoved(movedIds, visibility)
+		}
 		showError(t('integration_immich', 'Error moving files: {msg}', { msg: e.response?.data?.error || e.message }))
 	} finally {
 		movingAssets.value = false
@@ -663,12 +697,19 @@ async function restoreSelected() {
 	if (!store.selectedAssetsCanEdit || restoring.value) return
 	restoring.value = true
 	const ids = Array.from(store.selectedAssetIds)
+	let restoredAny = false
 	try {
-		await restoreAssets(ids)
+		for (const chunk of chunkIds(ids, BULK_MUTATION_CHUNK_SIZE)) {
+			await restoreAssets(chunk)
+			restoredAny = true
+		}
 		showSuccess(t('integration_immich', '{count} file(s) restored', { count: ids.length }))
 		store.clearSelection()
 		store.trashRestored()
 	} catch (e) {
+		if (restoredAny) {
+			store.trashRestored()
+		}
 		showError(t('integration_immich', 'Error restoring files: {msg}', { msg: e.response?.data?.error || e.message }))
 	} finally {
 		restoring.value = false
@@ -694,13 +735,20 @@ async function deleteSelectedAssets() {
 
 	deleting.value = true
 	const ids = Array.from(store.selectedAssetIds)
+	const deletedIds = []
 	try {
-		await deleteAssets(ids, isLockedView.value)
+		for (const chunk of chunkIds(ids, BULK_MUTATION_CHUNK_SIZE)) {
+			await deleteAssets(chunk, isLockedView.value)
+			deletedIds.push(...chunk)
+		}
 		showSuccess(t('integration_immich', '{count} file(s) deleted', { count: ids.length }))
 		// Remove from all caches
 		ids.forEach(id => store.removeAssetFromAllCaches(id))
 		store.clearSelection()
 	} catch (e) {
+		if (deletedIds.length > 0) {
+			deletedIds.forEach(id => store.removeAssetFromAllCaches(id))
+		}
 		showError(t('integration_immich', 'Error deleting files: {msg}', { msg: e.response?.data?.error || e.message }))
 	} finally {
 		deleting.value = false
