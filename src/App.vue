@@ -314,6 +314,7 @@ const pageTitles = {
 	'memories': t('integration_immich', 'Memories'),
 	'explore': t('integration_immich', 'Explore'),
 	'place-detail': t('integration_immich', 'Explore'),
+	'search': t('integration_immich', 'Search'),
 }
 
 // Views that contain individual selectable assets (photos/videos)

@@ -102,10 +102,12 @@
 							{{ draftMode !== 'smart' ? currentMode.title : t('integration_immich', 'Search type') }}
 						</NcButton>
 					</template>
-					<fieldset class="search-view__popover">
-						<legend class="search-view__popover-hint">
+					<div class="search-view__popover"
+						role="radiogroup"
+						:aria-labelledby="`${recentListId}-mode-title`">
+						<p :id="`${recentListId}-mode-title`" class="search-view__popover-hint">
 							{{ t('integration_immich', 'Where to look for the text you type') }}
-						</legend>
+						</p>
 						<NcCheckboxRadioSwitch v-for="option in searchModes"
 							:key="option.id"
 							type="radio"
@@ -115,7 +117,7 @@
 							@update:model-value="onModeChanged">
 							{{ option.title }}
 						</NcCheckboxRadioSwitch>
-					</fieldset>
+					</div>
 				</NcPopover>
 
 				<NcPopover popover-base-class="search-view__filter-popover"
@@ -189,16 +191,18 @@
 							{{ appliedDateTitle || t('integration_immich', 'Date') }}
 						</NcButton>
 					</template>
-					<fieldset class="search-view__popover">
-						<legend class="search-view__popover-hint">
+					<div class="search-view__popover"
+						role="radiogroup"
+						:aria-labelledby="`${recentListId}-date-title`">
+						<p :id="`${recentListId}-date-title`" class="search-view__popover-hint">
 							{{ t('integration_immich', 'When the photo was taken') }}
-						</legend>
+						</p>
 						<NcCheckboxRadioSwitch v-for="option in dateChoices"
 							:key="option.id"
 							type="radio"
 							name="search-date"
 							:value="option.id"
-							:model-value="draft.date?.id ?? ''"
+							:model-value="draft.date?.id ?? ANY"
 							@update:model-value="onDatePresetChanged">
 							{{ option.label }}
 						</NcCheckboxRadioSwitch>
@@ -212,7 +216,7 @@
 								:label="t('integration_immich', 'To')"
 								@update:model-value="onDateRangeChanged" />
 						</div>
-					</fieldset>
+					</div>
 				</NcPopover>
 
 				<NcPopover popover-base-class="search-view__filter-popover"
@@ -226,7 +230,7 @@
 							{{ appliedPlaceTitle || t('integration_immich', 'Place') }}
 						</NcButton>
 					</template>
-					<div class="search-view__popover">
+					<div class="search-view__popover search-view__popover--select">
 						<NcSelect v-model="draft.place"
 							:options="placeOptions"
 							:loading="placesLoading"
@@ -260,7 +264,7 @@
 							{{ appliedAlbumTitle || t('integration_immich', 'Album') }}
 						</NcButton>
 					</template>
-					<div class="search-view__popover">
+					<div class="search-view__popover search-view__popover--select">
 						<NcSelect v-model="draft.album"
 							:options="albumOptions"
 							:loading="albumsLoading"
@@ -292,7 +296,7 @@
 							{{ appliedTagTitle || t('integration_immich', 'Tag') }}
 						</NcButton>
 					</template>
-					<div class="search-view__popover">
+					<div class="search-view__popover search-view__popover--select">
 						<NcSelect v-model="draft.tag"
 							:options="tagOptions"
 							:loading="tagsLoading"
@@ -323,23 +327,25 @@
 							{{ appliedTypeTitle || t('integration_immich', 'Media type') }}
 						</NcButton>
 					</template>
-					<fieldset class="search-view__popover">
-						<legend class="search-view__popover-hint">
+					<div class="search-view__popover"
+						role="radiogroup"
+						:aria-labelledby="`${recentListId}-type-title`">
+						<p :id="`${recentListId}-type-title`" class="search-view__popover-hint">
 							{{ t('integration_immich', 'Photos, videos or both') }}
-						</legend>
+						</p>
 						<NcCheckboxRadioSwitch v-for="option in typeChoices"
 							:key="option.id"
 							type="radio"
 							name="search-type"
 							:value="option.id"
-							:model-value="draft.type?.id ?? ''"
+							:model-value="draft.type?.id ?? ANY"
 							@update:model-value="onTypeChanged">
 							<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
 								<span>{{ option.label }}</span>
 								<span v-if="option.count" class="search-view__note">{{ option.count }}</span>
 							</span>
 						</NcCheckboxRadioSwitch>
-					</fieldset>
+					</div>
 				</NcPopover>
 
 				<NcPopover popover-base-class="search-view__filter-popover"
@@ -355,7 +361,7 @@
 								: t('integration_immich', 'More filters') }}
 						</NcButton>
 					</template>
-					<div class="search-view__popover search-view__popover--wide">
+					<div class="search-view__popover search-view__popover--wide search-view__popover--select">
 						<NcSelect v-model="draft.folder"
 							:options="folderOptions"
 							:loading="foldersLoading"
@@ -820,7 +826,10 @@ const dateLabels = {
 	custom: t('integration_immich', 'Custom'),
 }
 const dateOptions = DATE_PRESETS.map(id => ({ id, label: dateLabels[id] }))
-const dateChoices = [{ id: '', label: t('integration_immich', 'Any date') }, ...dateOptions]
+// Not '' for "any": NcCheckboxRadioSwitch's modelValue also takes a Boolean, and Vue
+// turns '' into true for it, so that radio could never be selected.
+const ANY = 'any'
+const dateChoices = [{ id: ANY, label: t('integration_immich', 'Any date') }, ...dateOptions]
 const typeOptions = [
 	{ id: 'IMAGE', label: t('integration_immich', 'Only photos') },
 	{ id: 'VIDEO', label: t('integration_immich', 'Only videos') },
@@ -864,7 +873,7 @@ const typeChoices = computed(() => {
 		: typeOptions
 	// keep the order photos, videos (the counts are shown next to them)
 	const byId = Object.fromEntries(ranked.map(o => [o.id, o]))
-	return [{ id: '', label: t('integration_immich', 'Photos and videos') }, ...typeOptions.map(o => byId[o.id] ?? o)]
+	return [{ id: ANY, label: t('integration_immich', 'Photos and videos') }, ...typeOptions.map(o => byId[o.id] ?? o)]
 })
 
 // A country, a region in it or a town ('' for the levels below).
@@ -1408,6 +1417,11 @@ function onScroll() {
 	border: none;
 }
 
+/* A list's label sits on the top border of its field: room above it */
+.search-view__popover--select {
+	padding-top: 20px;
+}
+
 .search-view__popover--wide {
 	width: min(480px, calc(100vw - 32px));
 }
@@ -1553,6 +1567,14 @@ function onScroll() {
 	margin: 0;
 	padding: 2px 0;
 	list-style: none;
+}
+
+.search-view__chips :deep(.nc-chip) {
+	--chip-size: 32px;
+}
+
+.search-view__chips :deep(.nc-chip__text) {
+	padding-inline: 4px;
 }
 
 .search-view__chip-face {

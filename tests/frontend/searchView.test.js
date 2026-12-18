@@ -42,7 +42,8 @@ vi.mock('@nextcloud/vue', () => {
 	return {
 		NcButton: { template: '<button v-bind="$attrs"><slot name="icon" /><slot /></button>' },
 		NcCheckboxRadioSwitch: {
-			props: ['value', 'modelValue'],
+			// same prop types as the real component (Vue turns '' into true for a Boolean prop)
+			props: { value: { type: String, default: null }, modelValue: { type: [Boolean, Array, String], default: false } },
 			emits: ['update:modelValue'],
 			template: '<label class="radio" :data-checked="value === modelValue" @click="$emit(\'update:modelValue\', value)"><slot /></label>',
 		},
@@ -186,6 +187,20 @@ describe('Search view', () => {
 		await mountView()
 
 		expect(searchField().attributes('aria-label')).toBe('Search in file names')
+	})
+
+	it('has "Photos and videos" and "Any date" selected when there is no such filter', async () => {
+		await mountView({ query: 'snow' })
+		const checked = wrapper.findAll('.radio').filter(radio => radio.attributes('data-checked') === 'true').map(radio => radio.text())
+
+		expect(checked).toEqual(['Content', 'Any date', 'Photos and videos'])
+	})
+
+	it('removes the media type filter when "Photos and videos" is picked', async () => {
+		await mountView({ query: 'snow', filters: { type: 'VIDEO' } })
+		await wrapper.findAll('.radio').find(radio => radio.text() === 'Photos and videos').trigger('click')
+
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'snow' } })
 	})
 
 	it('labels the people filter with the first name and how many more', async () => {
