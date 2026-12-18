@@ -6,6 +6,7 @@ import {
 	getBucketIndexAtOffset,
 	evictDistantBuckets,
 	getGridMetrics,
+	getJustifiedRowsHeight,
 	getLightboxAssetsInBucketOrder,
 	getResponsiveBucketGeometry,
 	getTotalHeight,
@@ -81,21 +82,38 @@ describe('virtual scroll geometry', () => {
 		})
 	})
 
-	it('estimates loaded masonry buckets using asset ratios and a default for invalid ratios', () => {
-		const height = estimateMasonryBucketHeight(2, [{ ratio: 2 }, { ratio: 0 }], {
-			containerWidth: 390,
-			horizontalPadding: 16,
+	it('estimates loaded masonry buckets as justified rows from the asset ratios', () => {
+		// 868px wide, 200px rows: 400 + 3 + 200 fit, + 3 + 300 does not.
+		// Row 1 (ratios 2 + 1) grows to (868 - 3) / 3 high; the last row keeps 200.
+		const height = estimateMasonryBucketHeight(4, [{ ratio: 2 }, { ratio: 1 }, { width: 3, height: 2 }, { ratio: 0 }], {
+			containerWidth: 900,
+			horizontalPadding: 32,
 			verticalChrome: 40,
 		})
-		expect(height).toBe(228.5)
+		expect(height).toBeCloseTo(40 + 865 / 3 + 3 + 200)
 	})
 
 	it('uses square placeholders for unloaded masonry buckets', () => {
-		expect(estimateMasonryBucketHeight(3, null, {
+		// 4 squares of 200px fit in 868px; the full row grows to (868 - 9) / 4
+		expect(estimateMasonryBucketHeight(5, null, {
+			containerWidth: 900,
+			horizontalPadding: 32,
+			verticalChrome: 40,
+		})).toBe(40 + 214.75 + 3 + 200)
+	})
+
+	it('uses the lower row height of the narrow masonry layout', () => {
+		// 374px wide, 120px rows: 3 squares per row
+		expect(estimateMasonryBucketHeight(4, null, {
 			containerWidth: 390,
 			horizontalPadding: 16,
-			verticalChrome: 40,
-		})).toBe(417)
+			forcedColumns: 2,
+		})).toBeCloseTo(368 / 3 + 3 + 120)
+	})
+
+	it('shrinks a single item wider than the row', () => {
+		expect(getJustifiedRowsHeight([4], 300, 200, 3)).toBe(75)
+		expect(getJustifiedRowsHeight([], 300, 200, 3)).toBe(0)
 	})
 
 	it('calculates cumulative offsets for no, one, and multiple buckets', () => {

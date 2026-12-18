@@ -56,35 +56,59 @@ export function estimateGridBucketHeight(count, {
 	return verticalChrome + gridHeight
 }
 
+/**
+ * Height of the justified rows of PhotoGrid's masonry layout (a wrapping flexbox):
+ * each item starts at ratio * rowHeight wide, a row takes items while they fit, and its
+ * items then grow until the row is full. The last row keeps rowHeight (or less, when a
+ * single wide item has to shrink to the width).
+ *
+ * @param {number[]} ratios width / height of each item, in order
+ * @param {number} width available width
+ * @param {number} rowHeight starting height of the items (--row-height)
+ * @param {number} gap space between items and rows
+ * @return {number}
+ */
+export function getJustifiedRowsHeight(ratios, width, rowHeight, gap) {
+	if (ratios.length === 0 || width <= 0) return 0
+	const rowHeights = []
+	let rowRatio = 0
+	let rowItems = 0
+	let rowWidth = 0
+	for (const ratio of ratios) {
+		const basis = ratio * rowHeight
+		if (rowItems > 0 && rowWidth + gap + basis > width) {
+			rowHeights.push((width - gap * (rowItems - 1)) / rowRatio)
+			rowRatio = rowItems = rowWidth = 0
+		}
+		rowWidth += (rowItems > 0 ? gap : 0) + basis
+		rowRatio += ratio
+		rowItems++
+	}
+	rowHeights.push(Math.min(rowHeight, (width - gap * (rowItems - 1)) / rowRatio))
+	return rowHeights.reduce((sum, height) => sum + height, 0) + gap * (rowHeights.length - 1)
+}
+
 export function estimateMasonryBucketHeight(count, assets, {
 	containerWidth,
-	minItemWidth = 180,
 	gap = 3,
 	horizontalPadding = 32,
 	forcedColumns = null,
 	verticalChrome = 0,
 	defaultRatio = 1,
+	// Must match --row-height in PhotoGrid.vue; forcedColumns marks the narrow layout
+	rowHeight = 200,
+	narrowRowHeight = 120,
 } = {}) {
-	const { columns, itemWidth } = getGridMetrics(containerWidth, {
-		minItemWidth,
-		gap,
-		horizontalPadding,
-		forcedColumns,
-	})
-
-	if (assets?.length) {
-		const columnHeights = new Array(columns).fill(0)
-		for (const asset of assets) {
-			const ratio = asset?.ratio > 0 ? asset.ratio : defaultRatio
-			const columnIndex = columnHeights.indexOf(Math.min(...columnHeights))
-			columnHeights[columnIndex] += itemWidth / ratio + gap
-		}
-		return verticalChrome + Math.max(...columnHeights)
-	}
-
-	const rows = Math.ceil(Math.max(0, count) / columns)
-	const gridHeight = rows * (itemWidth / defaultRatio + gap)
-	return verticalChrome + gridHeight
+	const width = Math.max(0, containerWidth - horizontalPadding)
+	// The same ratio PhotoGrid gives an item
+	const ratios = assets?.length
+		? assets.map(asset => {
+			if (asset?.ratio > 0) return asset.ratio
+			if (asset?.width > 0 && asset?.height > 0) return asset.width / asset.height
+			return defaultRatio
+		})
+		: new Array(Math.max(0, count)).fill(defaultRatio)
+	return verticalChrome + getJustifiedRowsHeight(ratios, width, forcedColumns ? narrowRowHeight : rowHeight, gap)
 }
 
 export function getCumulativeOffsets(heights) {

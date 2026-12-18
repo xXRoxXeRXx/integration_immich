@@ -340,17 +340,29 @@ function canSelect() {
 }
 
 /* ===================== Masonry layout ===================== */
+/*
+ * Justified rows: newest first from left to right, row by row, as in the grid.
+ * Each item starts at --row-height and keeps its aspect ratio; the items of a row
+ * grow in proportion to their ratio until the row is full, so they share one height.
+ * The row height must match estimateMasonryBucketHeight() in virtualScrollGeometry.js.
+ */
 .photo-grid--masonry {
-	display: block;
-	column-width: 180px; /* matches grid minmax(180px, 1fr) */
-	column-gap: 3px;
+	--row-height: 200px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
 }
 
 @media (max-width: 480px) {
 	.photo-grid--masonry {
-		column-count: 2;
-		column-width: auto;
+		--row-height: 120px;
 	}
+}
+
+/* Takes up the space left in the last row, so that its items keep the row height */
+.photo-grid--masonry::after {
+	content: '';
+	flex: 1000000 1 0;
 }
 
 /*
@@ -359,10 +371,10 @@ function canSelect() {
  * --item-ratio is set as an inline CSS variable per item in the template.
  */
 .photo-grid--masonry .photo-grid__item {
+	flex: var(--item-ratio, 1) 1 calc(var(--item-ratio, 1) * var(--row-height));
+	min-width: 0;
 	aspect-ratio: var(--item-ratio, 1);
-	break-inside: avoid;
-	margin-bottom: 3px;
-	/* Disable the scale-on-hover transform in masonry to avoid column layout artifacts */
+	/* No scale-on-hover in masonry: rows are packed edge to edge */
 	transition: none;
 }
 

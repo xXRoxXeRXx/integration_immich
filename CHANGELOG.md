@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The masonry layout shows the photos and videos newest first from left to right, row by row, as the grid does. It filled columns from top to bottom, so the order jumped across a row. The rows now keep each photo's shape and fill the full width
+- The extra sorting of 1.9.2 is undone again: Immich already returns the photos of a month in order
+
 ## [1.9.2] - 2026-12-18
 
 ### Fixed
