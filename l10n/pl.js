@@ -331,7 +331,9 @@ OC.L10N.register(
     "{failed} failed": "{failed} nie powiodło się",
     "Save cancelled: {saved} saved, {failed} failed": "Zapisywanie anulowane: {saved} zapisano, {failed} nie powiodło się",
     "Save cancelled: {count} file(s) saved to Nextcloud": "Zapisywanie anulowane: zapisano {count} plik(ów) w Nextcloud",
-    "Save cancelled": "Zapisywanie anulowane"
+    "Save cancelled": "Zapisywanie anulowane",
+    "Loading months ({loaded}/{total})": "Ładowanie miesięcy ({loaded}/{total})",
+    "Could not load {failed} month(s). Loaded months remain selected.": "Nie udało się załadować {failed} miesiąca/miesięcy. Załadowane miesiące pozostają zaznaczone."
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );

@@ -331,7 +331,9 @@ OC.L10N.register(
     "{failed} failed": "{failed} fehlgeschlagen",
     "Save cancelled: {saved} saved, {failed} failed": "Speichern abgebrochen: {saved} gespeichert, {failed} fehlgeschlagen",
     "Save cancelled: {count} file(s) saved to Nextcloud": "Speichern abgebrochen: {count} Datei(en) in Nextcloud gespeichert",
-    "Save cancelled": "Speichern abgebrochen"
+    "Save cancelled": "Speichern abgebrochen",
+    "Loading months ({loaded}/{total})": "Lade Monate ({loaded}/{total})",
+    "Could not load {failed} month(s). Loaded months remain selected.": "{failed} Monat(e) konnten nicht geladen werden. Geladene Monate bleiben ausgewählt."
   },
   "nplurals=2; plural=(n != 1);"
 );

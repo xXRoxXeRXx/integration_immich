@@ -229,13 +229,13 @@ export const useImmichStore = defineStore('immich', {
 			try {
 				const response = await getTimeline({ userId: partnerId, timeBucket }, signal)
 				if (this.currentPartnerId !== partnerId
-					|| this.partnerBucketGenerations[partnerId] !== requestGeneration) return false
+					|| (this.partnerBucketGenerations[partnerId] || 0) !== requestGeneration) return false
 					this.partnerAssets[partnerId][timeBucket] = Array.isArray(response.data) ? response.data : []
 					return true
 			} catch (e) {
 					if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return false
 				if (this.currentPartnerId === partnerId
-					&& this.partnerBucketGenerations[partnerId] === requestGeneration) {
+					&& (this.partnerBucketGenerations[partnerId] || 0) === requestGeneration) {
 					this.error = e.response?.data?.error || e.message
 				}
 					throw e
