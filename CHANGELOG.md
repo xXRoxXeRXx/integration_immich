@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-18
+
 ### Added
 
 - Before Immich is set up, the Immich page shows how to connect instead of an error: a link to the settings and, when the administrator's `default_server_url` offers single sign-on, a button that signs in with it and opens the timeline straight away (#243)
