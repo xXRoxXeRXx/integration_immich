@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The search works like Immich's: below the search field, one button per filter (people, date, place, album, tag, media type, more filters) shows its value and opens the filter in a popover. People are picked from their faces. The filters in use show as chips above the results; closing a chip removes just that filter
+- The search field offers your recent searches, as Immich does: the last five, kept in your browser, searched again with a click or the arrow keys, and removable one by one or all at once
+
 ## [1.9.3] - 2026-12-18
 
 ### Fixed

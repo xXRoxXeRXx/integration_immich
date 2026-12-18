@@ -1,0 +1,161 @@
+/** @vitest-environment jsdom */
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const apiMocks = vi.hoisted(() => ({
+	getAlbums: vi.fn(),
+	getPeople: vi.fn(),
+	getPersonThumbnailUrl: id => `/face/${id}`,
+	getSearchCameras: vi.fn(),
+	getSearchFolders: vi.fn(),
+	getSearchPlaces: vi.fn(),
+	getSearchTags: vi.fn(),
+	getThumbnailUrl: id => `/thumb/${id}`,
+	searchFacets: vi.fn(),
+	searchSmart: vi.fn(),
+}))
+const storage = vi.hoisted(() => new Map())
+const push = vi.hoisted(() => vi.fn())
+
+vi.mock('../../src/services/api.js', () => apiMocks)
+vi.mock('vue-router', () => ({ useRouter: () => ({ push, currentRoute: { value: { query: {} } } }) }))
+vi.mock('@nextcloud/initial-state', () => ({ loadState: () => ({}) }))
+vi.mock('@nextcloud/l10n', () => {
+	const fill = (text, vars = {}) => text.replace(/{(\w+)}/g, (_, key) => vars[key] ?? `{${key}}`)
+	return {
+		translate: (_app, text, vars) => fill(text, vars),
+		translatePlural: (_app, one, many, count, vars) => fill(count === 1 ? one : many, vars),
+		getCanonicalLocale: () => 'en-US',
+	}
+})
+vi.mock('@nextcloud/router', () => ({ generateUrl: path => `/index.php${path}` }))
+vi.mock('../../src/services/storage.js', () => ({
+	appStorage: {
+		getItem: key => storage.get(key) ?? null,
+		setItem: (key, value) => storage.set(key, value),
+		removeItem: key => storage.delete(key),
+	},
+}))
+vi.mock('@nextcloud/vue', () => {
+	const Stub = { template: '<div><slot name="icon" /><slot /></div>' }
+	return {
+		NcButton: { template: '<button v-bind="$attrs"><slot name="icon" /><slot /></button>' },
+		NcCheckboxRadioSwitch: Stub,
+		NcChip: {
+			props: ['text'],
+			emits: ['close'],
+			template: '<span class="chip">{{ text }}<button class="chip-close" @click="$emit(\'close\')" /></span>',
+		},
+		NcDateTimePickerNative: Stub,
+		NcEmptyContent: { props: ['name'], template: '<div class="empty">{{ name }}</div>' },
+		NcLoadingIcon: Stub,
+		// Popovers show their content right away, so it can be found.
+		NcPopover: { template: '<div class="popover"><slot name="trigger" /><slot /></div>' },
+		NcSelect: Stub,
+		NcTextField: {
+			props: ['modelValue', 'label'],
+			emits: ['update:modelValue'],
+			template: '<input class="text-field" :aria-label="label" :value="modelValue" v-bind="$attrs" @input="$emit(\'update:modelValue\', $event.target.value)">',
+		},
+	}
+})
+
+import SearchView from '../../src/components/SearchView.vue'
+
+let wrapper
+
+async function mountView(props = {}) {
+	wrapper = mount(SearchView, { props, global: { stubs: { PhotoGrid: true } } })
+	await flushPromises()
+}
+
+const searchField = () => wrapper.find('input[aria-label="Search by description"]')
+
+beforeEach(() => {
+	setActivePinia(createPinia())
+	storage.clear()
+	push.mockReset()
+	for (const mock of Object.values(apiMocks)) mock.mockReset?.()
+	apiMocks.getPeople.mockResolvedValue({ data: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }] })
+	apiMocks.getAlbums.mockResolvedValue({ data: [{ id: 'album-1', albumName: 'Holidays' }] })
+	apiMocks.getSearchTags.mockResolvedValue({ data: [] })
+	apiMocks.getSearchFolders.mockResolvedValue({ data: { folders: [] } })
+	apiMocks.searchFacets.mockResolvedValue({ data: {} })
+	apiMocks.searchSmart.mockResolvedValue({ data: { items: [], nextPage: null } })
+})
+
+afterEach(() => {
+	wrapper?.unmount()
+	wrapper = null
+})
+
+describe('Search view', () => {
+	it('searches the typed text and remembers it', async () => {
+		await mountView()
+		await searchField().setValue('snow')
+		await wrapper.find('form[role="search"]').trigger('submit')
+
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'snow' } })
+		expect(JSON.parse(storage.get('recent_searches'))).toEqual(['snow'])
+	})
+
+	it('offers recent searches matching the text and searches one when picked', async () => {
+		storage.set('recent_searches', JSON.stringify(['beach', 'snowman', 'dog']))
+		await mountView()
+		await searchField().trigger('focus')
+		expect(wrapper.findAll('[role="option"]').map(o => o.text())).toEqual(['beach', 'snowman', 'dog'])
+
+		await searchField().setValue('sno')
+		const options = wrapper.findAll('[role="option"]')
+		expect(options.map(o => o.text())).toEqual(['snowman'])
+
+		await options[0].trigger('click')
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'snowman' } })
+		expect(JSON.parse(storage.get('recent_searches'))[0]).toBe('snowman')
+	})
+
+	it('picks a recent search with the arrow keys', async () => {
+		storage.set('recent_searches', JSON.stringify(['beach', 'dog']))
+		await mountView()
+		await searchField().trigger('focus')
+		await searchField().trigger('keydown', { key: 'ArrowDown' })
+		await searchField().trigger('keydown', { key: 'ArrowDown' })
+		expect(searchField().attributes('aria-activedescendant')).toMatch(/-1$/)
+
+		await searchField().trigger('keydown', { key: 'Enter' })
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'dog' } })
+	})
+
+	it('shows the filters in use as chips, with names', async () => {
+		await mountView({ query: 'snow', people: ['anna'], filters: { album: 'album-1', type: 'VIDEO' } })
+
+		expect(wrapper.findAll('.chip').map(c => c.text())).toEqual(['Anna', 'Holidays', 'Only videos'])
+		expect(apiMocks.searchSmart).toHaveBeenCalledWith('snow', 1, expect.objectContaining({ personIds: ['anna'], albumId: 'album-1', type: 'VIDEO' }))
+	})
+
+	it('removes only the filter of a closed chip and keeps the rest', async () => {
+		await mountView({ query: 'snow', people: ['anna', 'ben'], filters: { album: 'album-1' } })
+		// an edit that was not applied is not searched along
+		await searchField().setValue('something else')
+
+		await wrapper.findAll('.chip')[0].find('.chip-close').trigger('click')
+
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'snow', p: 'ben', album: 'album-1' } })
+	})
+
+	it('adds a person from the faces right away', async () => {
+		await mountView({ query: 'snow' })
+		const ben = wrapper.findAll('.search-view__face').find(face => face.text().includes('Ben'))
+
+		await ben.trigger('click')
+
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'snow', p: 'ben' } })
+	})
+
+	it('labels the people filter with the first name and how many more', async () => {
+		await mountView({ people: ['anna', 'ben'] })
+
+		expect(wrapper.text()).toContain('Anna +1')
+	})
+})
