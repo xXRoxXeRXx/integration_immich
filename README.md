@@ -115,6 +115,25 @@ default server which sign-ins it offers. Existing settings keep their values. `d
 `api_key` (the default); `occ config:app:delete integration_immich default_server_url` removes a
 default.
 
+### 🏠 Immich on a local address *(optional)*
+
+Nextcloud refuses requests to private and local addresses (e.g. `192.168.x.x`, or a host that
+resolves to one through split DNS). Instead of turning that protection off for everything with
+`allow_local_remote_servers`, an administrator can allow it for trusted Immich servers only:
+
+```bash
+# One or more servers (index 0, 1, ...)
+occ config:system:set integration_immich httpclient.allowlocal 0 --value="https://photos.example.lan"
+# Or: the server set as default_server_url (see above)
+occ config:system:set integration_immich httpclient.allowlocal --value=true --type=boolean
+```
+
+In `config.php` this is `'integration_immich' => ['httpclient.allowlocal' => ['https://photos.example.lan']]`
+or `=> true`. It is kept in `config.php`, so Nextcloud All-in-One keeps it on a restart, unlike
+`allow_local_remote_servers`. Servers match by scheme, host and port; requests to any other
+server still go through Nextcloud's protection, because each person can enter their own server
+URL. `occ config:system:delete integration_immich httpclient.allowlocal` removes it.
+
 ### 👤 Sign-in with the Immich account
 
 Instead of an API key, the integration can use a sign-in to your Immich account:

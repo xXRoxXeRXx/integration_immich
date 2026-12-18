@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An administrator can allow trusted Immich servers on a private or local address with `occ config:system:set integration_immich httpclient.allowlocal 0 --value="https://photos.example.lan"` (or `true` for the `default_server_url`), and keep Nextcloud's `allow_local_remote_servers` off. Unlike that setting, Nextcloud All-in-One keeps it on a restart
+
 ## [1.9.0] - 2026-12-17
 
 ### Added

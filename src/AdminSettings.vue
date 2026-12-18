@@ -139,9 +139,9 @@
 					{{ t('integration_immich', 'Please edit the API key in Immich (Account Settings → API Keys) and enable all required permissions, or create a new key with full permissions.') }}
 				</NcNoteCard>
 				<NcNoteCard v-if="localAccessBlocked" type="error">
-					{{ t('integration_immich', 'Nextcloud is blocking the connection because the Immich server address is a private/local IP. A Nextcloud administrator can allow this by running:') }}
+					{{ t('integration_immich', 'Nextcloud is blocking the connection because the Immich server address is a private/local IP. A Nextcloud administrator can allow this for this Immich server only by running:') }}
 					<br><br>
-					<code>php occ config:system:set allow_local_remote_servers --value=true --type=boolean</code>
+					<code>php occ config:system:set integration_immich httpclient.allowlocal 0 --value="{{ trimmedServerUrl }}"</code>
 					<br><br>
 					{{ t('integration_immich', 'Alternatively, use a public hostname for your Immich server instead of a local IP address.') }}
 				</NcNoteCard>
@@ -151,7 +151,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
 import {
@@ -177,6 +177,8 @@ const testing = ref(false)
 const message = ref('')
 const messageType = ref('success')
 const localAccessBlocked = ref(false)
+// For the occ command in the hint when a local address is blocked.
+const trimmedServerUrl = computed(() => serverUrl.value.trim().replace(/\/+$/, ''))
 const missingPermissions = ref([])
 const includePartnerAssets = ref(true)
 const savingPartnerSetting = ref(false)

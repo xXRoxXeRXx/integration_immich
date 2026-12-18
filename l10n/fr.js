@@ -90,7 +90,7 @@ OC.L10N.register(
     "Connection successful!": "Connexion réussie !",
     "Connection failed": "Connexion échouée",
     "Connection failed: local IP blocked by Nextcloud": "Connexion échouée : IP locale bloquée par Nextcloud",
-    "Nextcloud is blocking the connection because the Immich server address is a private/local IP. A Nextcloud administrator can allow this by running:": "Nextcloud bloque la connexion car l'adresse du serveur Immich est une IP privée/locale. Un administrateur Nextcloud peut autoriser cela en exécutant :",
+    "Nextcloud is blocking the connection because the Immich server address is a private/local IP. A Nextcloud administrator can allow this for this Immich server only by running:": "Nextcloud bloque la connexion car l'adresse du serveur Immich est une IP privée/locale. Un administrateur Nextcloud peut l'autoriser pour ce serveur Immich uniquement en exécutant :",
     "Alternatively, use a public hostname for your Immich server instead of a local IP address.": "Alternativement, utilisez un nom d'hôte public pour votre serveur Immich au lieu d'une adresse IP locale.",
     "Error": "Erreur",
     "Create album": "Créer un album",

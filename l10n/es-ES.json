@@ -89,7 +89,7 @@
     "Connection successful!": "¡Conexión exitosa!",
     "Connection failed": "Error de conexión",
     "Connection failed: local IP blocked by Nextcloud": "Error de conexión: Nextcloud bloquea la IP local",
-    "Nextcloud is blocking the connection because the Immich server address is a private/local IP. A Nextcloud administrator can allow this by running:": "Nextcloud bloquea la conexión porque la dirección del servidor Immich es una IP privada/local. Un administrador de Nextcloud puede permitirlo ejecutando:",
+    "Nextcloud is blocking the connection because the Immich server address is a private/local IP. A Nextcloud administrator can allow this for this Immich server only by running:": "Nextcloud bloquea la conexión porque la dirección del servidor Immich es una IP privada/local. Un administrador de Nextcloud puede permitirlo solo para este servidor Immich ejecutando:",
     "Alternatively, use a public hostname for your Immich server instead of a local IP address.": "Alternativamente, utiliza un nombre de host público para tu servidor Immich en lugar de una dirección IP local.",
     "Error": "Error",
     "Create album": "Crear álbum",

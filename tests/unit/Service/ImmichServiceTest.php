@@ -608,6 +608,71 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame('https://photos.example.com', $this->service->getDefaultServerUrl());
 	}
 
+	private function allowLocal(mixed $setting, string $defaultServerUrl = ''): void {
+		$this->config->method('getSystemValue')
+			->with(Application::APP_ID, [])
+			->willReturn(['httpclient.allowlocal' => $setting]);
+		$this->config->method('getAppValue')->willReturnCallback(
+			fn(string $app, string $key, string $default) => $key === 'default_server_url' ? $defaultServerUrl : $default
+		);
+	}
+
+	public function testLocalAccessIsNotAllowedWithoutTheSystemValue(): void {
+		$this->config->method('getSystemValue')->willReturn([]);
+
+		$this->assertFalse($this->service->isLocalAccessAllowed('https://photos.example.lan'));
+	}
+
+	public function testLocalAccessTrueAllowsOnlyTheDefaultServer(): void {
+		$this->allowLocal(true, 'https://Photos.example.lan/');
+
+		$this->assertTrue($this->service->isLocalAccessAllowed('https://photos.example.lan/api/server/version'));
+		$this->assertTrue($this->service->isLocalAccessAllowed('https://photos.example.lan:443/api/assets'));
+		$this->assertFalse($this->service->isLocalAccessAllowed('http://photos.example.lan/api/assets'));
+		$this->assertFalse($this->service->isLocalAccessAllowed('https://photos.example.lan:8443/api/assets'));
+		$this->assertFalse($this->service->isLocalAccessAllowed('https://192.168.1.1/api/assets'));
+	}
+
+	public function testLocalAccessTrueAllowsNothingWithoutADefaultServer(): void {
+		$this->allowLocal(true);
+
+		$this->assertFalse($this->service->isLocalAccessAllowed('https://photos.example.lan'));
+	}
+
+	public function testLocalAccessListAllowsTheListedServers(): void {
+		$this->allowLocal(['https://photos.example.lan', 'http://10.0.0.5:2283', 42]);
+
+		$this->assertTrue($this->service->isLocalAccessAllowed('https://photos.example.lan/api/assets'));
+		$this->assertTrue($this->service->isLocalAccessAllowed('http://10.0.0.5:2283/api/assets'));
+		$this->assertFalse($this->service->isLocalAccessAllowed('http://10.0.0.5/api/assets'));
+		$this->assertFalse($this->service->isLocalAccessAllowed('https://photos.example.com/api/assets'));
+	}
+
+	public function testRequestsToATrustedServerMayUseALocalAddress(): void {
+		$this->allowLocal('https://photos.example.com');
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->with(
+				'https://photos.example.com/api/partners?direction=shared-with',
+				$this->callback(fn(array $options) => ($options['nextcloud']['allow_local_address'] ?? false) === true)
+			)
+			->willReturn($this->okResponse('[]'));
+
+		$this->serviceWithClient($client)->getPartners();
+	}
+
+	public function testRequestsToOtherServersKeepTheLocalAddressProtection(): void {
+		$this->allowLocal('https://photos.example.lan');
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->with($this->anything(), $this->callback(fn(array $options) => !isset($options['nextcloud'])))
+			->willReturn($this->okResponse('[]'));
+
+		$this->serviceWithClient($client)->getPartners();
+	}
+
 	public function testGetDefaultServerUrlIgnoresAnAddressWithoutScheme(): void {
 		$this->config->method('getAppValue')->willReturn('photos.example.com');
 

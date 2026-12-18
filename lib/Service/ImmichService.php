@@ -27,6 +27,11 @@ class ImmichService {
     /** App values an administrator sets with occ: suggested to people who have saved no connection yet. */
     private const CONFIG_DEFAULT_SERVER_URL = 'default_server_url';
     private const CONFIG_DEFAULT_AUTH_METHOD = 'default_auth_method';
+    /**
+     * Key in the app's array in config.php (only an administrator can set it): Immich servers that
+     * may be reached on a private or local address although allow_local_remote_servers is off.
+     */
+    private const SYSTEM_ALLOW_LOCAL = 'httpclient.allowlocal';
 
     /** Regex for a canonical UUID v4 string. */
     public const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
@@ -255,6 +260,61 @@ class ImmichService {
     }
 
     /**
+     * Whether an administrator allows requests to $url on a private or local address, without
+     * turning off Nextcloud's protection for everything else (allow_local_remote_servers). Set in
+     * config.php, under 'integration_immich' => ['httpclient.allowlocal' => ...]:
+     * - true: for the server in the app value default_server_url only;
+     * - a URL or a list of URLs: for those servers.
+     * Matched by scheme, host and port. The server URL is each person's own setting, so a plain
+     * true for every server would let anyone make Nextcloud request internal addresses.
+     */
+    public function isLocalAccessAllowed(string $url): bool {
+        $appConfig = $this->config->getSystemValue(Application::APP_ID, []);
+        $setting = is_array($appConfig) ? ($appConfig[self::SYSTEM_ALLOW_LOCAL] ?? false) : false;
+        if ($setting === true || $setting === 'true' || $setting === '1' || $setting === 1) {
+            $trusted = [$this->getDefaultServerUrl()];
+        } elseif (is_string($setting)) {
+            $trusted = [$setting];
+        } elseif (is_array($setting)) {
+            $trusted = array_filter($setting, 'is_string');
+        } else {
+            return false;
+        }
+
+        $origin = self::origin($url);
+        if ($origin === null) {
+            return false;
+        }
+        foreach ($trusted as $trustedUrl) {
+            if (self::origin(trim($trustedUrl)) === $origin) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 'scheme://host:port' of an http(s) URL, lower case and with the default port filled in; null if it is none. */
+    private static function origin(string $url): ?string {
+        $parsed = parse_url($url);
+        $scheme = strtolower((string)($parsed['scheme'] ?? ''));
+        $host = strtolower((string)($parsed['host'] ?? ''));
+        if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return null;
+        }
+        $port = (int)($parsed['port'] ?? ($scheme === 'https' ? 443 : 80));
+        return $scheme . '://' . $host . ':' . $port;
+    }
+
+    /** $options for a request to $url, with the exception of isLocalAccessAllowed() where it applies. */
+    private function clientOptions(string $url, array $options): array {
+        if ($this->isLocalAccessAllowed($url)) {
+            // Honored by Nextcloud's HTTP client for this request, including its DNS pinning.
+            $options['nextcloud']['allow_local_address'] = true;
+        }
+        return $options;
+    }
+
+    /**
      * The sign-in the settings form starts with for people who have saved none: 'account' when an
      * administrator set the app value default_auth_method to it, else 'api_key'.
      */
@@ -334,14 +394,14 @@ class ImmichService {
         $url = rtrim($serverUrl, '/') . '/api/auth/validateToken';
 
         try {
-            $response = $client->post($url, [
+            $response = $client->post($url, $this->clientOptions($url, [
                 'headers' => [
                     'x-api-key' => $apiKey,
                     'Accept'    => 'application/json',
                 ],
                 'http_errors' => false,
                 'timeout'     => 60,
-            ]);
+            ]));
 
             $statusCode = $response->getStatusCode();
             if ($statusCode < 200 || $statusCode >= 300) {
@@ -528,10 +588,10 @@ class ImmichService {
         }
 
         try {
-            $response = $client->get($url, [
+            $response = $client->get($url, $this->clientOptions($url, [
                 'headers' => $headers,
                 'http_errors' => false,
-            ]);
+            ]));
             return [
                 'body'          => $response->getBody(),
                 'statusCode'    => $response->getStatusCode(),
@@ -1620,14 +1680,14 @@ class ImmichService {
         }
 
         try {
-            $response = $client->post($url, [
+            $response = $client->post($url, $this->clientOptions($url, [
                 'headers' => $this->authHeaders() + [
                     'Accept'    => 'application/json',
                 ],
                 'multipart'   => $multipart,
                 'http_errors' => false,
                 'timeout'     => 60,
-            ]);
+            ]));
         } catch (\Exception $e) {
             $this->logger->error('Immich upload transport error: ' . $e->getMessage(), [
                 'app'       => Application::APP_ID,
@@ -1675,6 +1735,7 @@ class ImmichService {
             $requestOptions['body'] = json_encode($options['body']);
             $requestOptions['headers']['Content-Type'] = 'application/json';
         }
+        $requestOptions = $this->clientOptions($url, $requestOptions);
 
         try {
             $response = match (strtoupper($method)) {
@@ -1741,11 +1802,11 @@ class ImmichService {
         $url = $this->getServerUrl() . '/api' . $endpoint;
 
         try {
-            $response = $client->get($url, [
+            $response = $client->get($url, $this->clientOptions($url, [
                 'headers'     => $this->authHeaders(),
                 'timeout'     => 60,
                 'http_errors' => false,
-            ]);
+            ]));
         } catch (\Exception $e) {
             $this->logger->error('Immich binary request failed: ' . $e->getMessage(), [
                 'app'      => Application::APP_ID,
@@ -1774,14 +1835,14 @@ class ImmichService {
         $url = $this->getServerUrl() . '/api' . $endpoint;
 
         try {
-            $response = $client->post($url, [
+            $response = $client->post($url, $this->clientOptions($url, [
                 'headers' => $this->authHeaders() + [
                     'Content-Type' => 'application/json',
                     'Accept'       => 'application/octet-stream',
                 ],
                 'body'        => json_encode($body),
                 'http_errors' => false,
-            ]);
+            ]));
         } catch (\Exception $e) {
             $this->logger->error('Immich binary POST request failed: ' . $e->getMessage(), [
                 'app'      => Application::APP_ID,
