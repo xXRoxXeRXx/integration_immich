@@ -321,7 +321,12 @@
       "Sugestie posortowane według {count} najnowszych pasujących zdjęć",
       "Sugestie posortowane według {count} najnowszych pasujących zdjęć",
       "Sugestie posortowane według {count} najnowszych pasujących zdjęć"
-    ]
+    ],
+    "Connect to Immich": "Połącz z Immich",
+    "Connect with single sign-on": "Połącz przez logowanie jednokrotne",
+    "Open settings": "Otwórz ustawienia",
+    "Immich is not set up for your account yet. Sign in with single sign-on to see your photos and videos here.": "Immich nie jest jeszcze skonfigurowany dla Twojego konta. Zaloguj się przez logowanie jednokrotne, aby zobaczyć tutaj swoje zdjęcia i filmy.",
+    "Immich is not set up for your account yet. Connect your Immich account in the personal settings.": "Immich nie jest jeszcze skonfigurowany dla Twojego konta. Połącz swoje konto Immich w ustawieniach osobistych."
   },
   "pluralForm": "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 }

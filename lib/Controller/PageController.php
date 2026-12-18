@@ -34,6 +34,9 @@ class PageController extends Controller {
         $this->initialState->provideInitialState('user-config', [
             'server_url' => $this->immichService->getServerUrl(),
             'include_partner_assets' => $this->immichService->includePartnerAssetsInTimeline(),
+            // Not set up yet, the page shows how to connect, with single sign-on on this server.
+            'configured' => $this->immichService->isConfigured(),
+            'default_server_url' => $this->immichService->getDefaultServerUrl(),
         ]);
         return new TemplateResponse(Application::APP_ID, 'main');
     }

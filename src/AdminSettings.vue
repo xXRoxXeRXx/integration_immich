@@ -164,10 +164,7 @@ import {
 	NcCheckboxRadioSwitch,
 } from '@nextcloud/vue'
 import { getConfig, setConfig, getAccountFeatures, accountLogin, accountOAuthStart, accountSignOut } from './services/api.js'
-
-// How often the settings ask whether the OAuth window signed in, and for how long.
-const OAUTH_POLL_MS = 1500
-const OAUTH_POLL_LIMIT_MS = 10 * 60 * 1000
+import { signInWithPopup } from './services/oauthPopup.js'
 
 const serverUrl = ref('')
 const apiKey = ref('')
@@ -193,7 +190,7 @@ const accountPassword = ref('')
 const accountBusy = ref(false)
 const accountMessage = ref('')
 const waitingForOAuth = ref(false)
-let oauthTimer = null
+let oauthSignIn = null
 let featuresTimer = null
 
 // withDefaults only when the form first loads: later (after a sign-out, a save) the form keeps
@@ -333,52 +330,37 @@ async function signInAccount() {
 }
 
 function stopOAuthPolling() {
-	if (oauthTimer) clearInterval(oauthTimer)
-	oauthTimer = null
+	oauthSignIn?.cancel()
+	oauthSignIn = null
 	waitingForOAuth.value = false
 }
 
 async function signInAccountWithOAuth() {
 	accountMessage.value = ''
-	// Opened in the click itself, else the browser blocks it; the address follows.
-	const popup = window.open('', 'integration_immich_sign_in', 'popup,width=520,height=720')
+	stopOAuthPolling()
 	accountBusy.value = true
-	let url
+	const signIn = signInWithPopup(
+		async () => (await accountOAuthStart(serverUrl.value)).data.url,
+		async () => {
+			const config = (await getConfig()).data
+			return config.uses_account ? config : null
+		},
+	)
+	oauthSignIn = signIn
 	try {
-		url = (await accountOAuthStart(serverUrl.value)).data.url
+		await signIn.opened
 	} catch (e) {
-		popup?.close()
 		accountMessage.value = errorText(e)
 		return
 	} finally {
 		accountBusy.value = false
 	}
-	if (popup) {
-		popup.location.href = url
-	} else {
-		window.open(url, '_blank', 'noopener')
-	}
-
-	stopOAuthPolling()
 	waitingForOAuth.value = true
-	const started = Date.now()
-	oauthTimer = setInterval(async () => {
-		const closed = !popup || popup.closed
-		try {
-			const config = (await getConfig()).data
-			if (config.uses_account) {
-				stopOAuthPolling()
-				popup?.close()
-				applyConfig(config)
-				return
-			}
-		} catch {
-			// Asked again at the next tick.
-		}
-		if ((closed && popup) || Date.now() - started > OAUTH_POLL_LIMIT_MS) {
-			stopOAuthPolling()
-		}
-	}, OAUTH_POLL_MS)
+	const config = await signIn.done
+	if (oauthSignIn !== signIn) return
+	oauthSignIn = null
+	waitingForOAuth.value = false
+	if (config) applyConfig(config)
 }
 
 async function signOutAccount() {

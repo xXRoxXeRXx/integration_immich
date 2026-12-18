@@ -286,7 +286,12 @@
     "_in {count} photo_::_in {count} photos_": ["em {count} foto", "em {count} fotos"],
     "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Pessoas ordenadas pela foto correspondente mais recente", "Pessoas ordenadas pelas {count} fotos correspondentes mais recentes"],
     "Pick a folder or type part of its name, e.g. Holidays 2018": "Escolha uma pasta ou digite parte do nome, ex.: Férias 2018",
-    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugestões ordenadas pela foto correspondente mais recente", "Sugestões ordenadas pelas {count} fotos correspondentes mais recentes"]
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugestões ordenadas pela foto correspondente mais recente", "Sugestões ordenadas pelas {count} fotos correspondentes mais recentes"],
+    "Connect to Immich": "Ligar ao Immich",
+    "Connect with single sign-on": "Ligar com início de sessão único",
+    "Open settings": "Abrir definições",
+    "Immich is not set up for your account yet. Sign in with single sign-on to see your photos and videos here.": "O Immich ainda não está configurado para a sua conta. Inicie sessão com início de sessão único para ver aqui as suas fotos e vídeos.",
+    "Immich is not set up for your account yet. Connect your Immich account in the personal settings.": "O Immich ainda não está configurado para a sua conta. Ligue a sua conta do Immich nas definições pessoais."
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

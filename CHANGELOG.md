@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Before Immich is set up, the Immich page shows how to connect instead of an error: a link to the settings and, when the administrator's `default_server_url` offers single sign-on, a button that signs in with it and opens the timeline straight away (#243)
 - An administrator can allow trusted Immich servers on a private or local address with `occ config:system:set integration_immich httpclient.allowlocal 0 --value="https://photos.example.lan"` (or `true` for the `default_server_url`), and keep Nextcloud's `allow_local_remote_servers` off. Unlike that setting, Nextcloud All-in-One keeps it on a restart
 
 ## [1.9.0] - 2026-12-17

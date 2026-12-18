@@ -287,7 +287,12 @@ OC.L10N.register(
     "_in {count} photo_::_in {count} photos_": ["na {count} zdjęciu","na {count} zdjęciach","na {count} zdjęciach","na {count} zdjęcia"],
     "_People sorted by the newest matching photo_::_People sorted by the {count} newest matching photos_": ["Osoby posortowane według najnowszego pasującego zdjęcia","Osoby posortowane według {count} najnowszych pasujących zdjęć","Osoby posortowane według {count} najnowszych pasujących zdjęć","Osoby posortowane według {count} najnowszych pasujących zdjęć"],
     "Pick a folder or type part of its name, e.g. Holidays 2018": "Wybierz folder lub wpisz część nazwy, np. Wakacje 2018",
-    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugestie posortowane według najnowszego pasującego zdjęcia","Sugestie posortowane według {count} najnowszych pasujących zdjęć","Sugestie posortowane według {count} najnowszych pasujących zdjęć","Sugestie posortowane według {count} najnowszych pasujących zdjęć"]
+    "_Suggestions sorted by the newest matching photo_::_Suggestions sorted by the {count} newest matching photos_": ["Sugestie posortowane według najnowszego pasującego zdjęcia","Sugestie posortowane według {count} najnowszych pasujących zdjęć","Sugestie posortowane według {count} najnowszych pasujących zdjęć","Sugestie posortowane według {count} najnowszych pasujących zdjęć"],
+    "Connect to Immich": "Połącz z Immich",
+    "Connect with single sign-on": "Połącz przez logowanie jednokrotne",
+    "Open settings": "Otwórz ustawienia",
+    "Immich is not set up for your account yet. Sign in with single sign-on to see your photos and videos here.": "Immich nie jest jeszcze skonfigurowany dla Twojego konta. Zaloguj się przez logowanie jednokrotne, aby zobaczyć tutaj swoje zdjęcia i filmy.",
+    "Immich is not set up for your account yet. Connect your Immich account in the personal settings.": "Immich nie jest jeszcze skonfigurowany dla Twojego konta. Połącz swoje konto Immich w ustawieniach osobistych."
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );

@@ -287,7 +287,12 @@ OC.L10N.register(
     "Connected, but some permissions are missing (see below).": "Verbunden, aber einige Berechtigungen fehlen (siehe unten).",
     "Connection successful, but the API key is missing required permissions. The following features may not work:": "Verbindung erfolgreich, aber dem API Key fehlen erforderliche Berechtigungen. Folgende Funktionen funktionieren möglicherweise nicht:",
     "Please edit the API key in Immich (Account Settings → API Keys) and enable all required permissions, or create a new key with full permissions.": "Bitte bearbeiten Sie den API Key in Immich (Kontoeinstellungen → API-Schlüssel) und aktivieren Sie alle erforderlichen Berechtigungen, oder erstellen Sie einen neuen Schlüssel mit allen Berechtigungen.",
-    "Request timed out — Immich may be slow or unreachable. Check your server connection.": "Zeitüberschreitung der Anfrage — Immich ist möglicherweise langsam oder nicht erreichbar. Prüfen Sie die Verbindung zum Server."
+    "Request timed out — Immich may be slow or unreachable. Check your server connection.": "Zeitüberschreitung der Anfrage — Immich ist möglicherweise langsam oder nicht erreichbar. Prüfen Sie die Verbindung zum Server.",
+    "Connect to Immich": "Mit Immich verbinden",
+    "Connect with single sign-on": "Mit Single Sign-on verbinden",
+    "Open settings": "Einstellungen öffnen",
+    "Immich is not set up for your account yet. Sign in with single sign-on to see your photos and videos here.": "Immich ist für Ihr Konto noch nicht eingerichtet. Melden Sie sich mit Single Sign-on an, um Ihre Fotos und Videos hier zu sehen.",
+    "Immich is not set up for your account yet. Connect your Immich account in the personal settings.": "Immich ist für Ihr Konto noch nicht eingerichtet. Verbinden Sie Ihr Immich-Konto in den persönlichen Einstellungen."
   },
   "nplurals=2; plural=(n != 1);"
 );

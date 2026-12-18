@@ -286,7 +286,12 @@
     "Connected, but some permissions are missing (see below).": "Connecté, mais certaines autorisations manquent (voir ci-dessous).",
     "Connection successful, but the API key is missing required permissions. The following features may not work:": "Connexion réussie, mais il manque des autorisations requises à la clé API. Les fonctionnalités suivantes risquent de ne pas fonctionner :",
     "Please edit the API key in Immich (Account Settings → API Keys) and enable all required permissions, or create a new key with full permissions.": "Modifiez la clé API dans Immich (Paramètres du compte → Clés API) et activez toutes les autorisations requises, ou créez une nouvelle clé avec toutes les autorisations.",
-    "Request timed out — Immich may be slow or unreachable. Check your server connection.": "Délai de la requête dépassé — Immich est peut-être lent ou injoignable. Vérifiez la connexion au serveur."
+    "Request timed out — Immich may be slow or unreachable. Check your server connection.": "Délai de la requête dépassé — Immich est peut-être lent ou injoignable. Vérifiez la connexion au serveur.",
+    "Connect to Immich": "Se connecter à Immich",
+    "Connect with single sign-on": "Se connecter avec l’authentification unique",
+    "Open settings": "Ouvrir les paramètres",
+    "Immich is not set up for your account yet. Sign in with single sign-on to see your photos and videos here.": "Immich n’est pas encore configuré pour votre compte. Connectez-vous avec l’authentification unique pour voir ici vos photos et vidéos.",
+    "Immich is not set up for your account yet. Connect your Immich account in the personal settings.": "Immich n’est pas encore configuré pour votre compte. Connectez votre compte Immich dans les paramètres personnels."
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

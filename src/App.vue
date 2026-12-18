@@ -6,7 +6,11 @@
 	<NcContent app-name="integration_immich">
 		<Navigation />
 		<NcAppContent>
-			<div class="view-content">
+			<!-- Not set up yet: how to connect, instead of the views and their errors. -->
+			<SetupView v-if="!configured"
+				:default-server-url="userConfig.default_server_url || ''"
+				@connected="onConnected" />
+			<div v-else class="view-content">
 				<!-- Sticky toolbar — inside scroll container like NC Photos -->
 				<div class="view-toolbar">
 					<!-- Normal mode: title + optional select button -->
@@ -214,10 +218,12 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { NcContent, NcAppContent, NcButton, NcLoadingIcon, NcDialog, NcActions, NcActionButton, NcListItem } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
+import { loadState } from '@nextcloud/initial-state'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
 import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility } from './services/api.js'
 import Navigation from './components/Navigation.vue'
+import SetupView from './components/SetupView.vue'
 import LightboxView from './components/LightboxView.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 import ContentSaveIcon from 'vue-material-design-icons/ContentSave.vue'
@@ -324,8 +330,17 @@ watch(() => route.fullPath, () => {
 })
 
 // Fetch the current Immich user once on startup so album ownership checks work
+const userConfig = loadState('integration_immich', 'user-config', {})
+// Unknown (no initial state): the views load, and tell what is wrong themselves.
+const configured = userConfig.configured !== false
+
+// Signed in from the setup screen: the page starts again with the person's library.
+function onConnected() {
+	window.location.reload()
+}
+
 onMounted(() => {
-	store.fetchCurrentUser()
+	if (configured) store.fetchCurrentUser()
 })
 
 async function saveToNextcloud() {
