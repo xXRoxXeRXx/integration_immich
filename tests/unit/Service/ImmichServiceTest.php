@@ -904,7 +904,7 @@ class ImmichServiceTest extends TestCase {
 	public static function serverVersionsWithSearchFilterProvider(): array {
 		return [
 			'3.2' => ['{"major":3,"minor":2,"patch":0}'],
-			'4.0' => ['{"major":4,"minor":0,"patch":1,"prerelease":null}'],
+			'3.4' => ['{"major":3,"minor":4,"patch":3}'],
 		];
 	}
 
@@ -927,6 +927,122 @@ class ImmichServiceTest extends TestCase {
 				'type' => ['eq' => 'VIDEO'],
 			],
 		], $requests[0][1]);
+	}
+
+	public function testSearchOnImmich4UsesTheFilterShapeAndPagesByCursor(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"x"}],"nextPage":null,"nextCursor":"eyJkIjoxfQ"}}',
+			'{"assets":{"items":[{"id":"y"}],"nextPage":null,"nextCursor":null}}',
+		], $requests, '{"major":4,"minor":0,"patch":0}'));
+
+		$first = $service->searchSmart('', 1, 100, ['personIds' => ['p1'], 'takenBefore' => '2021-01-01T00:00:00.000Z', 'fileName' => 'IMG_1']);
+		$second = $service->searchSmart('', $first['nextPage'], 100, ['personIds' => ['p1'], 'takenBefore' => '2021-01-01T00:00:00.000Z', 'fileName' => 'IMG_1']);
+
+		$this->assertSame(['items' => [['id' => 'x']], 'nextPage' => 'c:eyJkIjoxfQ'], $first);
+		$this->assertSame(['items' => [['id' => 'y']], 'nextPage' => null], $second);
+		$this->assertSame('https://photos.example.com/api/search/metadata', $requests[0][0]);
+		$filter = [
+			'visibility' => ['eq' => 'timeline'],
+			'personIds' => ['all' => ['p1']],
+			// the filter shape takes the exclusive end as it is
+			'takenAt' => ['lt' => '2021-01-01T00:00:00.000Z'],
+			'originalFileName' => ['like' => 'IMG\\_1'],
+		];
+		// no flat field and no page: Immich v4 refuses them together with filter/orderBy/cursor
+		$this->assertEquals([
+			'size' => 100,
+			'filter' => $filter,
+			'orderBy' => ['field' => 'fileCreatedAt', 'direction' => 'desc'],
+		], $requests[0][1]);
+		$this->assertEquals([
+			'size' => 100,
+			'filter' => $filter,
+			'orderBy' => ['field' => 'fileCreatedAt', 'direction' => 'desc'],
+			'cursor' => 'eyJkIjoxfQ',
+		], $requests[1][1]);
+	}
+
+	public function testSmartSearchWithAFolderIsPagedOnImmich4(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[],"nextPage":null,"nextCursor":"eyJkIjowLjN9"}}',
+		], $requests, '{"major":4,"minor":0,"patch":1,"prerelease":null}'));
+
+		$result = $service->searchSmart('', 1, 100, ['similarAssetId' => 'asset-1', 'folder' => 'Holidays', 'type' => 'VIDEO']);
+
+		$this->assertSame('c:eyJkIjowLjN9', $result['nextPage']);
+		$this->assertSame('https://photos.example.com/api/search/smart', $requests[0][0]);
+		$this->assertEquals([
+			'queryAssetId' => 'asset-1',
+			'size' => 100,
+			'filter' => [
+				'visibility' => ['eq' => 'timeline'],
+				'originalPath' => ['like' => 'Holidays'],
+				'type' => ['eq' => 'VIDEO'],
+			],
+		], $requests[0][1]);
+	}
+
+	public function testASearchPagedByNumberStaysInTheFlatShapeAfterAnUpgrade(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[],"nextPage":"4","nextCursor":null}}',
+		], $requests, '{"major":4,"minor":0,"patch":0}'));
+
+		$result = $service->searchSmart('beach', '3', 100, ['personIds' => ['p1']]);
+
+		$this->assertSame('4', $result['nextPage']);
+		$this->assertEquals(['query' => 'beach', 'page' => 3, 'size' => 100, 'visibility' => 'timeline', 'personIds' => ['p1']], $requests[0][1]);
+	}
+
+	public function testLocationSearchOnImmich4UsesTheFilterShape(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"x"}],"nextPage":null,"nextCursor":null}}',
+		], $requests, '{"major":4,"minor":0,"patch":0}'));
+
+		$this->assertSame([['id' => 'x']], $service->searchByLocation('exifInfo.city', 'Salo'));
+		$this->assertEquals(['size' => 1000, 'filter' => ['visibility' => ['eq' => 'timeline'], 'city' => ['eq' => 'Salo']]], $requests[0][1]);
+	}
+
+	public function testLocationSearchBeforeImmich4UsesTheFlatShape(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"x"}],"nextPage":null}}',
+		], $requests, '{"major":3,"minor":4,"patch":0}'));
+
+		$this->assertSame([['id' => 'x']], $service->searchByLocation('country', 'Finland'));
+		$this->assertEquals(['size' => 1000, 'page' => 1, 'visibility' => 'timeline', 'country' => 'Finland', 'isArchived' => false], $requests[0][1]);
+	}
+
+	public function testLocationSearchRefusesOtherFields(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([], $requests));
+
+		$this->assertSame([], $service->searchByLocation('originalPath', '/'));
+		$this->assertSame([], $requests);
+	}
+
+	public function testSearchFacetsOnImmich4ScanTheMatchesByCursor(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[{"id":"1","type":"IMAGE"}],"nextPage":null,"nextCursor":"bmV4dA"}}',
+			'{"assets":{"items":[{"id":"2","type":"VIDEO"}],"nextPage":null,"nextCursor":null}}',
+		], $requests, ['https://photos.example.com/api/server/version' => '{"major":4,"minor":0,"patch":0}']));
+
+		$result = $service->getSearchFacets(['make' => 'Google'], ['types']);
+
+		$this->assertTrue($result['types']['complete']);
+		$this->assertSame(2, $result['types']['photos']);
+		$this->assertEquals([
+			'size' => ImmichService::MATCHES_PAGE_SIZE,
+			'withPeople' => true,
+			'withExif' => true,
+			'filter' => ['visibility' => ['eq' => 'timeline'], 'make' => ['eq' => 'Google']],
+			'orderBy' => ['field' => 'fileCreatedAt', 'direction' => 'desc'],
+		], $requests[0][1]);
+		$this->assertSame('bmV4dA', $requests[1][1]['cursor']);
 	}
 
 	/** @return array<string, array{0: ?string}> */
@@ -1221,7 +1337,7 @@ class ImmichServiceTest extends TestCase {
 			'{"assets":{"items":[{"originalPath":"' . $shared . '/vuosi 2026/c.jpg"}],"nextPage":null}}',
 		], $requests));
 
-		$this->assertSame(['folders' => [$shared . '/2025', $shared . '/vuosi 2026'], 'nextPage' => null], $service->collectTimelineFolders());
+		$this->assertSame(['folders' => [$shared . '/2025', $shared . '/vuosi 2026'], 'nextPage' => null, 'pages' => 2], $service->collectTimelineFolders());
 		$this->assertCount(2, $requests);
 		$this->assertEquals(['page' => 1, 'size' => ImmichService::MATCHES_PAGE_SIZE, 'visibility' => 'timeline'], $requests[0][1]);
 	}
@@ -1239,8 +1355,39 @@ class ImmichServiceTest extends TestCase {
 			'{"assets":{"items":[{"originalPath":"/mnt/photos/b/c.jpg"}],"nextPage":null}}',
 		], $requests));
 
-		$this->assertSame(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => null], $service->collectTimelineFolders(21, ['/mnt/photos/a']));
+		$this->assertSame(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => null, 'pages' => 21], $service->collectTimelineFolders('21', ['/mnt/photos/a'], 20));
 		$this->assertSame(21, $requests[0][1]['page']);
+	}
+
+	public function testTimelineFoldersArePagedByCursorOnImmich4(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[{"originalPath":"/mnt/photos/a/1.jpg"}],"nextPage":null,"nextCursor":"eyJpZCI6MX0"}}',
+			'{"assets":{"items":[{"originalPath":"/mnt/photos/b/2.jpg"}],"nextPage":null,"nextCursor":null}}',
+		], $requests, ['https://photos.example.com/api/server/version' => '{"major":4,"minor":0,"patch":0}']));
+
+		$this->assertSame(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => null, 'pages' => 2], $service->collectTimelineFolders());
+		$this->assertEquals(['size' => ImmichService::MATCHES_PAGE_SIZE, 'filter' => ['visibility' => ['eq' => 'timeline']]], $requests[0][1]);
+		$this->assertEquals([
+			'size' => ImmichService::MATCHES_PAGE_SIZE,
+			'filter' => ['visibility' => ['eq' => 'timeline']],
+			'cursor' => 'eyJpZCI6MX0',
+		], $requests[1][1]);
+	}
+
+	public function testTimelineFoldersGoOnFromACursorAndCountAllPages(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->facetClient([
+			'{"assets":{"items":[{"originalPath":"/mnt/photos/b/c.jpg"}],"nextPage":null,"nextCursor":"next"}}',
+		], $requests));
+
+		// 299 pages are done: one more reaches the limit of 300, so collecting stops there
+		$result = $service->collectTimelineFolders('c:abc', ['/mnt/photos/a'], 299);
+
+		$this->assertSame(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => null, 'pages' => 300], $result);
+		$this->assertCount(1, $requests);
+		$this->assertSame('abc', $requests[0][1]['cursor']);
+		$this->assertArrayNotHasKey('page', $requests[0][1]);
 	}
 
 	public function testFolderSuggestionsKeepTheTimelineFoldersWhenImmichHasNoFolderView(): void {

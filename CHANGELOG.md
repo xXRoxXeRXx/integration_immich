@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The gaps between the groups of entries in the navigation are half as high
 - Ready for Immich v5: favourites, descriptions and moves to the archive or the Locked Folder are sent as PATCH on Immich 3 and later, as Immich v5 no longer takes PUT for them; Immich 2 still gets PUT
 - Ready for Immich v5: on Immich 3.2 and later the sign-in options (password, OAuth and its button label) are read in one request from Immich's public configuration instead of the two deprecated ones; older servers are asked as before
+- Ready for Immich v5: on Immich 4 and later the search, the place pages, the filter counts and the folder list use Immich's new search requests and page through the results with its cursor, as Immich deprecates the old request fields and page numbers and will drop them; older servers are asked as before. On Immich 4 a content search limited to a folder now also loads more results when you scroll
 
 ### Fixed
 

@@ -803,6 +803,36 @@ class AssetsControllerTest extends TestCase {
 		$this->assertSame('3', $response->getData()['nextPage']);
 	}
 
+	public function testSearchSmartPassesAnImmichCursorOn(): void {
+		$this->searchParams(['query' => 'beach', 'page' => 'c:eyJkIjowLjN9']);
+		$this->immichService->expects($this->once())
+			->method('searchSmart')
+			->with('beach', 'c:eyJkIjowLjN9', ImmichService::SMART_SEARCH_PAGE_SIZE, ['personIds' => []])
+			->willReturn(['items' => [], 'nextPage' => 'c:bmV4dA']);
+
+		$response = $this->controller->searchSmart();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('c:bmV4dA', $response->getData()['nextPage']);
+	}
+
+	/** @return array<string, array{0: string}> */
+	public static function invalidCursorProvider(): array {
+		return [
+			'empty' => ['c:'],
+			'not base64url' => ['c:abc+/='],
+			'too long' => ['c:' . str_repeat('a', 2049)],
+		];
+	}
+
+	/** @dataProvider invalidCursorProvider */
+	public function testSearchSmartRejectsAnInvalidCursor(string $page): void {
+		$this->searchParams(['query' => 'beach', 'page' => $page]);
+		$this->immichService->expects($this->never())->method('searchSmart');
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->searchSmart()->getStatus());
+	}
+
 	public function testSearchSmartWithOnlyASimilarPhoto(): void {
 		$this->searchParams(['similar' => self::ASSET]);
 		$this->immichService->expects($this->once())
@@ -937,8 +967,8 @@ class AssetsControllerTest extends TestCase {
 	public function testSearchFoldersCollectsAndStoresTheListTheFirstTime(): void {
 		$store = $this->createMock(SearchFolderStore::class);
 		$store->method('load')->willReturn(null);
-		$this->immichService->expects($this->once())->method('collectTimelineFolders')->willReturn(['folders' => ['/mnt/photos/b'], 'nextPage' => null]);
-		$store->expects($this->once())->method('save')->with('testuser', 'https://photos.example.com', ['/mnt/photos/b'], $this->isType('int'), null);
+		$this->immichService->expects($this->once())->method('collectTimelineFolders')->willReturn(['folders' => ['/mnt/photos/b'], 'nextPage' => null, 'pages' => 3]);
+		$store->expects($this->once())->method('save')->with('testuser', 'https://photos.example.com', ['/mnt/photos/b'], $this->isType('int'), null, 3);
 
 		$data = $this->controllerWithFolderStore($store)->searchFolders()->getData();
 
@@ -949,10 +979,10 @@ class AssetsControllerTest extends TestCase {
 
 	public function testSearchFoldersGoesOnWithAnUnfinishedList(): void {
 		$store = $this->createMock(SearchFolderStore::class);
-		$store->method('load')->willReturn(['folders' => ['/mnt/photos/a'], 'time' => 1000, 'nextPage' => 21]);
-		$this->immichService->expects($this->once())->method('collectTimelineFolders')->with(21, ['/mnt/photos/a'])
-			->willReturn(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => 41]);
-		$store->expects($this->once())->method('save')->with('testuser', 'https://photos.example.com', ['/mnt/photos/a', '/mnt/photos/b'], 1000, 41);
+		$store->method('load')->willReturn(['folders' => ['/mnt/photos/a'], 'time' => 1000, 'nextPage' => 'c:abc', 'pages' => 20]);
+		$this->immichService->expects($this->once())->method('collectTimelineFolders')->with('c:abc', ['/mnt/photos/a'], 20)
+			->willReturn(['folders' => ['/mnt/photos/a', '/mnt/photos/b'], 'nextPage' => 'c:def', 'pages' => 40]);
+		$store->expects($this->once())->method('save')->with('testuser', 'https://photos.example.com', ['/mnt/photos/a', '/mnt/photos/b'], 1000, 'c:def', 40);
 
 		$data = $this->controllerWithFolderStore($store)->searchFolders()->getData();
 
@@ -963,8 +993,8 @@ class AssetsControllerTest extends TestCase {
 
 	public function testSearchFoldersRefreshesOnRequest(): void {
 		$store = $this->createMock(SearchFolderStore::class);
-		$store->method('load')->willReturn(['folders' => ['/mnt/photos/old'], 'time' => time() - SearchFolderStore::MAX_AGE - 1, 'nextPage' => null]);
-		$this->immichService->expects($this->once())->method('collectTimelineFolders')->with()->willReturn(['folders' => ['/mnt/photos/new'], 'nextPage' => null]);
+		$store->method('load')->willReturn(['folders' => ['/mnt/photos/old'], 'time' => time() - SearchFolderStore::MAX_AGE - 1, 'nextPage' => null, 'pages' => 0]);
+		$this->immichService->expects($this->once())->method('collectTimelineFolders')->with()->willReturn(['folders' => ['/mnt/photos/new'], 'nextPage' => null, 'pages' => 1]);
 		$store->expects($this->once())->method('save');
 
 		$data = $this->controllerWithFolderStore($store, ['refresh' => '1'])->searchFolders()->getData();

@@ -56,10 +56,28 @@ class SearchFolderStoreTest extends TestCase {
 		$store->save('alice', 'https://a.example', ['/mnt/photos/y'], 2000);
 		$store->save('bob', 'https://a.example', ['/mnt/photos/z'], 3000);
 
-		$this->assertSame(['folders' => ['/mnt/photos/y'], 'time' => 2000, 'nextPage' => null], $store->load('alice', 'https://a.example'));
-		$this->assertSame(['folders' => ['/mnt/photos/z'], 'time' => 3000, 'nextPage' => null], $store->load('bob', 'https://a.example'));
+		$this->assertSame(['folders' => ['/mnt/photos/y'], 'time' => 2000, 'nextPage' => null, 'pages' => 0], $store->load('alice', 'https://a.example'));
+		$this->assertSame(['folders' => ['/mnt/photos/z'], 'time' => 3000, 'nextPage' => null, 'pages' => 0], $store->load('bob', 'https://a.example'));
 		$this->assertNull($store->load('alice', 'https://b.example'));
 		$this->assertCount(2, $files);
+	}
+
+	public function testKeepsWhereAnUnfinishedListGoesOn(): void {
+		$files = [];
+		$store = $this->store($files);
+		$store->save('alice', 'https://a.example', ['/x'], 1, 'c:eyJpZCI6MX0', 21);
+
+		$this->assertSame(['folders' => ['/x'], 'time' => 1, 'nextPage' => 'c:eyJpZCI6MX0', 'pages' => 21], $store->load('alice', 'https://a.example'));
+	}
+
+	public function testAListStoredWithAPageNumberGoesOnFromThere(): void {
+		$files = [];
+		$store = $this->store($files);
+		$store->save('alice', 'https://a.example', ['/x'], 1);
+		// as stored by an earlier app version: the number of the next page
+		$files[array_key_first($files)] = json_encode(['folders' => ['/x'], 'time' => 1, 'nextPage' => 21]);
+
+		$this->assertSame(['folders' => ['/x'], 'time' => 1, 'nextPage' => '21', 'pages' => 20], $store->load('alice', 'https://a.example'));
 	}
 
 	public function testCreatesTheFolderTheFirstTime(): void {

@@ -435,7 +435,16 @@ class AssetsController extends Controller {
         if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
             return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
         }
-        $page = max(1, (int)$this->request->getParam('page', '1'));
+        // `page` is a page number, or the cursor of Immich v4+ as searchSmart() returned
+        // it in `nextPage` (base64url, see ImmichService::SEARCH_CURSOR_PREFIX).
+        $page = (string)$this->request->getParam('page', '1');
+        if (str_starts_with($page, ImmichService::SEARCH_CURSOR_PREFIX)) {
+            if (!preg_match('/^[A-Za-z0-9_-]{1,2048}$/', substr($page, strlen(ImmichService::SEARCH_CURSOR_PREFIX)))) {
+                return new JSONResponse(['error' => 'Invalid page'], Http::STATUS_BAD_REQUEST);
+            }
+        } else {
+            $page = max(1, (int)$page);
+        }
 
         try {
             $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $filters);
@@ -585,12 +594,12 @@ class AssetsController extends Controller {
             if ($refresh || $stored === null || $resume) {
                 // A list left unfinished (time budget) is continued; a refresh starts anew.
                 $collected = $resume && !$refresh
-                    ? $this->immichService->collectTimelineFolders($stored['nextPage'], $stored['folders'])
+                    ? $this->immichService->collectTimelineFolders($stored['nextPage'], $stored['folders'], $stored['pages'])
                     : $this->immichService->collectTimelineFolders();
                 if ($collected !== null) {
                     $time = $resume && !$refresh ? $stored['time'] : time();
-                    $stored = ['folders' => $collected['folders'], 'time' => $time, 'nextPage' => $collected['nextPage']];
-                    $this->folderStore?->save($userId, $serverUrl, $stored['folders'], $time, $stored['nextPage']);
+                    $stored = ['folders' => $collected['folders'], 'time' => $time, 'nextPage' => $collected['nextPage'], 'pages' => $collected['pages']];
+                    $this->folderStore?->save($userId, $serverUrl, $stored['folders'], $time, $stored['nextPage'], $stored['pages']);
                 }
             }
             $complete = $stored === null || $stored['nextPage'] === null;

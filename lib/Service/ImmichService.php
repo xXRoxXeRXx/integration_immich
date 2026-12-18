@@ -783,23 +783,89 @@ class ImmichService {
         ];
         $key = $fieldMap[$field] ?? $field;
 
-        $body = [
-            $key         => $value,
-            'isArchived' => false,
-            'size'       => 1000,
-            // v3 changed the default for omitted `visibility` from 'timeline' to 'all'.
-            // Explicitly set 'timeline' here so archived/locked assets are excluded on both
-            // v2 and v3. v2 ignores unknown POST-body fields (Zod strips them silently),
-            // so sending this on v2 is safe — no version detection needed.
-            'visibility' => 'timeline',
-        ];
-
-        $result = $this->request('POST', '/search/metadata', ['body' => $body]);
-        return $result['assets']['items'] ?? [];
+        if (!in_array($key, ['city', 'country', 'state'], true)) {
+            return [];
+        }
+        // Only the timeline's photos: searchPage() asks for visibility "timeline"
+        // (v3 changed the default for an omitted `visibility` from 'timeline' to 'all').
+        $result = $this->searchPage('/search/metadata', [$key => $value], ['size' => 1000, 'isArchived' => false]);
+        return $result['items'] ?? [];
     }
 
     /** Max results for a description search combined with a folder filter (no paging there). */
     public const SMART_SEARCH_FILTERED_SIZE = 500;
+
+    /**
+     * Marks a search position (see searchPage()) that is an Immich cursor rather
+     * than a page number: "c:" followed by the cursor.
+     */
+    public const SEARCH_CURSOR_PREFIX = 'c:';
+
+    /** Fields searchPage() sends only in the flat shape (`order` becomes `orderBy` in the other). */
+    private const FLAT_ONLY_SEARCH_FIELDS = ['order', 'isArchived'];
+
+    /**
+     * One page of POST /search/metadata or /search/smart.
+     *
+     * Immich v4 deprecates the flat request fields (personIds, visibility, page, …)
+     * and is to drop them; the `filter` object, paged with `cursor`, replaces them.
+     * So from v4 on the `filter` shape is sent. Before v4 the flat shape stays:
+     * v2 to 3.1 do not know `filter`, and in 3.2 to 3.4 smart search cannot page
+     * with it. The two shapes must not be mixed: v4 refuses such a request.
+     *
+     * The position says where to go on, and with it the shape, so a search keeps
+     * its shape while it is paged (e.g. if Immich is upgraded meanwhile): null for
+     * the first page, a page number (flat shape), or SEARCH_CURSOR_PREFIX followed
+     * by Immich's cursor (`filter` shape).
+     *
+     * @param array $filters see searchSmart(); both shapes ask for the timeline's photos only
+     * @param array $fields what both shapes share (size, withPeople, withExif, query or
+     *                      queryAssetId), plus FLAT_ONLY_SEARCH_FIELDS
+     * @param array $options further request options (e.g. timeout)
+     * @return array{items: ?array, next: ?string} items: null if Immich did not answer
+     *         with a list (e.g. a 403); next: the position of the next page, null on the last
+     */
+    private function searchPage(string $endpoint, array $filters, array $fields, ?string $position = null, array $options = []): array {
+        $cursor = $position !== null && str_starts_with($position, self::SEARCH_CURSOR_PREFIX)
+            ? substr($position, strlen(self::SEARCH_CURSOR_PREFIX))
+            : null;
+        $flatOnly = array_intersect_key($fields, array_flip(self::FLAT_ONLY_SEARCH_FIELDS));
+        $fields = array_diff_key($fields, $flatOnly);
+
+        if ($cursor !== null || ($position === null && $this->serverPrefersSearchFilter())) {
+            $body = $fields + ['filter' => $this->buildSearchFilter($filters)];
+            if (isset($flatOnly['order'])) {
+                $body['orderBy'] = ['field' => 'fileCreatedAt', 'direction' => $flatOnly['order']];
+            }
+            if ($cursor !== null && $cursor !== '') {
+                $body['cursor'] = $cursor;
+            }
+            $result = $this->request('POST', $endpoint, ['body' => $body] + $options);
+            $next = $result['assets']['nextCursor'] ?? null;
+            $next = is_string($next) && $next !== '' ? self::SEARCH_CURSOR_PREFIX . $next : null;
+        } else {
+            $body = $fields + [
+                'page'       => $position === null ? 1 : max(1, (int)$position),
+                // v3 changed the default for an omitted `visibility` from 'timeline' to
+                // 'all'; v2 ignores unknown fields (Zod strips them), so it is safe there.
+                'visibility' => 'timeline',
+            ] + $this->buildFlatSearchFilters($filters) + $flatOnly;
+            $result = $this->request('POST', $endpoint, ['body' => $body] + $options);
+            $next = $result['assets']['nextPage'] ?? null;
+            $next = $next === null ? null : (string)$next;
+        }
+        $items = $result['assets']['items'] ?? null;
+        return ['items' => is_array($items) ? $items : null, 'next' => $next];
+    }
+
+    /** The position searchPage() takes for a page number or a cursor from searchSmart(). */
+    private static function searchPosition(int|string $page): ?string {
+        if (is_string($page) && str_starts_with($page, self::SEARCH_CURSOR_PREFIX)) {
+            return $page !== self::SEARCH_CURSOR_PREFIX ? $page : null;
+        }
+        $number = (int)$page;
+        return $number > 1 ? (string)$number : null;
+    }
 
     /** How long the Immich server version and the camera list are cached (seconds). */
     private const SERVER_VERSION_CACHE_TTL = 3600;
@@ -829,22 +895,28 @@ class ImmichService {
      * type (IMAGE|VIDEO), country, state, city (place), similarAssetId ("find similar": ranks by that photo's
      * embedding instead of a text).
      *
-     * A folder filter together with a description (or "find similar") is not part
-     * of the classic smart search request. Immich 3.2+ takes it in the newer
-     * `filter` request shape; older servers would silently drop that object (and
-     * with it every other filter), so there the classic request is sent and the
-     * folder is matched here instead. Neither has paging: up to
+     * Immich v4 and later get the `filter` request shape and are paged by cursor
+     * (see searchPage()). Before v4, a folder filter together with a description
+     * (or "find similar") is not part of the classic smart search request. Immich
+     * 3.2+ takes it in the `filter` shape; older servers would silently drop that
+     * object (and with it every other filter), so there the classic request is sent
+     * and the folder is matched here instead. Neither has paging: up to
      * SMART_SEARCH_FILTERED_SIZE best matches are returned in one go.
      *
-     * @return array{items: array, nextPage: ?string}
+     * @param int|string $page a page number, or the `nextPage` of the page before
+     * @return array{items: array, nextPage: ?string} nextPage: what to pass as $page
+     *         for the next page (a page number, or a cursor on Immich v4+)
      */
-    public function searchSmart(string $query, int $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE, array $filters = []): array {
+    public function searchSmart(string $query, int|string $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE, array $filters = []): array {
         $similar = (string)($filters['similarAssetId'] ?? '');
         // What the results are ranked by: a photo ("find similar") or the text.
         $ranking = $similar !== '' ? ['queryAssetId' => $similar] : ($query !== '' ? ['query' => $query] : []);
         $folder = (string)($filters['folder'] ?? '');
 
-        if ($ranking !== [] && $folder !== '') {
+        $position = self::searchPosition($page);
+
+        if ($ranking !== [] && $folder !== '' && !str_starts_with((string)$position, self::SEARCH_CURSOR_PREFIX)
+            && !$this->serverPrefersSearchFilter()) {
             if ($this->serverSupportsSearchFilter()) {
                 $result = $this->request('POST', '/search/smart', ['body' => $ranking + [
                     'size'   => self::SMART_SEARCH_FILTERED_SIZE,
@@ -866,24 +938,10 @@ class ImmichService {
             return ['items' => $items, 'nextPage' => null];
         }
 
-        $body = [
-            'page'       => max(1, $page),
-            'size'       => $size,
-            // Same reasoning as searchByLocation(): exclude archived/locked assets on v2 and v3.
-            'visibility' => 'timeline',
-        ] + $this->buildFlatSearchFilters($filters);
-
-        if ($ranking !== []) {
-            $result = $this->request('POST', '/search/smart', ['body' => $ranking + $body]);
-        } else {
-            $body['order'] = 'desc';
-            $result = $this->request('POST', '/search/metadata', ['body' => $body]);
-        }
-        $nextPage = $result['assets']['nextPage'] ?? null;
-        return [
-            'items'    => $result['assets']['items'] ?? [],
-            'nextPage' => $nextPage === null ? null : (string)$nextPage,
-        ];
+        $result = $ranking !== []
+            ? $this->searchPage('/search/smart', $filters, $ranking + ['size' => $size], $position)
+            : $this->searchPage('/search/metadata', $filters, ['size' => $size, 'order' => 'desc'], $position);
+        return ['items' => $result['items'] ?? [], 'nextPage' => $result['next']];
     }
 
     /** Photos per request when counting the matches of a search, and how many requests at most. */
@@ -977,19 +1035,18 @@ class ImmichService {
         $people = $cameras = $folders = $types = $places = [];
         $photos = 0;
         $complete = false;
+        $position = null;
         for ($page = 1; $page <= self::MATCHES_MAX_PAGES; $page++) {
-            $result = $this->request('POST', '/search/metadata', ['body' => [
-                'page'       => $page,
+            $result = $this->searchPage('/search/metadata', $filters, [
                 'size'       => self::MATCHES_PAGE_SIZE,
-                'visibility' => 'timeline',
                 'order'      => 'desc',
                 'withPeople' => true,
                 'withExif'   => true,
-            ] + $this->buildFlatSearchFilters($filters)]);
-            if (!is_array($result['assets']['items'] ?? null)) {
+            ], $position);
+            if ($result['items'] === null) {
                 break; // e.g. a 403, answered with []: counts so far, not complete
             }
-            foreach ($result['assets']['items'] as $asset) {
+            foreach ($result['items'] as $asset) {
                 if (!is_array($asset)) {
                     continue;
                 }
@@ -1040,10 +1097,11 @@ class ImmichService {
                     $types[$type]['count']++;
                 }
             }
-            if (($result['assets']['nextPage'] ?? null) === null) {
+            if ($result['next'] === null) {
                 $complete = true;
                 break;
             }
+            $position = $result['next'];
         }
         $byCount = static function (array $list): array {
             $list = array_values($list);
@@ -1156,50 +1214,53 @@ class ImmichService {
      * Raspberry Pi 5.
      *
      * One call stops after SEARCH_FOLDERS_TIME_BUDGET seconds (or when a page
-     * fails after the first) and says where to go on (`nextPage`); the next call
-     * passes that and the folders so far, so a large library is collected over
+     * fails after the first) and says where to go on (`nextPage`, a position of
+     * searchPage()) and how many pages it has done in all (`pages`); the next call
+     * passes these and the folders so far, so a large library is collected over
      * several requests instead of running into the PHP or proxy time limit.
      *
+     * @param ?string $from where to go on, null to start
      * @param list<string> $known folders collected so far (when going on)
-     * @return ?array{folders: list<string>, nextPage: ?int} null if Immich refused the first page
+     * @param int $pagesDone pages collected before; all count against SEARCH_FOLDERS_MAX_PAGES
+     * @return ?array{folders: list<string>, nextPage: ?string, pages: int} null if Immich refused a page
      */
-    public function collectTimelineFolders(int $startPage = 1, array $known = []): ?array {
+    public function collectTimelineFolders(?string $from = null, array $known = [], int $pagesDone = 0): ?array {
         $folders = array_fill_keys(array_filter($known, 'is_string'), true);
         $deadline = microtime(true) + self::SEARCH_FOLDERS_TIME_BUDGET;
-        $startPage = max(1, $startPage);
-        for ($page = $startPage; $page <= self::SEARCH_FOLDERS_MAX_PAGES; $page++) {
-            if ($page > $startPage && microtime(true) > $deadline) {
-                return ['folders' => array_keys($folders), 'nextPage' => $page];
+        $position = $from;
+        $pages = max(0, $pagesDone);
+        $first = true;
+        while ($pages < self::SEARCH_FOLDERS_MAX_PAGES) {
+            if (!$first && microtime(true) > $deadline) {
+                return ['folders' => array_keys($folders), 'nextPage' => $position, 'pages' => $pages];
             }
             try {
-                $result = $this->request('POST', '/search/metadata', [
-                    'body' => [
-                        'page'       => $page,
-                        'size'       => self::MATCHES_PAGE_SIZE,
-                        'visibility' => 'timeline',
-                    ],
+                $result = $this->searchPage('/search/metadata', [], ['size' => self::MATCHES_PAGE_SIZE], $position, [
                     'timeout' => self::SEARCH_FOLDERS_PAGE_TIMEOUT,
                 ]);
             } catch (\Exception $e) {
-                if ($page === $startPage) {
+                if ($first) {
                     throw $e;
                 }
-                return ['folders' => array_keys($folders), 'nextPage' => $page];
+                return ['folders' => array_keys($folders), 'nextPage' => $position, 'pages' => $pages];
             }
-            if (!is_array($result['assets']['items'] ?? null)) {
+            $first = false;
+            if ($result['items'] === null) {
                 return null; // e.g. a 403, answered with []
             }
-            foreach ($result['assets']['items'] as $asset) {
+            foreach ($result['items'] as $asset) {
                 $path = is_array($asset) ? (string)($asset['originalPath'] ?? '') : '';
                 if ($path !== '') {
                     $folders[dirname($path)] = true;
                 }
             }
-            if (($result['assets']['nextPage'] ?? null) === null) {
+            $pages++;
+            if ($result['next'] === null) {
                 break;
             }
+            $position = $result['next'];
         }
-        return ['folders' => array_keys($folders), 'nextPage' => null];
+        return ['folders' => array_keys($folders), 'nextPage' => null, 'pages' => $pages];
     }
 
     /**
@@ -1284,7 +1345,13 @@ class ImmichService {
             && ($version['major'] > 3 || ($version['major'] === 3 && $version['minor'] >= 2));
     }
 
-    /** Filters in the classic (flat) request shape, understood by Immich v2 and v3. */
+    /** Whether searches are sent in the `filter` shape (Immich v4+), see searchPage(). */
+    private function serverPrefersSearchFilter(): bool {
+        $version = $this->serverVersion();
+        return $version !== null && $version['major'] >= 4;
+    }
+
+    /** Filters in the classic (flat) request shape, understood by Immich v2 to v4. */
     private function buildFlatSearchFilters(array $f): array {
         $body = [];
         if (!empty($f['personIds'])) {
@@ -1334,7 +1401,10 @@ class ImmichService {
         return $date->setTimezone(new \DateTimeZone('UTC'))->modify('-1 millisecond')->format('Y-m-d\\TH:i:s.v\\Z');
     }
 
-    /** Filters in Immich's newer `filter` request shape (v3.2+). */
+    /**
+     * Filters in Immich's newer `filter` request shape (v3.2+). Immich refuses
+     * unknown keys in this object, so only the ones of its schema are sent.
+     */
     private function buildSearchFilter(array $f): array {
         $filter = ['visibility' => ['eq' => 'timeline']];
         if (!empty($f['personIds'])) {
