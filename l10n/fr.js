@@ -323,7 +323,8 @@ OC.L10N.register(
     "Description": "Description",
     "Search in descriptions": "Rechercher dans les descriptions",
     "e.g. birthday party": "p. ex. fête d’anniversaire",
-    "Search for text in the photo": "Rechercher du texte dans la photo"
+    "Search for text in the photo": "Rechercher du texte dans la photo",
+    "ZIP download is limited to {max} files. Use \"Save to Nextcloud\" for larger selections.": "Le téléchargement ZIP est limité à {max} fichiers. Utilisez « Enregistrer dans Nextcloud » pour les sélections plus importantes."
   },
   "nplurals=2; plural=(n > 1);"
 );
