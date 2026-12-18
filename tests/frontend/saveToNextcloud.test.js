@@ -386,4 +386,49 @@ describe('Chunked Save to Nextcloud', () => {
 			'The Locked Folder locked itself. Enter your PIN and save again.',
 		)
 	})
+
+	it('immediately removes beforeunload listener and overlay on route change and suppresses stale toast when in-flight request settles', async () => {
+		function dispatchBeforeUnload() {
+			const event = new Event('beforeunload', { cancelable: true })
+			window.dispatchEvent(event)
+			return event
+		}
+
+		const d1 = createDeferred()
+		apiMocks.saveAssetsToNextcloud.mockReturnValueOnce(d1.promise)
+
+		const store = useImmichStore()
+		store.toggleAssetsSelection(['a1', 'a2'])
+		mountApp('timeline')
+
+		await findSaveButton().trigger('click')
+		await flushPromises()
+
+		expect(wrapper.find('.batch-progress-overlay').exists()).toBe(true)
+		expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+		expect(apiMocks.saveAssetsToNextcloud).toHaveBeenCalledTimes(1)
+
+		// Navigate away while the first save request is still in flight
+		route.name = 'albums'
+		route.fullPath = '/albums'
+		await flushPromises()
+
+		expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+		expect(wrapper.find('.batch-progress-overlay').exists()).toBe(false)
+		expect(store.selectedAssetIds.size).toBe(0)
+		expect(store.isSelectionMode).toBe(false)
+
+		// User starts a new selection on the new route before the old request settles
+		store.toggleAssetsSelection(['a1'])
+
+		// In-flight request from the previous route finally resolves
+		d1.resolve({ data: { saved: 1, savedIds: ['a1'], failed: 0, errors: [] } })
+		await flushPromises()
+
+		expect(apiMocks.saveAssetsToNextcloud).toHaveBeenCalledTimes(1)
+		expect(wrapper.find('.batch-progress-overlay').exists()).toBe(false)
+		expect([...store.selectedAssetIds]).toEqual(['a1'])
+		expect(dialogMocks.showSuccess).not.toHaveBeenCalled()
+		expect(dialogMocks.showError).not.toHaveBeenCalled()
+	})
 })

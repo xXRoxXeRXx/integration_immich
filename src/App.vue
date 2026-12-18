@@ -16,7 +16,7 @@
 					<!-- Normal mode: title + optional select button -->
 					<template v-if="!store.isSelectionMode">
 						<h2 class="view-toolbar__title">{{ pageTitle }}</h2>
-						<NcButton v-if="isPhotoView"
+						<NcButton v-if="showSelectButton"
 							variant="tertiary"
 							class="view-toolbar__select-btn"
 							@click="store.enterSelectionMode()">
@@ -271,6 +271,7 @@ const route = useRoute()
 const saving = ref(false)
 const loadingBuckets = ref(false)
 const batchProgress = ref(null)
+const fullyLoadedViewAssetIds = ref(null)
 let activeSaveCancel = null
 let activeBucketLoadCancel = null
 let isUnmounted = false
@@ -361,9 +362,13 @@ const pageTitles = {
 }
 
 const pageTitle = computed(() => pageTitles[route.name] ?? 'Immich')
-const isPhotoView = computed(() => canShowSelectButton(route, store))
+const showSelectButton = computed(() => canShowSelectButton(route, store))
 const currentViewSelection = computed(() => resolveCurrentViewSelection(route, store))
-const allCurrentViewSelected = computed(() => isCurrentViewFullySelected(currentViewSelection.value, store.selectedAssetIds))
+const allCurrentViewSelected = computed(() => isCurrentViewFullySelected(
+	currentViewSelection.value,
+	store.selectedAssetIds,
+	fullyLoadedViewAssetIds.value,
+))
 const hasSelectableViewAssets = computed(() => (
 	currentViewSelection.value.loadedAssetIds.length > 0
 	|| currentViewSelection.value.unloadedBuckets.length > 0
@@ -373,17 +378,25 @@ async function toggleSelectAllInCurrentView() {
 	if (loadingBuckets.value || saving.value) return
 	const selection = currentViewSelection.value
 	if (allCurrentViewSelected.value) {
-		store.deselectAssets(selection.loadedAssetIds)
+		const idsToDeselect = fullyLoadedViewAssetIds.value
+			? [...new Set([...fullyLoadedViewAssetIds.value, ...selection.loadedAssetIds])]
+			: selection.loadedAssetIds
+		store.deselectAssets(idsToDeselect)
 		return
 	}
 	if (selection.loadedAssetIds.length > 0) {
 		store.selectAssets(selection.loadedAssetIds)
 	}
 	if (selection.unloadedBuckets.length === 0 || !selection.fetchBucket) {
+		if (selection.unloadedBuckets.length === 0 && selection.loadedAssetIds.length > 0) {
+			fullyLoadedViewAssetIds.value = [...selection.loadedAssetIds]
+		}
 		return
 	}
 
 	loadingBuckets.value = true
+	const hadErrorBeforeLoad = store.error !== null
+	const allViewIds = new Set(selection.loadedAssetIds)
 	const total = selection.totalBuckets
 	let loaded = selection.loadedBucketCount
 	let failed = 0
@@ -422,6 +435,9 @@ async function toggleSelectAllInCurrentView() {
 				ok = await selection.fetchBucket(timeBucket, controller.signal)
 			} catch (e) {
 				if (cancelled || controller.signal.aborted || isUnmounted) return
+				if (!hadErrorBeforeLoad) {
+					store.error = null
+				}
 				failed += 1
 				updateBucketProgress()
 				return
@@ -431,6 +447,7 @@ async function toggleSelectAllInCurrentView() {
 				loaded += 1
 				const latest = resolveCurrentViewSelection(route, store)
 				if (latest.loadedAssetIds.length > 0) {
+					latest.loadedAssetIds.forEach(id => allViewIds.add(id))
 					store.selectAssets(latest.loadedAssetIds)
 				}
 				updateBucketProgress()
@@ -439,8 +456,12 @@ async function toggleSelectAllInCurrentView() {
 			}
 		})
 
-		if (!cancelled && !isUnmounted && failed > 0) {
-			showError(t('integration_immich', 'Could not load {failed} month(s). Loaded months remain selected.', { failed }))
+		if (!cancelled && !isUnmounted) {
+			if (failed > 0) {
+				showError(t('integration_immich', 'Could not load {failed} month(s). Loaded months remain selected.', { failed }))
+			} else if (allViewIds.size > 0) {
+				fullyLoadedViewAssetIds.value = [...allViewIds]
+			}
 		}
 	} finally {
 		if (activeBucketLoadCancel === cancelLoad) {
@@ -453,10 +474,17 @@ async function toggleSelectAllInCurrentView() {
 
 // Also clear selection when switching between partners on the same route.
 watch(() => route.fullPath, () => {
-	activeSaveCancel?.()
+	activeSaveCancel?.({ silent: true })
 	activeBucketLoadCancel?.()
+	fullyLoadedViewAssetIds.value = null
 	if (store.isSelectionMode) {
 		store.clearSelection()
+	}
+})
+
+watch(() => store.isSelectionMode, (active) => {
+	if (!active) {
+		fullyLoadedViewAssetIds.value = null
 	}
 })
 
@@ -476,7 +504,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
 	isUnmounted = true
-	activeSaveCancel?.()
+	activeSaveCancel?.({ silent: true })
 	activeBucketLoadCancel?.()
 	window.removeEventListener('beforeunload', onBeforeUnload)
 	batchProgress.value = null
@@ -513,17 +541,28 @@ async function saveToNextcloud() {
 	let failed = 0
 	let processed = 0
 	let cancelled = false
+	let abortedOnLeave = false
 	let stoppedByLock = false
 
-	function cancelSave() {
+	function cancelSave({ silent = false } = {}) {
 		cancelled = true
+		if (silent) {
+			abortedOnLeave = true
+			window.removeEventListener('beforeunload', onBeforeUnload)
+			if (activeSaveCancel === cancelSave) {
+				activeSaveCancel = null
+				batchProgress.value = null
+				saving.value = false
+			}
+			return
+		}
 		if (batchProgress.value) {
 			batchProgress.value = { ...batchProgress.value, cancelling: true }
 		}
 	}
 
 	function updateSaveProgress() {
-		if (isUnmounted) return
+		if (isUnmounted || abortedOnLeave || activeSaveCancel !== cancelSave) return
 		batchProgress.value = {
 			label: t('integration_immich', 'Saving to Nextcloud ({done}/{total})', { done: processed, total }),
 			completed: processed,
@@ -531,7 +570,7 @@ async function saveToNextcloud() {
 			failed,
 			cancellable: true,
 			cancelling: cancelled,
-			onCancel: cancelSave,
+			onCancel: () => cancelSave(),
 		}
 	}
 
@@ -540,9 +579,10 @@ async function saveToNextcloud() {
 	updateSaveProgress()
 	try {
 		for (const id of assetIds) {
-			if (cancelled) break
+			if (cancelled || abortedOnLeave || isUnmounted) break
 			try {
 				const response = await saveAssetsToNextcloud([id], path, isLockedView.value)
+				if (abortedOnLeave || isUnmounted) break
 				const data = response?.data ?? {}
 				const savedIds = Array.isArray(data.savedIds) ? data.savedIds : (data.saved > 0 ? [id] : [])
 				if (savedIds.length > 0) {
@@ -552,6 +592,7 @@ async function saveToNextcloud() {
 					failed += data.failed > 0 ? data.failed : 1
 				}
 			} catch (e) {
+				if (abortedOnLeave || isUnmounted) break
 				const lockedSaved = store.lockedSaveAnswer(e)
 				if (lockedSaved !== null) {
 					saved += lockedSaved
@@ -564,7 +605,7 @@ async function saveToNextcloud() {
 			updateSaveProgress()
 		}
 
-		if (isUnmounted) return
+		if (isUnmounted || abortedOnLeave) return
 
 		if (stoppedByLock) {
 			if (saved > 0) {
@@ -589,12 +630,12 @@ async function saveToNextcloud() {
 			showError(t('integration_immich', 'Save failed'))
 		}
 	} finally {
-		window.removeEventListener('beforeunload', onBeforeUnload)
 		if (activeSaveCancel === cancelSave) {
+			window.removeEventListener('beforeunload', onBeforeUnload)
 			activeSaveCancel = null
+			batchProgress.value = null
+			saving.value = false
 		}
-		batchProgress.value = null
-		saving.value = false
 	}
 }
 
@@ -771,6 +812,7 @@ async function moveSelected(visibility) {
 		store.assetsMoved(ids, visibility)
 	} catch (e) {
 		if (movedIds.length > 0) {
+			fullyLoadedViewAssetIds.value = null
 			store.assetsMoved(movedIds, visibility)
 		}
 		showError(t('integration_immich', 'Error moving files: {msg}', { msg: e.response?.data?.error || e.message }))
@@ -812,6 +854,7 @@ async function restoreSelected() {
 		store.trashRestored()
 	} catch (e) {
 		if (restoredAny) {
+			fullyLoadedViewAssetIds.value = null
 			store.trashRestored()
 		}
 		showError(t('integration_immich', 'Error restoring files: {msg}', { msg: e.response?.data?.error || e.message }))
@@ -851,6 +894,7 @@ async function deleteSelectedAssets() {
 		store.clearSelection()
 	} catch (e) {
 		if (deletedIds.length > 0) {
+			fullyLoadedViewAssetIds.value = null
 			deletedIds.forEach(id => store.removeAssetFromAllCaches(id))
 		}
 		showError(t('integration_immich', 'Error deleting files: {msg}', { msg: e.response?.data?.error || e.message }))

@@ -309,6 +309,7 @@ describe('Throttled bucket loading for Select all', () => {
 
 		expect(apiMocks.getTimeline).toHaveBeenCalledTimes(3)
 		expect([...store.selectedAssetIds].sort()).toEqual(['a-02', 'a-04'])
+		expect(store.error).toBeNull()
 		expect(wrapper.find('.batch-progress-overlay').exists()).toBe(false)
 		expect(dialogMocks.showError).toHaveBeenCalledWith(
 			'Could not load 2 month(s). Loaded months remain selected.',
@@ -595,5 +596,56 @@ describe('Throttled bucket loading for Select all', () => {
 		expect(store.lockedFolderNeedsUnlock).toBe(true)
 		expect(wrapper.find('.batch-progress-overlay').exists()).toBe(false)
 		expect(dialogMocks.showError).not.toHaveBeenCalled()
+	})
+
+	it('keeps Deselect all after distant buckets are evicted from store cache and switches back to Select all if one asset is deselected', async () => {
+		const store = useImmichStore()
+		store.currentUserId = 'me'
+		store.timelineBuckets = [
+			{ timeBucket: '2026-03-01T00:00:00.000Z', count: 1 },
+			{ timeBucket: '2026-02-01T00:00:00.000Z', count: 1 },
+			{ timeBucket: '2026-01-01T00:00:00.000Z', count: 1 },
+		]
+		store.timelineAssets = {
+			'2026-03-01T00:00:00.000Z': [{ id: 'a-03', ownerId: 'me' }],
+		}
+		store.enterSelectionMode()
+		mountApp('timeline', {}, '/')
+
+		apiMocks.getTimeline.mockImplementation((params) => {
+			if (params.timeBucket === '2026-02-01T00:00:00.000Z') {
+				return Promise.resolve({ data: [{ id: 'a-02', ownerId: 'me' }] })
+			}
+			return Promise.resolve({ data: [{ id: 'a-01', ownerId: 'me' }] })
+		})
+
+		await findSelectAllButton().trigger('click')
+		await flushPromises()
+
+		expect([...store.selectedAssetIds].sort()).toEqual(['a-01', 'a-02', 'a-03'])
+		expect(findSelectAllButton().text().trim()).toBe('Deselect all')
+
+		// Simulate evictDistantBuckets evicting an off-screen bucket after scrolling
+		delete store.timelineAssets['2026-01-01T00:00:00.000Z']
+		await flushPromises()
+
+		// All assets in the view are still selected, so the menu must stay "Deselect all"
+		expect(findSelectAllButton().text().trim()).toBe('Deselect all')
+
+		// Deselecting a single asset flips the menu back to "Select all"
+		store.deselectAsset('a-02')
+		await flushPromises()
+
+		expect(findSelectAllButton().text().trim()).toBe('Select all')
+
+		// Re-selecting that asset restores "Deselect all", and clicking Deselect all clears even evicted bucket IDs
+		store.selectAssets(['a-02'])
+		await flushPromises()
+		expect(findSelectAllButton().text().trim()).toBe('Deselect all')
+
+		await findSelectAllButton().trigger('click')
+		await flushPromises()
+		expect(store.selectedAssetIds.size).toBe(0)
+		expect(findSelectAllButton().text().trim()).toBe('Select all')
 	})
 })

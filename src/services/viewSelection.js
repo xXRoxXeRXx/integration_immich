@@ -17,7 +17,6 @@ const ALWAYS_SELECTABLE_VIEWS = new Set([
 ])
 
 const EMPTY_SELECTION = Object.freeze({
-	kind: 'none',
 	loadedAssetIds: [],
 	unloadedBuckets: [],
 	totalBuckets: 0,
@@ -51,7 +50,6 @@ function resolveBucketedView(buckets, loadedMap, fetchBucket) {
 		: Object.values(safeMap)
 
 	return {
-		kind: 'bucketed',
 		loadedAssetIds: collectUniqueAssetIds(loadedLists),
 		unloadedBuckets,
 		totalBuckets: safeBuckets.length,
@@ -62,7 +60,6 @@ function resolveBucketedView(buckets, loadedMap, fetchBucket) {
 
 function resolveFlatView(lists) {
 	return {
-		kind: 'flat',
 		loadedAssetIds: collectUniqueAssetIds(lists),
 		unloadedBuckets: [],
 		totalBuckets: 0,
@@ -167,10 +164,20 @@ export function resolveCurrentViewSelection(route, store) {
 
 /**
  * True only when every asset in the current view is loaded and selected.
+ * When `fullyLoadedAssetIds` is provided (captured after a complete Select all),
+ * distant buckets evicted from the store cache still count as fully selected as
+ * long as every known asset ID remains in `selectedAssetIds`.
  */
-export function isCurrentViewFullySelected(viewSelection, selectedAssetIds) {
-	if (!viewSelection || viewSelection.unloadedBuckets.length > 0) {
+export function isCurrentViewFullySelected(viewSelection, selectedAssetIds, fullyLoadedAssetIds = null) {
+	if (!viewSelection) {
 		return false
+	}
+	if (viewSelection.unloadedBuckets.length > 0) {
+		if (!Array.isArray(fullyLoadedAssetIds) || fullyLoadedAssetIds.length === 0) {
+			return false
+		}
+		return fullyLoadedAssetIds.every(id => selectedAssetIds.has(id))
+			&& viewSelection.loadedAssetIds.every(id => selectedAssetIds.has(id))
 	}
 	if (viewSelection.loadedAssetIds.length === 0) {
 		return false
