@@ -11,6 +11,7 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\Storage\ISharedStorage;
+use OCP\Files\Storage\IStorage;
 use OCP\IRequest;
 use OCP\Share\IAttributes;
 use OCP\Share\IShare;
@@ -41,6 +42,12 @@ class UploadControllerTest extends TestCase {
 			'testuser',
 			$this->logger,
 		);
+	}
+
+	private function createLocalStorageMock(): IStorage&MockObject {
+		$storage = $this->createMock(IStorage::class);
+		$storage->method('instanceOfStorage')->willReturn(false);
+		return $storage;
 	}
 
 	private function createUserFolderMock(): MockObject {
@@ -107,6 +114,7 @@ class UploadControllerTest extends TestCase {
 		$file->method('getMimeType')->willReturn('image/jpeg');
 		$file->method('getCreationTime')->willReturn(0);
 		$file->method('getMTime')->willReturn(1700000000);
+		$file->method('getStorage')->willReturn($this->createLocalStorageMock());
 
 		$userFolder = $this->createUserFolderMock();
 		$userFolder->method('getById')->with(42)->willReturn([$file]);
@@ -145,6 +153,7 @@ class UploadControllerTest extends TestCase {
 		$file->method('getMimeType')->willReturn('image/jpeg');
 		$file->method('getCreationTime')->willReturn(0);
 		$file->method('getMTime')->willReturn(1700000000);
+		$file->method('getStorage')->willReturn($this->createLocalStorageMock());
 
 		$userFolder = $this->createUserFolderMock();
 		$userFolder->method('getById')->with(42)->willReturn([$file]);
