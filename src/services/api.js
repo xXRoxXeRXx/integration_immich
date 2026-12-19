@@ -212,6 +212,10 @@ export function getExplore() {
 	return axios.get(`${baseUrl}/explore`)
 }
 
+export function getRecentlyAdded(page = 1) {
+	return axios.get(`${baseUrl}/recently-added`, { params: { page } })
+}
+
 export function uploadFile(fileId) {
 	return axios.post(`${baseUrl}/upload`, { fileId })
 }

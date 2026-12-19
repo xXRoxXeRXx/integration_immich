@@ -381,6 +381,7 @@ const pageTitles = {
 	'memories': t('integration_immich', 'Memories'),
 	'explore': t('integration_immich', 'Explore'),
 	'place-detail': t('integration_immich', 'Explore'),
+	'recently-added': t('integration_immich', 'Recently added'),
 	'search': t('integration_immich', 'Search'),
 	'folders': t('integration_immich', 'Folders'),
 }

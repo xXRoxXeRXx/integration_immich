@@ -1356,6 +1356,75 @@ class ImmichService {
         return ['items' => $result['items'] ?? [], 'nextPage' => $result['next']];
     }
 
+    /**
+     * Paginated list of timeline assets ordered by upload/creation time
+     * (`createdAt`) descending.
+     *
+     * Immich 3.2+ and v4+ accept the `filter` + `orderBy` shape on
+     * POST /search/metadata, paged by cursor. Older versions (v2 to 3.1) and
+     * servers that reject `orderBy: createdAt` with HTTP 400 fall back to
+     * descending default (`fileCreatedAt`) ordering.
+     *
+     * @param int|string $page a page number, or the `nextPage` cursor from the previous page
+     * @return array{items: array, nextPage: ?string}
+     */
+    public function getRecentlyAdded(int|string $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE): array {
+        $position = self::searchPosition($page);
+        $cursor = $position !== null && str_starts_with($position, self::SEARCH_CURSOR_PREFIX)
+            ? substr($position, strlen(self::SEARCH_CURSOR_PREFIX))
+            : null;
+        $useFilterShape = $cursor !== null || ($position === null && $this->serverSupportsSearchFilter());
+
+        if ($useFilterShape) {
+            $body = [
+                'size'    => $size,
+                'filter'  => $this->buildSearchFilter([]),
+                'orderBy' => ['field' => 'createdAt', 'direction' => 'desc'],
+            ];
+            if ($cursor !== null && $cursor !== '') {
+                $body['cursor'] = $cursor;
+            }
+            try {
+                $result = $this->request('POST', '/search/metadata', ['body' => $body]);
+                $next = $result['assets']['nextCursor'] ?? null;
+                return [
+                    'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
+                    'nextPage' => is_string($next) && $next !== '' ? self::SEARCH_CURSOR_PREFIX . $next : null,
+                ];
+            } catch (ImmichHttpException $e) {
+                if ($e->getStatus() !== 400) {
+                    throw $e;
+                }
+                // Server rejected `orderBy: createdAt` (or `filter` on v3.x):
+                // on v4+ (or cursor paging) fall back to `fileCreatedAt` in the
+                // filter shape; on v3.x page 1 fall back to the flat shape.
+                if ($cursor !== null || $this->serverPrefersSearchFilter()) {
+                    $body['orderBy'] = ['field' => 'fileCreatedAt', 'direction' => 'desc'];
+                    $result = $this->request('POST', '/search/metadata', ['body' => $body]);
+                    $next = $result['assets']['nextCursor'] ?? null;
+                    return [
+                        'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
+                        'nextPage' => is_string($next) && $next !== '' ? self::SEARCH_CURSOR_PREFIX . $next : null,
+                    ];
+                }
+            }
+        }
+
+        // Flat shape fallback (Immich v2–3.1, unknown version, numeric paging, or v3.x 400 fallback)
+        $body = [
+            'page'       => $position === null ? 1 : max(1, (int)$position),
+            'size'       => $size,
+            'visibility' => 'timeline',
+            'order'      => 'desc',
+        ];
+        $result = $this->request('POST', '/search/metadata', ['body' => $body]);
+        $next = $result['assets']['nextPage'] ?? null;
+        return [
+            'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
+            'nextPage' => $next === null ? null : (string)$next,
+        ];
+    }
+
     /** Photos per request when counting the matches of a search, and how many requests at most. */
     public const MATCHES_PAGE_SIZE = 1000;
     public const MATCHES_MAX_PAGES = 5;

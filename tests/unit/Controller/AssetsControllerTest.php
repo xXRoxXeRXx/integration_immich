@@ -1165,4 +1165,77 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $response->getData());
 	}
+
+	// --- recentlyAdded() ---
+
+	public function testRecentlyAddedReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testRecentlyAddedDefaultsToPage1AndDefaultSize(): void {
+		$this->searchParams([]);
+		$expected = ['items' => [['id' => self::ASSET]], 'nextPage' => '2'];
+		$this->immichService->expects($this->once())
+			->method('getRecentlyAdded')
+			->with(1, ImmichService::SMART_SEARCH_PAGE_SIZE)
+			->willReturn($expected);
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($expected, $response->getData());
+	}
+
+	public function testRecentlyAddedAcceptsValidCursorAndSize(): void {
+		$this->searchParams(['page' => 'c:eyJjIjoxfQ', 'size' => '50']);
+		$expected = ['items' => [], 'nextPage' => null];
+		$this->immichService->expects($this->once())
+			->method('getRecentlyAdded')
+			->with('c:eyJjIjoxfQ', 50)
+			->willReturn($expected);
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($expected, $response->getData());
+	}
+
+	/**
+	 * @dataProvider invalidRecentlyAddedPaginationProvider
+	 */
+	public function testRecentlyAddedRejectsInvalidPaginationParams(array $params): void {
+		$this->searchParams($params);
+		$this->immichService->expects($this->never())->method('getRecentlyAdded');
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public static function invalidRecentlyAddedPaginationProvider(): array {
+		return [
+			'zero page' => [['page' => '0']],
+			'negative page' => [['page' => '-2']],
+			'non-numeric page' => [['page' => 'abc']],
+			'empty cursor' => [['page' => 'c:']],
+			'invalid cursor chars' => [['page' => 'c:bad!cursor']],
+			'zero size' => [['size' => '0']],
+			'oversized page size' => [['size' => '251']],
+			'non-numeric size' => [['size' => 'many']],
+		];
+	}
+
+	public function testRecentlyAddedMapsServiceError(): void {
+		$this->searchParams(['page' => '1']);
+		$this->immichService->method('getRecentlyAdded')
+			->willThrowException(new \RuntimeException('Immich unreachable'));
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertGreaterThanOrEqual(400, $response->getStatus());
+	}
 }

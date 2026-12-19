@@ -447,7 +447,10 @@ OC.L10N.register(
     "Shared media": "Geteilte Medien",
     "Photo": "Foto",
     "Video": "Video",
-    "_{count} shared photo_::_{count} shared photos_": ["{count} geteiltes Bild","{count} geteilte Bilder"]
+    "_{count} shared photo_::_{count} shared photos_": ["{count} geteiltes Bild","{count} geteilte Bilder"],
+    "Recently added": "Kürzlich hinzugefügt",
+    "No recently added photos found.": "Keine kürzlich hinzugefügten Fotos gefunden.",
+    "Load more": "Mehr laden"
   },
   "nplurals=2; plural=(n != 1);"
 );

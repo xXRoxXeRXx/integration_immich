@@ -10,6 +10,7 @@ import PeopleView from '../components/PeopleView.vue'
 import PersonDetailView from '../components/PersonDetailView.vue'
 import MapView from '../components/MapView.vue'
 import ExploreView from '../components/ExploreView.vue'
+import RecentlyAddedView from '../components/RecentlyAddedView.vue'
 import SearchView from '../components/SearchView.vue'
 import PlaceDetailView from '../components/PlaceDetailView.vue'
 import FoldersView from '../components/FoldersView.vue'
@@ -44,6 +45,7 @@ const routes = [
 			.map(key => [key, route.query[key]])),
 	}) },
 	{ path: '/explore', name: 'explore', component: ExploreView },
+	{ path: '/recently-added', name: 'recently-added', component: RecentlyAddedView },
 	{ path: '/explore/:field/:value', name: 'place-detail', component: PlaceDetailView, props: true },
 	{ path: '/folders', name: 'folders', component: FoldersView },
 	{ path: '/partners', name: 'partners', component: PartnersView },

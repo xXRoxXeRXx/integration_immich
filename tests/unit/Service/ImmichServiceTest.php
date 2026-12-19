@@ -2000,4 +2000,115 @@ class ImmichServiceTest extends TestCase {
 			'https://photos.example.com/api/albums/' . $albumId . '/user/me',
 		], $deleteUrls);
 	}
+
+	// --- getRecentlyAdded() ---
+
+	public function testRecentlyAddedOnImmich4OrdersByCreatedAtAndPagesByCursor(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"a1"}],"nextPage":null,"nextCursor":"eyJjIjoxfQ"}}',
+			'{"assets":{"items":[{"id":"a2"}],"nextPage":null,"nextCursor":null}}',
+		], $requests, '{"major":4,"minor":0,"patch":0}'));
+
+		$first = $service->getRecentlyAdded(1, 50);
+		$second = $service->getRecentlyAdded($first['nextPage'], 50);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => 'c:eyJjIjoxfQ'], $first);
+		$this->assertSame(['items' => [['id' => 'a2']], 'nextPage' => null], $second);
+		$this->assertSame('https://photos.example.com/api/search/metadata', $requests[0][0]);
+		$this->assertEquals([
+			'size' => 50,
+			'filter' => ['visibility' => ['eq' => 'timeline']],
+			'orderBy' => ['field' => 'createdAt', 'direction' => 'desc'],
+		], $requests[0][1]);
+		$this->assertEquals([
+			'size' => 50,
+			'filter' => ['visibility' => ['eq' => 'timeline']],
+			'orderBy' => ['field' => 'createdAt', 'direction' => 'desc'],
+			'cursor' => 'eyJjIjoxfQ',
+		], $requests[1][1]);
+	}
+
+	public function testRecentlyAddedOnImmich4FallsBackToFileCreatedAtOn400(): void {
+		$requests = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('{"major":4,"minor":0,"patch":0}'));
+		$attempt = 0;
+		$client->method('post')->willReturnCallback(function (string $url, array $options) use (&$requests, &$attempt) {
+			$requests[] = [$url, json_decode($options['body'], true)];
+			$attempt++;
+			if ($attempt === 1) {
+				$bad = $this->createMock(\OCP\Http\Client\IResponse::class);
+				$bad->method('getStatusCode')->willReturn(400);
+				$bad->method('getBody')->willReturn('{"message":"Unsupported orderBy field"}');
+				return $bad;
+			}
+			return $this->okResponse('{"assets":{"items":[{"id":"a1"}],"nextCursor":"bmV4dA"}}');
+		});
+
+		$result = $this->serviceWithClient($client)->getRecentlyAdded(1, 100);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => 'c:bmV4dA'], $result);
+		$this->assertCount(2, $requests);
+		$this->assertSame('createdAt', $requests[0][1]['orderBy']['field']);
+		$this->assertSame('fileCreatedAt', $requests[1][1]['orderBy']['field']);
+	}
+
+	public function testRecentlyAddedOnImmich32FallsBackToFlatShapeOn400(): void {
+		$requests = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('{"major":3,"minor":2,"patch":0}'));
+		$attempt = 0;
+		$client->method('post')->willReturnCallback(function (string $url, array $options) use (&$requests, &$attempt) {
+			$requests[] = [$url, json_decode($options['body'], true)];
+			$attempt++;
+			if ($attempt === 1) {
+				$bad = $this->createMock(\OCP\Http\Client\IResponse::class);
+				$bad->method('getStatusCode')->willReturn(400);
+				$bad->method('getBody')->willReturn('{"message":"Bad Request"}');
+				return $bad;
+			}
+			return $this->okResponse('{"assets":{"items":[{"id":"a1"}],"nextPage":"2"}}');
+		});
+
+		$result = $this->serviceWithClient($client)->getRecentlyAdded(1, 100);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => '2'], $result);
+		$this->assertCount(2, $requests);
+		$this->assertSame('createdAt', $requests[0][1]['orderBy']['field']);
+		$this->assertEquals([
+			'page' => 1,
+			'size' => 100,
+			'visibility' => 'timeline',
+			'order' => 'desc',
+		], $requests[1][1]);
+	}
+
+	public function testRecentlyAddedOnImmich2UsesFlatShapeAndNumericPaging(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"a1"}],"nextPage":"2"}}',
+			'{"assets":{"items":[{"id":"a2"}],"nextPage":null}}',
+		], $requests, '{"major":2,"minor":5,"patch":0}'));
+
+		$first = $service->getRecentlyAdded(1, 100);
+		$second = $service->getRecentlyAdded('2', 100);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => '2'], $first);
+		$this->assertSame(['items' => [['id' => 'a2']], 'nextPage' => null], $second);
+		$this->assertEquals(['page' => 1, 'size' => 100, 'visibility' => 'timeline', 'order' => 'desc'], $requests[0][1]);
+		$this->assertEquals(['page' => 2, 'size' => 100, 'visibility' => 'timeline', 'order' => 'desc'], $requests[1][1]);
+	}
+
+	public function testRecentlyAddedPropagatesNon400ErrorsWithoutFallback(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('{"major":4,"minor":0,"patch":0}'));
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Forbidden"}');
+		$client->expects($this->once())->method('post')->willReturn($forbidden);
+
+		$this->expectException(ImmichHttpException::class);
+		$this->serviceWithClient($client)->getRecentlyAdded(1, 100);
+	}
 }

@@ -491,7 +491,10 @@
     "_{count} shared photo_::_{count} shared photos_": [
       "{count} gedeelde foto",
       "{count} gedeelde foto's"
-    ]
+    ],
+    "Recently added": "Recent toegevoegd",
+    "No recently added photos found.": "Geen recent toegevoegde foto's gevonden.",
+    "Load more": "Meer laden"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

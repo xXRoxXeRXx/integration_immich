@@ -12,6 +12,7 @@ const ALWAYS_SELECTABLE_VIEWS = new Set([
 	'album-detail',
 	'person-detail',
 	'place-detail',
+	'recently-added',
 	'partner-detail',
 	'memories',
 ])
@@ -153,6 +154,8 @@ export function resolveCurrentViewSelection(route, store) {
 		return resolveFlatView(store.memories.map(memory => memory.assets))
 	case 'place-detail':
 		return resolveFlatView([store.placeAssets])
+	case 'recently-added':
+		return resolveFlatView([store.recentlyAddedAssets])
 	case 'search':
 		return resolveFlatView([store.searchAssets])
 	case 'folders':

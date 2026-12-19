@@ -447,7 +447,10 @@ OC.L10N.register(
     "Shared media": "Udostępnione multimedia",
     "Photo": "Zdjęcie",
     "Video": "Film",
-    "_{count} shared photo_::_{count} shared photos_": ["{count} udostępnione zdjęcie","{count} udostępnione zdjęcia","{count} udostępnionych zdjęć","{count} udostępnione zdjęcia"]
+    "_{count} shared photo_::_{count} shared photos_": ["{count} udostępnione zdjęcie","{count} udostępnione zdjęcia","{count} udostępnionych zdjęć","{count} udostępnione zdjęcia"],
+    "Recently added": "Ostatnio dodane",
+    "No recently added photos found.": "Nie znaleziono ostatnio dodanych zdjęć.",
+    "Load more": "Załaduj więcej"
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );
