@@ -240,4 +240,94 @@ class ConfigControllerTest extends TestCase {
 		$this->assertSame('https://photos.example.com', $data['default_server_url']);
 		$this->assertSame('account', $data['default_auth_method']);
 	}
+
+	public function testSetConfigOfAnotherServerWithoutNewKeyClearsSavedApiKey(): void {
+		$this->immichService->method('getServerUrl')->willReturn('https://photos.example.com');
+		$this->request->method('getParam')->willReturnCallback(fn (string $name, $default = null) => $name === 'server_url' ? 'https://new.example.com' : $default);
+		$this->immichService->expects($this->once())->method('setServerUrl')->with('https://new.example.com');
+		$this->immichService->expects($this->once())->method('signOutAccount');
+		$this->immichService->expects($this->once())->method('clearApiKey');
+
+		$this->controller->setConfig();
+	}
+
+	public function testSetConfigOfAnotherServerWithNewKeyReplacesKeyWithoutClearing(): void {
+		$this->immichService->method('getServerUrl')->willReturn('https://photos.example.com');
+		$this->request->method('getParam')->willReturnCallback(fn (string $name, $default = null) => match ($name) {
+			'server_url' => 'https://new.example.com',
+			'api_key' => 'new-api-key',
+			default => $default,
+		});
+		$this->immichService->expects($this->once())->method('setServerUrl')->with('https://new.example.com');
+		$this->immichService->expects($this->once())->method('signOutAccount');
+		$this->immichService->expects($this->never())->method('clearApiKey');
+		$this->immichService->expects($this->once())->method('setApiKey')->with('new-api-key');
+
+		$this->controller->setConfig();
+	}
+
+	public function testSetConfigOfTheSameServerKeepsApiKey(): void {
+		$this->immichService->method('getServerUrl')->willReturn('https://photos.example.com');
+		$this->request->method('getParam')->willReturnCallback(fn (string $name, $default = null) => $name === 'server_url' ? 'https://photos.example.com/' : $default);
+		$this->immichService->expects($this->never())->method('clearApiKey');
+
+		$this->controller->setConfig();
+	}
+
+	public function testSetConfigRejectsNonStringServerUrl(): void {
+		$this->request->method('getParam')->willReturnCallback(fn (string $name, $default = null) => $name === 'server_url' ? ['https://photos.example.com'] : $default);
+		$this->immichService->expects($this->never())->method('setServerUrl');
+
+		$response = $this->controller->setConfig();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testSetConfigRejectsNonStringApiKey(): void {
+		$this->request->method('getParam')->willReturnCallback(fn (string $name, $default = null) => $name === 'api_key' ? ['secret'] : $default);
+		$this->immichService->expects($this->never())->method('setApiKey');
+
+		$response = $this->controller->setConfig();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testSetConfigValidationHidesRawTransportErrors(): void {
+		$this->request->method('getParam')->willReturnMap([
+			['server_url', null, null],
+			['api_key', null, null],
+			['validate', false, true],
+		]);
+
+		$this->immichService->method('getServerUrl')->willReturn('https://photos.example.com');
+		$this->immichService->method('getApiKey')->willReturn('my-api-key');
+		$this->immichService->method('validateConnectionWithCredentials')->willReturn([
+			'success' => false,
+			'error' => 'cURL error 6: Could not resolve host: internal.lan',
+		]);
+
+		$response = $this->controller->setConfig();
+		$data = $response->getData();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame('Could not reach the Immich server', $data['detail']);
+	}
+
+	public function testSetConfigValidationPassesThroughHttpStatusAndInvalidUrl(): void {
+		$this->request->method('getParam')->willReturnMap([
+			['server_url', null, null],
+			['api_key', null, null],
+			['validate', false, true],
+		]);
+
+		$this->immichService->method('getServerUrl')->willReturn('https://photos.example.com');
+		$this->immichService->method('getApiKey')->willReturn('my-api-key');
+		$this->immichService->method('validateConnectionWithCredentials')->willReturnOnConsecutiveCalls(
+			['success' => false, 'error' => 'HTTP 401'],
+			['success' => false, 'error' => 'Invalid server URL: missing host'],
+		);
+
+		$this->assertSame('HTTP 401', $this->controller->setConfig()->getData()['detail']);
+		$this->assertSame('Invalid server URL: missing host', $this->controller->setConfig()->getData()['detail']);
+	}
 }

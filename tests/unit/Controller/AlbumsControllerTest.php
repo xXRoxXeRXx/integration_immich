@@ -205,4 +205,41 @@ class AlbumsControllerTest extends TestCase {
 
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 	}
+
+	public function testCreateReturns400WhenTooManyAssetIds(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnMap([
+			['albumName', '', 'Holiday'],
+			['assetIds', [], array_fill(0, ImmichService::MAX_BATCH_ASSETS + 1, self::VALID_UUID)],
+		]);
+		$this->immichService->expects($this->never())->method('createAlbum');
+
+		$response = $this->controller->create();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testRemoveAssetsReturns400WhenTooManyAssetIds(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')
+			->with('assetIds', [])
+			->willReturn(array_fill(0, ImmichService::MAX_BATCH_ASSETS + 1, self::VALID_UUID));
+		$this->immichService->expects($this->never())->method('removeAssetsFromAlbum');
+
+		$response = $this->controller->removeAssets(self::VALID_UUID);
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testAddAssetsReturns400WhenTooManyAssetIds(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')
+			->with('assetIds', [])
+			->willReturn(array_fill(0, ImmichService::MAX_BATCH_ASSETS + 1, self::VALID_UUID));
+		$this->immichService->expects($this->never())->method('addAssetsToAlbum');
+
+		$response = $this->controller->addAssets(self::VALID_UUID);
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
 }

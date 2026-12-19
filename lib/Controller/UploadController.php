@@ -17,6 +17,7 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\Files\IRootFolder;
+use OCP\Files\Storage\ISharedStorage;
 use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
@@ -74,6 +75,18 @@ class UploadController extends Controller {
                     ['error' => 'Not a file'],
                     Http::STATUS_BAD_REQUEST
                 );
+            }
+
+            $storage = $file->getStorage();
+            if ($storage->instanceOfStorage(ISharedStorage::class)) {
+                /** @var ISharedStorage $storage */
+                $share = $storage->getShare();
+                if ($share->getHideDownload() || $share->getAttributes()?->getAttribute('permissions', 'download') === false) {
+                    return new JSONResponse(
+                        ['error' => 'Download is not permitted for this file'],
+                        Http::STATUS_FORBIDDEN
+                    );
+                }
             }
 
             $creationTime = $file->getCreationTime() ?: $file->getMTime();

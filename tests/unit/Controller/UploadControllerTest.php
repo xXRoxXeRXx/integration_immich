@@ -10,7 +10,10 @@ use OCP\AppFramework\Http;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Storage\ISharedStorage;
 use OCP\IRequest;
+use OCP\Share\IAttributes;
+use OCP\Share\IShare;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -155,5 +158,56 @@ class UploadControllerTest extends TestCase {
 		$response = $this->controller->upload();
 
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testUploadReturns403WhenShareHidesDownload(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnCallback(fn (string $key, $default = null) => $key === 'fileId' ? '42' : $default);
+
+		$share = $this->createMock(IShare::class);
+		$share->method('getHideDownload')->willReturn(true);
+		$storage = $this->createMock(ISharedStorage::class);
+		$storage->method('instanceOfStorage')->with(ISharedStorage::class)->willReturn(true);
+		$storage->method('getShare')->willReturn($share);
+
+		$file = $this->createMock(File::class);
+		$file->method('getStorage')->willReturn($storage);
+
+		$userFolder = $this->createUserFolderMock();
+		$userFolder->method('getById')->with(42)->willReturn([$file]);
+		$this->rootFolder->method('getUserFolder')->with('testuser')->willReturn($userFolder);
+
+		$this->immichService->expects($this->never())->method('uploadAsset');
+
+		$response = $this->controller->upload();
+
+		$this->assertEquals(Http::STATUS_FORBIDDEN, $response->getStatus());
+	}
+
+	public function testUploadReturns403WhenShareDownloadAttributeIsFalse(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->willReturnCallback(fn (string $key, $default = null) => $key === 'fileId' ? '42' : $default);
+
+		$attributes = $this->createMock(IAttributes::class);
+		$attributes->method('getAttribute')->with('permissions', 'download')->willReturn(false);
+		$share = $this->createMock(IShare::class);
+		$share->method('getHideDownload')->willReturn(false);
+		$share->method('getAttributes')->willReturn($attributes);
+		$storage = $this->createMock(ISharedStorage::class);
+		$storage->method('instanceOfStorage')->with(ISharedStorage::class)->willReturn(true);
+		$storage->method('getShare')->willReturn($share);
+
+		$file = $this->createMock(File::class);
+		$file->method('getStorage')->willReturn($storage);
+
+		$userFolder = $this->createUserFolderMock();
+		$userFolder->method('getById')->with(42)->willReturn([$file]);
+		$this->rootFolder->method('getUserFolder')->with('testuser')->willReturn($userFolder);
+
+		$this->immichService->expects($this->never())->method('uploadAsset');
+
+		$response = $this->controller->upload();
+
+		$this->assertEquals(Http::STATUS_FORBIDDEN, $response->getStatus());
 	}
 }

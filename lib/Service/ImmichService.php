@@ -48,6 +48,12 @@ class ImmichService {
     /** Max people that can be combined in one search. */
     public const SMART_SEARCH_MAX_PEOPLE = 10;
 
+    /** Max assets in a single ZIP download request (matches frontend bulkGuardrails.js). */
+    public const MAX_DOWNLOAD_ASSETS = 250;
+
+    /** Max assets in a single bulk mutation or save request (matches frontend bulkGuardrails.js). */
+    public const MAX_BATCH_ASSETS = 500;
+
     /** Shown in Immich's list of the person's devices for the Locked Folder's session. */
     private const SESSION_DEVICE = ['devicemodel' => 'Nextcloud', 'devicetype' => 'integration_immich', 'User-Agent' => 'Nextcloud integration_immich'];
 
@@ -243,6 +249,10 @@ class ImmichService {
     public function setApiKey(string $key): void {
         $encrypted = $this->crypto->encrypt($key);
         $this->config->setUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_API_KEY, $encrypted);
+    }
+
+    public function clearApiKey(): void {
+        $this->config->deleteUserValue($this->getUserId(), Application::APP_ID, self::CONFIG_API_KEY);
     }
 
     public function isConfigured(): bool {
@@ -1870,8 +1880,8 @@ class ImmichService {
         if ($statusCode < 200 || $statusCode >= 300) {
             $body = (string) $response->getBody();
             $this->logger->error('Immich upload returned HTTP ' . $statusCode, [
-                'app'          => Application::APP_ID,
-                'responseBody' => $body,
+                'app'             => Application::APP_ID,
+                'responseMessage' => self::safeLogResponseMessage($body, '/assets'),
             ]);
             throw new \RuntimeException('Immich upload failed: HTTP ' . $statusCode);
         }
@@ -1881,6 +1891,21 @@ class ImmichService {
     }
 
     // ---- HTTP helpers ----
+
+    /**
+     * Extracts a bounded JSON `message` string for logging on non-2xx responses.
+     * Never logs raw response bodies or anything from authentication/session endpoints.
+     */
+    private static function safeLogResponseMessage(string $responseBody, string $endpoint): string {
+        if (str_starts_with($endpoint, '/auth/')
+            || str_starts_with($endpoint, '/oauth/')
+            || str_starts_with($endpoint, '/sessions')) {
+            return '';
+        }
+        $decoded = json_decode($responseBody, true);
+        $message = is_array($decoded) ? ($decoded['message'] ?? '') : '';
+        return is_string($message) ? substr($message, 0, 500) : '';
+    }
 
     private function request(string $method, string $endpoint, array $options = []): array {
         $client = $this->clientService->newClient();
@@ -1939,11 +1964,11 @@ class ImmichService {
             if ($statusCode < 200 || $statusCode >= 300) {
                 $responseBody = (string)$response->getBody();
                 $this->logger->error('Immich API returned HTTP ' . $statusCode . ' for ' . $endpoint, [
-                    'app'      => Application::APP_ID,
-                    'endpoint' => $endpoint,
-                    'method'   => $method,
-                    'query'    => $options['query'] ?? [],
-                    'responseBody' => substr($responseBody, 0, 2000),
+                    'app'             => Application::APP_ID,
+                    'endpoint'        => $endpoint,
+                    'method'          => $method,
+                    'query'           => $options['query'] ?? [],
+                    'responseMessage' => self::safeLogResponseMessage($responseBody, $endpoint),
                 ]);
                 $message = json_decode($responseBody, true)['message'] ?? '';
                 throw new ImmichHttpException($statusCode, is_string($message) ? $message : '');

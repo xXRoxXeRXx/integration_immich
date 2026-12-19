@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Changing the Immich server URL in settings without entering a new API key now removes the previously saved API key so it is never sent to the new server
+- Uploading a Nextcloud file to Immich now rejects shared files where downloading is disabled (`hide_download` or `permissions.download = false`)
+- Server-side batch size limits are now enforced on download (250) and bulk mutation/save/album endpoints (500)
+- Input validation hardened in asset update (`isFavorite`/`isArchived` booleans, `description` string up to 5,000 characters) and settings (`server_url`/`api_key` strings)
+- Connection validation responses no longer expose raw transport exception messages to the browser
+- Immich HTTP error logs no longer record raw upstream response bodies or any error body from authentication/session endpoints
+
 ## [1.11.0] - 2026-12-18
 
 ### Added

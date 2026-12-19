@@ -50,6 +50,13 @@ class ConfigController extends Controller {
         $includePartnerAssets = $this->request->getParam('include_partner_assets');
         $validate = $this->request->getParam('validate', false);
 
+        if ($serverUrl !== null && !is_string($serverUrl)) {
+            return new JSONResponse(['error' => 'Invalid server URL'], Http::STATUS_BAD_REQUEST);
+        }
+        if ($apiKey !== null && !is_string($apiKey)) {
+            return new JSONResponse(['error' => 'Invalid API key'], Http::STATUS_BAD_REQUEST);
+        }
+
         if ($includePartnerAssets !== null) {
             if (!in_array($includePartnerAssets, [true, false, 'true', 'false', '1', '0', 1, 0], true)) {
                 return new JSONResponse(['error' => 'Invalid partner timeline setting'], Http::STATUS_BAD_REQUEST);
@@ -89,11 +96,14 @@ class ConfigController extends Controller {
 
                 // Detect Nextcloud's SSRF protection blocking local/private IPs
                 $isLocalAccessBlocked = str_contains($errorMsg, 'violates local access rules');
+                $publicDetail = (str_starts_with($errorMsg, 'Invalid server URL') || preg_match('/^HTTP \d{3}$/', $errorMsg) === 1)
+                    ? $errorMsg
+                    : 'Could not reach the Immich server';
 
                 return new JSONResponse(
                     [
                         'error' => 'Connection validation failed',
-                        'detail' => $errorMsg,
+                        'detail' => $publicDetail,
                         'local_access_blocked' => $isLocalAccessBlocked,
                     ],
                     Http::STATUS_BAD_REQUEST
@@ -105,15 +115,18 @@ class ConfigController extends Controller {
         if ($serverUrl !== null) {
             try {
                 $this->immichService->setServerUrl($serverUrl);
-                // The account's sign-in belongs to the server it was made on.
+                // The account's sign-in and saved API key belong to the server they were made on.
                 if (!$sameUrl) {
                     $this->immichService->signOutAccount();
+                    if (!$newKey) {
+                        $this->immichService->clearApiKey();
+                    }
                 }
             } catch (\InvalidArgumentException $e) {
                 return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
             }
         }
-        if ($apiKey !== null && $apiKey !== '') {
+        if ($newKey) {
             $this->immichService->setApiKey($apiKey);
         }
 

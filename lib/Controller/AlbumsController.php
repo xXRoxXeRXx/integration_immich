@@ -99,6 +99,9 @@ class AlbumsController extends Controller {
         }
 
         $assetIds = is_array($assetIds) ? $assetIds : [];
+        if (count($assetIds) > ImmichService::MAX_BATCH_ASSETS) {
+            return new JSONResponse(['error' => 'Too many assets requested'], Http::STATUS_BAD_REQUEST);
+        }
         foreach ($assetIds as $assetId) {
             if (!preg_match(ImmichService::UUID_PATTERN, (string)$assetId)) {
                 return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
@@ -161,6 +164,9 @@ class AlbumsController extends Controller {
         if (!is_array($assetIds) || empty($assetIds)) {
             return new JSONResponse(['error' => 'assetIds must be a non-empty array'], Http::STATUS_BAD_REQUEST);
         }
+        if (count($assetIds) > ImmichService::MAX_BATCH_ASSETS) {
+            return new JSONResponse(['error' => 'Too many assets requested'], Http::STATUS_BAD_REQUEST);
+        }
         foreach ($assetIds as $assetId) {
             if (!preg_match(ImmichService::UUID_PATTERN, (string)$assetId)) {
                 return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
@@ -187,6 +193,9 @@ class AlbumsController extends Controller {
         $assetIds = $this->request->getParam('assetIds', []);
         if (!is_array($assetIds) || empty($assetIds)) {
             return new JSONResponse(['error' => 'assetIds must be a non-empty array'], Http::STATUS_BAD_REQUEST);
+        }
+        if (count($assetIds) > ImmichService::MAX_BATCH_ASSETS) {
+            return new JSONResponse(['error' => 'Too many assets requested'], Http::STATUS_BAD_REQUEST);
         }
 
         foreach ($assetIds as $assetId) {

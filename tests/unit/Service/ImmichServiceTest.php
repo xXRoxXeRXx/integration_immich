@@ -1782,4 +1782,12 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame(['/DCIM'], $service->getUniqueFolderPaths());
 		$this->assertSame('unique_paths_testuser_' . md5('https://photos.example.com'), $keys[0]);
 	}
+
+	public function testClearApiKeyDeletesStoredApiKey(): void {
+		$this->config->expects($this->once())
+			->method('deleteUserValue')
+			->with('testuser', Application::APP_ID, 'api_key');
+
+		$this->service->clearApiKey();
+	}
 }

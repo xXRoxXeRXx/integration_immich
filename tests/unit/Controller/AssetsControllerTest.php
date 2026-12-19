@@ -270,6 +270,55 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 	}
 
+	/** @dataProvider invalidUpdateFieldsProvider */
+	public function testUpdateReturns400ForInvalidFieldValues(array $params): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn($params);
+		$this->immichService->expects($this->never())->method('updateAsset');
+
+		$response = $this->controller->update('a1b2c3d4-e5f6-7890-abcd-ef1234567890');
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public static function invalidUpdateFieldsProvider(): array {
+		return [
+			'non-bool isFavorite' => [['isFavorite' => 'true']],
+			'non-bool isArchived' => [['isArchived' => 1]],
+			'non-string description' => [['description' => ['text']]],
+			'too long description' => [['description' => str_repeat('a', 5001)]],
+		];
+	}
+
+	public function testBatchEndpointsRejectTooManyAssetIds(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$uuid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$this->request->method('getParam')->willReturnCallback(static fn (string $key, $default = null) => match ($key) {
+			'assetIds' => array_fill(0, ImmichService::MAX_BATCH_ASSETS + 1, $uuid),
+			'visibility' => 'archive',
+			'path' => '/Photos',
+			default => $default,
+		});
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->downloadAssets()->getStatus());
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->deleteAssets()->getStatus());
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->restoreTrash()->getStatus());
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->visibility()->getStatus());
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->saveToNextcloud()->getStatus());
+	}
+
+	public function testDownloadRejectsMoreThanMaxDownloadAssets(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$uuid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$this->request->method('getParam')->willReturnCallback(static fn (string $key, $default = null) => match ($key) {
+			'assetIds' => array_fill(0, ImmichService::MAX_DOWNLOAD_ASSETS + 1, $uuid),
+			default => $default,
+		});
+		$this->immichService->expects($this->never())->method('downloadArchive');
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->downloadAssets()->getStatus());
+	}
+
 	// --- timeline(visibility) ---
 
 	public function testTimelineForwardsArchiveVisibility(): void {
