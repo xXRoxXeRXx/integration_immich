@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Sharing for photos and albums: create, copy, edit, and revoke public Immich share links (with description, expiration presets, password protection, custom URL slug, metadata, download, and upload toggles, resolved against Immich's `externalDomain` when configured) from the lightbox, selection toolbar, and album detail view (#256)
+- Internal album sharing with other Immich users (search and invite as Viewer or Editor, change member roles, remove members) plus a **Leave album** action for non-owners and a shared status indicator in the album header (#256)
+- Dedicated **Shared links** navigation view to inspect, copy, open, edit, and revoke all active and expired public share links (#256)
+
 ### Security
 
 - Changing the Immich server URL in settings without entering a new API key now removes the previously saved API key so it is never sent to the new server

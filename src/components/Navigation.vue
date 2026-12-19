@@ -55,6 +55,13 @@
 					<AccountMultipleIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Shared links')"
+				:to="{ name: 'shared-links' }"
+				:active="$route.name === 'shared-links'">
+				<template #icon>
+					<LinkVariantIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
 			<NcAppNavigationSpacer class="immich-navigation__spacer" />
 			<NcAppNavigationItem :name="t('integration_immich', 'Favorites')"
 				:to="{ name: 'favorites' }"
@@ -128,6 +135,7 @@ import FolderIcon from 'vue-material-design-icons/ViewGalleryOutline.vue'
 import FolderTreeIcon from 'vue-material-design-icons/FolderOutline.vue'
 import AccountGroupIcon from 'vue-material-design-icons/FaceWomanShimmerOutline.vue'
 import AccountMultipleIcon from 'vue-material-design-icons/AccountMultiple.vue'
+import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
 import HistoryIcon from 'vue-material-design-icons/History.vue'
 import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import CompassIcon from 'vue-material-design-icons/Telescope.vue'

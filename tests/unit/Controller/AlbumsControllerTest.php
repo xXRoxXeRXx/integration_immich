@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\IntegrationImmich\Tests\Unit\Controller;
 
 use OCA\IntegrationImmich\Controller\AlbumsController;
+use OCA\IntegrationImmich\Service\ImmichHttpException;
 use OCA\IntegrationImmich\Service\ImmichService;
 use OCP\AppFramework\Http;
 use OCP\IRequest;
@@ -241,5 +242,74 @@ class AlbumsControllerTest extends TestCase {
 		$response = $this->controller->addAssets(self::VALID_UUID);
 
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	// --- users() / addUsers() / updateUserRole() / removeUser() ---
+
+	public function testUsersReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->users();
+
+		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testUsersMaps403WithMissingPermission(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getUsers')->willThrowException(new ImmichHttpException(403));
+
+		$response = $this->controller->users();
+
+		$this->assertEquals(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('user.read', $response->getData()['missingPermission']);
+	}
+
+	public function testAddUsersValidatesRoleAndSucceeds(): void {
+		$userId = '11111111-2222-3333-4444-555555555555';
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')
+			->with('albumUsers', [])
+			->willReturnOnConsecutiveCalls(
+				[['userId' => $userId, 'role' => 'admin']],
+				[['userId' => $userId, 'role' => 'editor']],
+			);
+		$this->immichService->expects($this->once())
+			->method('addAlbumUsers')
+			->with(self::VALID_UUID, [['userId' => $userId, 'role' => 'editor']])
+			->willReturn(['id' => self::VALID_UUID]);
+
+		$bad = $this->controller->addUsers(self::VALID_UUID);
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $bad->getStatus());
+
+		$ok = $this->controller->addUsers(self::VALID_UUID);
+		$this->assertEquals(Http::STATUS_OK, $ok->getStatus());
+	}
+
+	public function testUpdateUserRoleValidatesRoleAndMaps403(): void {
+		$userId = '11111111-2222-3333-4444-555555555555';
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')
+			->with('role', '')
+			->willReturnOnConsecutiveCalls('owner', 'viewer');
+		$this->immichService->method('updateAlbumUserRole')
+			->willThrowException(new ImmichHttpException(403));
+
+		$bad = $this->controller->updateUserRole(self::VALID_UUID, $userId);
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $bad->getStatus());
+
+		$forbidden = $this->controller->updateUserRole(self::VALID_UUID, $userId);
+		$this->assertEquals(Http::STATUS_FORBIDDEN, $forbidden->getStatus());
+		$this->assertSame('albumUser.update', $forbidden->getData()['missingPermission']);
+	}
+
+	public function testRemoveUserAllowsMeAndValidUuid(): void {
+		$userId = '11111111-2222-3333-4444-555555555555';
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->exactly(2))
+			->method('removeAlbumUser');
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->removeUser(self::VALID_UUID, self::INVALID_UUID)->getStatus());
+		$this->assertEquals(Http::STATUS_OK, $this->controller->removeUser(self::VALID_UUID, $userId)->getStatus());
+		$this->assertEquals(Http::STATUS_OK, $this->controller->removeUser(self::VALID_UUID, 'me')->getStatus());
 	}
 }

@@ -61,6 +61,41 @@ export function removeAssetsFromAlbum(albumId, assetIds) {
 	return axios.post(`${baseUrl}/albums/${albumId}/assets/remove`, { assetIds })
 }
 
+// ---- Sharing (public shared links & internal album users) ----
+
+export function getSharedLinks(albumId = '') {
+	const params = albumId ? { albumId } : {}
+	return axios.get(`${baseUrl}/shared-links`, { params })
+}
+
+export function createSharedLink(payload) {
+	return axios.post(`${baseUrl}/shared-links`, payload)
+}
+
+export function updateSharedLink(id, payload) {
+	return axios.patch(`${baseUrl}/shared-links/${id}`, payload)
+}
+
+export function deleteSharedLink(id) {
+	return axios.delete(`${baseUrl}/shared-links/${id}`)
+}
+
+export function getUsers() {
+	return axios.get(`${baseUrl}/users`)
+}
+
+export function addAlbumUsers(albumId, albumUsers) {
+	return axios.put(`${baseUrl}/albums/${albumId}/users`, { albumUsers })
+}
+
+export function updateAlbumUserRole(albumId, userId, role) {
+	return axios.put(`${baseUrl}/albums/${albumId}/users/${userId}`, { role })
+}
+
+export function removeAlbumUser(albumId, userId) {
+	return axios.delete(`${baseUrl}/albums/${albumId}/users/${userId}`)
+}
+
 export function getAssetInfo(assetId, locked = false) {
 	return axios.get(`${baseUrl}/assets/${assetId}/info${lockedQuery(locked)}`)
 }

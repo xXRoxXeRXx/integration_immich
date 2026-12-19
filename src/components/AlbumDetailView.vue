@@ -28,6 +28,18 @@
 
 					<!-- Desktop: Buttons direkt sichtbar -->
 					<div class="album-detail__actions-desktop">
+						<NcButton v-if="canAdmin" variant="tertiary" @click="showShareDialog = true">
+							<template #icon>
+								<ShareVariantOutlineIcon :size="20" />
+							</template>
+							{{ t('integration_immich', 'Share') }}
+						</NcButton>
+						<NcButton v-if="canLeave" variant="tertiary" @click="showLeaveConfirm = true">
+							<template #icon>
+								<ExitToAppIcon :size="20" />
+							</template>
+							{{ t('integration_immich', 'Leave album') }}
+						</NcButton>
 						<NcButton v-if="canAdmin" variant="tertiary" @click="startRename">
 							<template #icon>
 								<PencilIcon :size="20" />
@@ -47,6 +59,18 @@
 					<!-- Mobile: NcActions dropdown -->
 					<div class="album-detail__actions-mobile">
 						<NcActions :aria-label="t('integration_immich', 'More actions')">
+							<NcActionButton v-if="canAdmin" @click="showShareDialog = true">
+								<template #icon>
+									<ShareVariantOutlineIcon :size="20" />
+								</template>
+								{{ t('integration_immich', 'Share') }}
+							</NcActionButton>
+							<NcActionButton v-if="canLeave" @click="showLeaveConfirm = true">
+								<template #icon>
+									<ExitToAppIcon :size="20" />
+								</template>
+								{{ t('integration_immich', 'Leave album') }}
+							</NcActionButton>
 							<NcActionButton v-if="canAdmin" @click="startRename">
 								<template #icon>
 									<PencilIcon :size="20" />
@@ -63,11 +87,17 @@
 						</NcActions>
 					</div>
 				</div>
-				<!-- Photo count + layout toggle below breadcrumb -->
+				<!-- Photo count + shared status + layout toggle below breadcrumb -->
 				<div class="album-detail__meta-row">
-					<span class="album-detail__count">
-						{{ n('integration_immich', '{count} photo', '{count} photos', totalCount, { count: totalCount }) }}
-					</span>
+					<div class="album-detail__meta-left">
+						<span class="album-detail__count">
+							{{ n('integration_immich', '{count} photo', '{count} photos', totalCount, { count: totalCount }) }}
+						</span>
+						<span v-if="sharedStatusLabel" class="album-detail__shared-status">
+							<AccountMultipleIcon :size="15" />
+							{{ sharedStatusLabel }}
+						</span>
+					</div>
 					<div class="album-detail__layout-toggle">
 						<button
 							class="album-detail__layout-btn"
@@ -180,6 +210,34 @@
 				:existing-asset-ids="existingAssetIds"
 				@confirm="addAssetsToAlbum"
 				@cancel="showPicker = false" />
+
+			<!-- Album Share Dialog (owners only) -->
+			<AlbumShareDialog v-if="showShareDialog && canAdmin"
+				:album="currentAlbumDetails"
+				:current-user-id="store.currentUserId || ''"
+				@close="showShareDialog = false"
+				@updated="onAlbumShareUpdated" />
+
+			<!-- Leave Album Confirmation Dialog (non-owners) -->
+			<NcDialog v-if="showLeaveConfirm"
+				:name="t('integration_immich', 'Leave album')"
+				@closing="showLeaveConfirm = false">
+				<p style="padding: 8px 0;">
+					{{ t('integration_immich', 'Are you sure you want to leave "{name}"? You will lose access to this shared album unless the owner invites you again.', { name: currentAlbumDetails.albumName }) }}
+				</p>
+				<template #actions>
+					<NcButton variant="tertiary" :disabled="leavingAlbum" @click="showLeaveConfirm = false">
+						{{ t('integration_immich', 'Cancel') }}
+					</NcButton>
+					<NcButton variant="error" :disabled="leavingAlbum" @click="confirmLeaveAlbum">
+						<template #icon>
+							<NcLoadingIcon v-if="leavingAlbum" :size="20" />
+							<ExitToAppIcon v-else :size="20" />
+						</template>
+						{{ t('integration_immich', 'Leave album') }}
+					</NcButton>
+				</template>
+			</NcDialog>
 		</template>
 	</div>
 </template>
@@ -194,7 +252,13 @@ import { useImmichStore } from '../store/immich.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
 import { formatTimeBucket as formatBucketDate } from '../services/timeBuckets.js'
-import { addAssetsToAlbum as apiAddAssetsToAlbum, renameAlbum as apiRenameAlbum } from '../services/api.js'
+import {
+	addAssetsToAlbum as apiAddAssetsToAlbum,
+	getSharedLinks as apiGetSharedLinks,
+	removeAlbumUser as apiRemoveAlbumUser,
+	renameAlbum as apiRenameAlbum,
+} from '../services/api.js'
+import { formatSharingError } from '../services/sharing.js'
 import {
 	estimateGridBucketHeight,
 	estimateMasonryBucketHeight,
@@ -209,7 +273,11 @@ import {
 } from '../services/virtualScrollGeometry.js'
 import PhotoGrid from './PhotoGrid.vue'
 import AssetPickerModal from './AssetPickerModal.vue'
+import AlbumShareDialog from './AlbumShareDialog.vue'
+import AccountMultipleIcon from 'vue-material-design-icons/AccountMultiple.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
+import ExitToAppIcon from 'vue-material-design-icons/ExitToApp.vue'
+import ShareVariantOutlineIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
 import ImagePlusIcon from 'vue-material-design-icons/ImagePlus.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
@@ -232,6 +300,11 @@ const addingAssets = ref(false)
 const showRenameDialog = ref(false)
 const renameValue = ref('')
 const renaming = ref(false)
+const showShareDialog = ref(false)
+const showLeaveConfirm = ref(false)
+const leavingAlbum = ref(false)
+const albumPublicLinksCount = ref(0)
+let publicLinksRequestGeneration = 0
 const currentAlbumDetails = computed(() =>
 	store.currentAlbumDetailId === props.id ? store.currentAlbum : null,
 )
@@ -255,6 +328,30 @@ const myRole = computed(() => {
 
 const canEdit  = computed(() => myRole.value === 'owner' || myRole.value === 'editor')
 const canAdmin = computed(() => myRole.value === 'owner')
+const canLeave = computed(() => {
+	if (!store.currentUserId || !currentAlbumDetails.value || canAdmin.value) return false
+	return currentAlbumDetails.value.shared === true
+		|| (currentAlbumDetails.value.albumUsers?.some(u => u.user?.id === store.currentUserId) ?? false)
+})
+
+const sharedMemberCount = computed(() => {
+	const album = currentAlbumDetails.value
+	if (!album) return 0
+	return (album.albumUsers || []).filter(m => m?.user?.id && m.role !== 'owner' && m.user.id !== album.ownerId).length
+})
+
+const sharedStatusLabel = computed(() => {
+	const parts = []
+	if (sharedMemberCount.value > 0) {
+		parts.push(n('integration_immich', '{count} member', '{count} members', sharedMemberCount.value, { count: sharedMemberCount.value }))
+	}
+	if (albumPublicLinksCount.value > 0) {
+		parts.push(n('integration_immich', '{count} public link', '{count} public links', albumPublicLinksCount.value, { count: albumPublicLinksCount.value }))
+	}
+	if (parts.length > 0) return parts.join(' · ')
+	if (currentAlbumDetails.value?.shared) return t('integration_immich', 'Shared')
+	return ''
+})
 
 // --- View-specific cache policy ---
 const MAX_LOADED_BUCKETS = 12
@@ -444,12 +541,70 @@ async function addAssetsToAlbum(assetIds) {
 	}
 }
 
+async function loadAlbumPublicLinksCount(albumId) {
+	const requestGeneration = ++publicLinksRequestGeneration
+	if (!canAdmin.value) {
+		albumPublicLinksCount.value = 0
+		return
+	}
+	try {
+		const res = await apiGetSharedLinks(albumId)
+		if (requestGeneration !== publicLinksRequestGeneration || albumId !== props.id || !canAdmin.value) {
+			return
+		}
+		const links = Array.isArray(res.data?.links) ? res.data.links : []
+		albumPublicLinksCount.value = links.filter(l => l.type === 'ALBUM' && (l.album?.id === albumId || l.albumId === albumId)).length
+	} catch {
+		// Silently omit link count if API key lacks sharedLink.read
+		if (requestGeneration === publicLinksRequestGeneration && albumId === props.id) {
+			albumPublicLinksCount.value = 0
+		}
+	}
+}
+
+async function onAlbumShareUpdated() {
+	await store.fetchAlbum(props.id, { silent: true })
+	await loadAlbumPublicLinksCount(props.id)
+	store.fetchAlbums()
+}
+
+async function confirmLeaveAlbum() {
+	if (leavingAlbum.value) return
+	leavingAlbum.value = true
+	try {
+		await apiRemoveAlbumUser(props.id, 'me')
+		showLeaveConfirm.value = false
+		showSuccess(t('integration_immich', 'Left album'))
+		await store.fetchAlbums()
+		router.push({ name: 'albums' })
+	} catch (e) {
+		showError(formatSharingError(e, t('integration_immich', 'Could not leave album')))
+	} finally {
+		leavingAlbum.value = false
+	}
+}
+
 async function load() {
+	albumPublicLinksCount.value = 0
+	publicLinksRequestGeneration++
 	await Promise.all([
 		store.fetchAlbum(props.id),
 		store.fetchAlbumBuckets(props.id),
 	])
 }
+
+watch(
+	[() => props.id, canAdmin],
+	([albumId, isAdmin]) => {
+		if (!isAdmin) {
+			publicLinksRequestGeneration++
+			albumPublicLinksCount.value = 0
+			return
+		}
+		loadAlbumPublicLinksCount(albumId)
+	},
+	{ immediate: true },
+)
 
 onMounted(() => {
 	load()
@@ -501,12 +656,27 @@ onBeforeUnmount(() => {
 	margin-top: 2px;
 }
 
-/* Row combining photo count + layout toggle */
+/* Row combining photo count + shared status + layout toggle */
 .album-detail__meta-row {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	margin-top: 2px;
+}
+
+.album-detail__meta-left {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.album-detail__shared-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
 }
 
 .album-detail__layout-toggle {
