@@ -97,16 +97,22 @@ describe('PlacesView', () => {
 		expect(wrapper.find('.nc-text-field').exists()).toBe(true)
 	})
 
-	it('navigates to /search?city=<city> when clicking a city tile', async () => {
+	it('navigates to /search with city, country, and state when clicking a city tile', async () => {
 		const { wrapper, router } = await mountPlacesView([
-			{ id: 'a1', city: 'Berlin', country: 'Germany' },
+			{ id: 'a1', city: 'Paris', country: 'France', state: null },
+			{ id: 'a2', city: 'Paris', country: 'United States', state: 'Texas' },
 		])
 
-		await wrapper.find('section button').trigger('click')
+		const buttons = wrapper.findAll('section button')
+		await buttons[0].trigger('click')
 		await flushPromises()
-
 		expect(router.currentRoute.value.name).toBe('search')
-		expect(router.currentRoute.value.fullPath).toBe('/search?city=Berlin')
+		expect(router.currentRoute.value.query).toEqual({ city: 'Paris', country: 'France' })
+
+		await buttons[1].trigger('click')
+		await flushPromises()
+		expect(router.currentRoute.value.name).toBe('search')
+		expect(router.currentRoute.value.query).toEqual({ city: 'Paris', country: 'United States', state: 'Texas' })
 	})
 
 	it('shows an empty state when no places are recognized', async () => {

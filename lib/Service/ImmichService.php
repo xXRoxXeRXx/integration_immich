@@ -1213,6 +1213,13 @@ class ImmichService {
      */
     public const SEARCH_CURSOR_PREFIX = 'c:';
 
+    /**
+     * Marks a cursor for getRecentlyAdded() after falling back from `createdAt`
+     * to `fileCreatedAt` on page 1, so subsequent pages reuse `fileCreatedAt`
+     * without retrying `createdAt` or mixing sort keys.
+     */
+    public const RECENT_FALLBACK_CURSOR_PREFIX = 'cf:';
+
     /** Fields searchPage() sends only in the flat shape (`order` becomes `orderBy` in the other). */
     private const FLAT_ONLY_SEARCH_FIELDS = ['order', 'isArchived'];
 
@@ -1360,51 +1367,68 @@ class ImmichService {
      * Paginated list of timeline assets ordered by upload/creation time
      * (`createdAt`) descending.
      *
-     * Immich 3.2+ and v4+ accept the `filter` + `orderBy` shape on
-     * POST /search/metadata, paged by cursor. Older versions (v2 to 3.1) and
-     * servers that reject `orderBy: createdAt` with HTTP 400 fall back to
-     * descending default (`fileCreatedAt`) ordering.
+     * Immich v4+ accepts the `filter` + `orderBy` shape on POST /search/metadata,
+     * paged by cursor (matching searchPage()). Before v4 (v2–v3.x), the flat
+     * shape with numeric paging stays because `filter` is not cursor-paged there.
+     * If a v4+ server rejects `orderBy: createdAt` on page 1 with HTTP 400, we
+     * fall back to `fileCreatedAt` and tag the returned cursor with
+     * RECENT_FALLBACK_CURSOR_PREFIX so subsequent pages reuse `fileCreatedAt`
+     * without switching `orderBy` mid-pagination.
      *
      * @param int|string $page a page number, or the `nextPage` cursor from the previous page
      * @return array{items: array, nextPage: ?string}
      */
     public function getRecentlyAdded(int|string $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE): array {
-        $position = self::searchPosition($page);
-        $cursor = $position !== null && str_starts_with($position, self::SEARCH_CURSOR_PREFIX)
-            ? substr($position, strlen(self::SEARCH_CURSOR_PREFIX))
-            : null;
-        $useFilterShape = $cursor !== null || ($position === null && $this->serverSupportsSearchFilter());
+        $cursor = null;
+        $orderByField = 'createdAt';
+        if (is_string($page) && str_starts_with($page, self::RECENT_FALLBACK_CURSOR_PREFIX)) {
+            $payload = substr($page, strlen(self::RECENT_FALLBACK_CURSOR_PREFIX));
+            if ($payload !== '') {
+                $cursor = $payload;
+                $orderByField = 'fileCreatedAt';
+            }
+        } elseif (is_string($page) && str_starts_with($page, self::SEARCH_CURSOR_PREFIX)) {
+            $payload = substr($page, strlen(self::SEARCH_CURSOR_PREFIX));
+            if ($payload !== '') {
+                $cursor = $payload;
+            }
+        }
+
+        $position = $cursor !== null ? null : self::searchPosition($page);
+        $useFilterShape = $cursor !== null || ($position === null && $this->serverPrefersSearchFilter());
 
         if ($useFilterShape) {
             $body = [
                 'size'    => $size,
                 'filter'  => $this->buildSearchFilter([]),
-                'orderBy' => ['field' => 'createdAt', 'direction' => 'desc'],
+                'orderBy' => ['field' => $orderByField, 'direction' => 'desc'],
             ];
-            if ($cursor !== null && $cursor !== '') {
+            if ($cursor !== null) {
                 $body['cursor'] = $cursor;
             }
+            $cursorPrefix = $orderByField === 'fileCreatedAt'
+                ? self::RECENT_FALLBACK_CURSOR_PREFIX
+                : self::SEARCH_CURSOR_PREFIX;
             try {
                 return self::cursorSearchResponse(
-                    $this->request('POST', '/search/metadata', ['body' => $body])
+                    $this->request('POST', '/search/metadata', ['body' => $body]),
+                    $cursorPrefix
                 );
             } catch (ImmichHttpException $e) {
-                if ($e->getStatus() !== 400) {
+                // Only fall back to `fileCreatedAt` on a page-1 HTTP 400 for `createdAt`.
+                // Never switch `orderBy` when a cursor is set (it belongs to the original sort order).
+                if ($e->getStatus() !== 400 || $cursor !== null || $orderByField !== 'createdAt') {
                     throw $e;
                 }
-                // Server rejected `orderBy: createdAt` (or `filter` on v3.x):
-                // on v4+ (or cursor paging) fall back to `fileCreatedAt` in the
-                // filter shape; on v3.x page 1 fall back to the flat shape.
-                if ($cursor !== null || $this->serverPrefersSearchFilter()) {
-                    $body['orderBy'] = ['field' => 'fileCreatedAt', 'direction' => 'desc'];
-                    return self::cursorSearchResponse(
-                        $this->request('POST', '/search/metadata', ['body' => $body])
-                    );
-                }
+                $body['orderBy'] = ['field' => 'fileCreatedAt', 'direction' => 'desc'];
+                return self::cursorSearchResponse(
+                    $this->request('POST', '/search/metadata', ['body' => $body]),
+                    self::RECENT_FALLBACK_CURSOR_PREFIX
+                );
             }
         }
 
-        // Flat shape fallback (Immich v2–3.1, unknown version, numeric paging, or v3.x 400 fallback)
+        // Flat shape fallback (Immich v2–v3.x, unknown version, or numeric paging)
         $body = [
             'page'       => $position === null ? 1 : max(1, (int)$position),
             'size'       => $size,
@@ -1426,11 +1450,11 @@ class ImmichService {
      * @param array<string, mixed> $result
      * @return array{items: array, nextPage: ?string}
      */
-    private static function cursorSearchResponse(array $result): array {
+    private static function cursorSearchResponse(array $result, string $prefix = self::SEARCH_CURSOR_PREFIX): array {
         $next = $result['assets']['nextCursor'] ?? null;
         return [
             'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
-            'nextPage' => is_string($next) && $next !== '' ? self::SEARCH_CURSOR_PREFIX . $next : null,
+            'nextPage' => is_string($next) && $next !== '' ? $prefix . $next : null,
         ];
     }
 
@@ -2137,7 +2161,7 @@ class ImmichService {
             $countryVal = $country !== '' ? $country : null;
             $stateVal = $state !== '' ? $state : null;
 
-            $dedupeKey = ($countryVal ?? '') . "\0" . $city;
+            $dedupeKey = ($countryVal ?? '') . "\0" . ($stateVal ?? '') . "\0" . $city;
             if (!isset($cities[$dedupeKey])) {
                 $cities[$dedupeKey] = [
                     'id' => $id,

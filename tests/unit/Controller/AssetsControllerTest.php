@@ -1238,6 +1238,20 @@ class AssetsControllerTest extends TestCase {
 		$this->assertSame($expected, $response->getData());
 	}
 
+	public function testRecentlyAddedAcceptsFallbackOrderCursor(): void {
+		$this->searchParams(['page' => 'cf:bmV4dA', 'size' => '50']);
+		$expected = ['items' => [], 'nextPage' => null];
+		$this->immichService->expects($this->once())
+			->method('getRecentlyAdded')
+			->with('cf:bmV4dA', 50)
+			->willReturn($expected);
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($expected, $response->getData());
+	}
+
 	/**
 	 * @dataProvider invalidRecentlyAddedPaginationProvider
 	 */
@@ -1257,6 +1271,8 @@ class AssetsControllerTest extends TestCase {
 			'non-numeric page' => [['page' => 'abc']],
 			'empty cursor' => [['page' => 'c:']],
 			'invalid cursor chars' => [['page' => 'c:bad!cursor']],
+			'empty fallback cursor' => [['page' => 'cf:']],
+			'invalid fallback cursor chars' => [['page' => 'cf:bad!cursor']],
 			'zero size' => [['size' => '0']],
 			'oversized page size' => [['size' => '251']],
 			'non-numeric size' => [['size' => 'many']],

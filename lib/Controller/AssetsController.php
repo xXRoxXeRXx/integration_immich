@@ -485,14 +485,19 @@ class AssetsController extends Controller {
      * When $strict is true, non-cursor values must be empty (defaults to 1) or
      * a positive integer string; otherwise non-cursor values clamp to >= 1.
      */
-    private function parsePageParam(bool $strict = false): int|string|JSONResponse {
+    private function parsePageParam(bool $strict = false, bool $allowFallbackCursor = false): int|string|JSONResponse {
         $raw = (string)$this->request->getParam('page', '1');
         $pageParam = $strict ? trim($raw) : $raw;
-        if (str_starts_with($pageParam, ImmichService::SEARCH_CURSOR_PREFIX)) {
-            if (!preg_match('/^[A-Za-z0-9_-]{1,2048}$/', substr($pageParam, strlen(ImmichService::SEARCH_CURSOR_PREFIX)))) {
-                return new JSONResponse(['error' => 'Invalid page'], Http::STATUS_BAD_REQUEST);
+        $prefixes = $allowFallbackCursor
+            ? [ImmichService::RECENT_FALLBACK_CURSOR_PREFIX, ImmichService::SEARCH_CURSOR_PREFIX]
+            : [ImmichService::SEARCH_CURSOR_PREFIX];
+        foreach ($prefixes as $prefix) {
+            if (str_starts_with($pageParam, $prefix)) {
+                if (!preg_match('/^[A-Za-z0-9_-]{1,2048}$/', substr($pageParam, strlen($prefix)))) {
+                    return new JSONResponse(['error' => 'Invalid page'], Http::STATUS_BAD_REQUEST);
+                }
+                return $pageParam;
             }
-            return $pageParam;
         }
         if (!$strict) {
             return max(1, (int)$pageParam);
@@ -772,7 +777,7 @@ class AssetsController extends Controller {
             );
         }
 
-        $page = $this->parsePageParam(strict: true);
+        $page = $this->parsePageParam(strict: true, allowFallbackCursor: true);
         if ($page instanceof JSONResponse) {
             return $page;
         }

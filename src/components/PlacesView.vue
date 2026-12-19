@@ -50,10 +50,10 @@
 					<h2 class="places-view__section-title">{{ group.country }}</h2>
 					<div class="places-view__grid">
 						<button v-for="place in group.items"
-							:key="`${group.key}-${place.city}-${place.id}`"
+							:key="`${group.key}-${place.state || ''}-${place.city}-${place.id}`"
 							type="button"
 							class="places-view__item"
-							@click="openCity(place.city)">
+							@click="openCity(place)">
 							<img :src="getThumbnailUrl(place.id)"
 								:alt="place.city"
 								loading="lazy"
@@ -84,8 +84,11 @@ const loading = ref(true)
 const error = ref(null)
 const searchQuery = ref('')
 
-function openCity(city) {
-	router.push({ name: 'search', query: { city } })
+function openCity(place) {
+	const query = { city: place.city }
+	if (place.country) query.country = place.country
+	if (place.state) query.state = place.state
+	router.push({ name: 'search', query })
 }
 
 const filteredPlaces = computed(() => {

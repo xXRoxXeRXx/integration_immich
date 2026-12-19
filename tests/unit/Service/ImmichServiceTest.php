@@ -2054,6 +2054,8 @@ class ImmichServiceTest extends TestCase {
 				['id' => 'm2', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
 				['id' => 'm3', 'city' => 'Zurich', 'state' => null, 'country' => null],
 				['id' => 'm4', 'city' => null, 'country' => 'Germany'],
+				['id' => 'm5', 'city' => 'Paris', 'state' => 'Texas', 'country' => 'United States'],
+				['id' => 'm6', 'city' => 'Paris', 'state' => 'Illinois', 'country' => 'United States'],
 			]));
 		});
 
@@ -2067,6 +2069,8 @@ class ImmichServiceTest extends TestCase {
 		$this->assertSame([
 			['id' => 'm1', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
 			['id' => 'm3', 'city' => 'Zurich', 'state' => null, 'country' => null],
+			['id' => 'm5', 'city' => 'Paris', 'state' => 'Texas', 'country' => 'United States'],
+			['id' => 'm6', 'city' => 'Paris', 'state' => 'Illinois', 'country' => 'United States'],
 		], $result);
 	}
 
@@ -2108,7 +2112,7 @@ class ImmichServiceTest extends TestCase {
 		], $requests[1][1]);
 	}
 
-	public function testRecentlyAddedOnImmich4FallsBackToFileCreatedAtOn400(): void {
+	public function testRecentlyAddedOnImmich4FallsBackToFileCreatedAtOn400AndReusesOrderOnNextPage(): void {
 		$requests = [];
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->method('get')->willReturn($this->okResponse('{"major":4,"minor":0,"patch":0}'));
@@ -2122,41 +2126,58 @@ class ImmichServiceTest extends TestCase {
 				$bad->method('getBody')->willReturn('{"message":"Unsupported orderBy field"}');
 				return $bad;
 			}
-			return $this->okResponse('{"assets":{"items":[{"id":"a1"}],"nextCursor":"bmV4dA"}}');
+			if ($attempt === 2) {
+				return $this->okResponse('{"assets":{"items":[{"id":"a1"}],"nextCursor":"bmV4dA"}}');
+			}
+			return $this->okResponse('{"assets":{"items":[{"id":"a2"}],"nextCursor":null}}');
 		});
 
-		$result = $this->serviceWithClient($client)->getRecentlyAdded(1, 100);
+		$service = $this->serviceWithClient($client);
+		$first = $service->getRecentlyAdded(1, 100);
+		$second = $service->getRecentlyAdded($first['nextPage'], 100);
 
-		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => 'c:bmV4dA'], $result);
-		$this->assertCount(2, $requests);
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => 'cf:bmV4dA'], $first);
+		$this->assertSame(['items' => [['id' => 'a2']], 'nextPage' => null], $second);
+		$this->assertCount(3, $requests);
 		$this->assertSame('createdAt', $requests[0][1]['orderBy']['field']);
 		$this->assertSame('fileCreatedAt', $requests[1][1]['orderBy']['field']);
+		$this->assertSame('fileCreatedAt', $requests[2][1]['orderBy']['field']);
+		$this->assertSame('bmV4dA', $requests[2][1]['cursor']);
 	}
 
-	public function testRecentlyAddedOnImmich32FallsBackToFlatShapeOn400(): void {
-		$requests = [];
+	public function testRecentlyAddedDoesNotSwitchOrderByWhenCursorRequestReturns400(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
-		$client->method('get')->willReturn($this->okResponse('{"major":3,"minor":2,"patch":0}'));
-		$attempt = 0;
-		$client->method('post')->willReturnCallback(function (string $url, array $options) use (&$requests, &$attempt) {
-			$requests[] = [$url, json_decode($options['body'], true)];
-			$attempt++;
-			if ($attempt === 1) {
-				$bad = $this->createMock(\OCP\Http\Client\IResponse::class);
-				$bad->method('getStatusCode')->willReturn(400);
-				$bad->method('getBody')->willReturn('{"message":"Bad Request"}');
-				return $bad;
-			}
-			return $this->okResponse('{"assets":{"items":[{"id":"a1"}],"nextPage":"2"}}');
-		});
+		$client->method('get')->willReturn($this->okResponse('{"major":4,"minor":0,"patch":0}'));
+		$bad = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$bad->method('getStatusCode')->willReturn(400);
+		$bad->method('getBody')->willReturn('{"message":"Expired cursor"}');
+		$client->expects($this->once())->method('post')->willReturn($bad);
 
-		$result = $this->serviceWithClient($client)->getRecentlyAdded(1, 100);
+		$this->expectException(ImmichHttpException::class);
+		$this->serviceWithClient($client)->getRecentlyAdded('c:ZXhwaXJlZA', 100);
+	}
 
-		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => '2'], $result);
+	public function testRecentlyAddedOnImmich32UsesFlatShapeAndNumericPaging(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"a1"}],"nextPage":"2"}}',
+			'{"assets":{"items":[{"id":"a2"}],"nextPage":null}}',
+		], $requests, '{"major":3,"minor":2,"patch":0}'));
+
+		$first = $service->getRecentlyAdded(1, 100);
+		$second = $service->getRecentlyAdded($first['nextPage'], 100);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => '2'], $first);
+		$this->assertSame(['items' => [['id' => 'a2']], 'nextPage' => null], $second);
 		$this->assertCount(2, $requests);
-		$this->assertSame('createdAt', $requests[0][1]['orderBy']['field']);
 		$this->assertEquals([
 			'page' => 1,
+			'size' => 100,
+			'visibility' => 'timeline',
+			'order' => 'desc',
+		], $requests[0][1]);
+		$this->assertEquals([
+			'page' => 2,
 			'size' => 100,
 			'visibility' => 'timeline',
 			'order' => 'desc',

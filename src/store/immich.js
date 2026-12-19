@@ -600,6 +600,7 @@ export const useImmichStore = defineStore('immich', {
 				this.memoriesDay = date
 			} catch (e) {
 				this.memories = []
+				this.memoriesDay = null
 				throw e
 			}
 		},

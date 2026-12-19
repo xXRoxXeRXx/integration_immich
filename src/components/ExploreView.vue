@@ -65,7 +65,7 @@
 						:key="`${place.value}-${place.data.id}`"
 						type="button"
 						class="explore-view__place"
-						@click="openCity(place.value)">
+						@click="openCity(place)">
 						<img :src="getThumbnailUrl(place.data.id)"
 							:alt="place.value"
 							loading="lazy"
@@ -133,7 +133,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
-import { getPersonThumbnailUrl, getThumbnailUrl } from '../services/api.js'
+import { getPersonThumbnailUrl, getRecentlyAdded, getThumbnailUrl } from '../services/api.js'
 import { memoryDay, memoryTitle } from '../services/memories.js'
 import { formatDay } from '../services/searchDates.js'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
@@ -150,14 +150,17 @@ const PLACES_FALLBACK = 6
 const RECENT_ITEM_WIDTH = 140
 const RECENT_GAP = 8
 const RECENT_FALLBACK = 8
+const RECENT_FALLBACK_FETCH_SIZE = 24
 
 const store = useImmichStore()
 const router = useRouter()
 
 const containerRef = ref(null)
 const containerWidth = ref(0)
+const fallbackRecentAssets = ref([])
 const requestStates = ref({
 	explore: { settled: false, error: null },
+	recent: { settled: true, error: null },
 	people: { settled: false, error: null },
 	memories: { settled: false, error: null },
 })
@@ -192,7 +195,7 @@ function itemTimestamp(item) {
 	return Number.isNaN(parsed) ? 0 : parsed
 }
 
-const recentAssets = computed(() => {
+const exploreRecentAssets = computed(() => {
 	const section = store.exploreData.find(s => s.fieldName === 'createdAt')
 	if (!section || !Array.isArray(section.items)) return []
 	return [...section.items]
@@ -203,6 +206,9 @@ const recentAssets = computed(() => {
 			isImage: item.data.isImage ?? (item.data.type !== 'VIDEO'),
 		}))
 })
+const recentAssets = computed(() => (
+	exploreRecentAssets.value.length > 0 ? exploreRecentAssets.value : fallbackRecentAssets.value
+))
 const displayedRecentAssets = computed(() => recentAssets.value.slice(0, recentRowCount.value))
 
 const hasAnyContent = computed(() =>
@@ -213,19 +219,24 @@ const hasAnyContent = computed(() =>
 )
 
 const allSettled = computed(() => Object.values(requestStates.value).every(r => r.settled))
-const allFailed = computed(() => allSettled.value && Object.values(requestStates.value).every(r => r.error !== null))
 const loading = computed(() => !allSettled.value && !hasAnyContent.value)
 const error = computed(() => {
-	if (!allFailed.value) return null
+	if (!allSettled.value || hasAnyContent.value) return null
 	const reason = requestStates.value.explore.error
+		|| requestStates.value.recent.error
+		|| requestStates.value.people.error
+		|| requestStates.value.memories.error
+	if (!reason) return null
 	return reason?.response?.data?.error || reason?.message || t('integration_immich', 'Could not load explore data')
 })
 
-function runRequest(key, promise) {
+function runRequest(key, promise, onSuccess = null) {
+	requestStates.value[key] = { settled: false, error: null }
 	promise.then(
-		() => {
+		result => {
 			if (!active) return
 			requestStates.value[key] = { settled: true, error: null }
+			onSuccess?.(result)
 		},
 		err => {
 			if (!active) return
@@ -238,8 +249,12 @@ function openPerson(id) {
 	router.push({ name: 'person-detail', params: { id } })
 }
 
-function openCity(city) {
-	router.push({ name: 'search', query: { city } })
+function openCity(place) {
+	const query = { city: place.value }
+	const exif = place.data?.exifInfo
+	if (exif?.country) query.country = exif.country
+	if (exif?.state) query.state = exif.state
+	router.push({ name: 'search', query })
 }
 
 function openMemory(memory) {
@@ -259,7 +274,18 @@ onMounted(() => {
 		resizeObserver.observe(containerRef.value)
 	}
 
-	runRequest('explore', store.fetchExplore())
+	runRequest('explore', store.fetchExplore(), () => {
+		if (exploreRecentAssets.value.length > 0) return
+		runRequest('recent', getRecentlyAdded(1, RECENT_FALLBACK_FETCH_SIZE), response => {
+			const items = Array.isArray(response?.data?.items) ? response.data.items : []
+			fallbackRecentAssets.value = items
+				.filter(item => item?.id)
+				.map(item => ({
+					...item,
+					isImage: item.isImage ?? (item.type !== 'VIDEO'),
+				}))
+		})
+	})
 	runRequest('people', store.fetchPeople({ silent: true }))
 	runRequest('memories', store.fetchMemories(formatDay(new Date())))
 })

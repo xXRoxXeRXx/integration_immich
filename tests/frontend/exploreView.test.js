@@ -12,6 +12,7 @@ const apiMocks = vi.hoisted(() => ({
 	getExplore: vi.fn(),
 	getPeople: vi.fn(),
 	getMemories: vi.fn(),
+	getRecentlyAdded: vi.fn(),
 	getThumbnailUrl: id => `/thumb/${id}`,
 	getPersonThumbnailUrl: id => `/person-thumb/${id}`,
 }))
@@ -75,6 +76,8 @@ beforeEach(() => {
 	apiMocks.getExplore.mockReset()
 	apiMocks.getPeople.mockReset()
 	apiMocks.getMemories.mockReset()
+	apiMocks.getRecentlyAdded.mockReset()
+	apiMocks.getRecentlyAdded.mockResolvedValue({ data: { items: [], nextPage: null } })
 })
 
 afterEach(() => {
@@ -227,7 +230,7 @@ describe('ExploreView', () => {
 		})
 		apiMocks.getExplore.mockResolvedValue({
 			data: [
-				{ fieldName: 'exifInfo.city', items: [{ value: 'Hamburg', data: { id: 'city-1' } }] },
+				{ fieldName: 'exifInfo.city', items: [{ value: 'Hamburg', data: { id: 'city-1', exifInfo: { country: 'Germany', state: 'Hamburg' } } }] },
 				{
 					fieldName: 'createdAt',
 					items: [
@@ -259,11 +262,11 @@ describe('ExploreView', () => {
 		expect(router.currentRoute.value.name).toBe('person-detail')
 		expect(router.currentRoute.value.params).toEqual({ id: 'person-42' })
 
-		// Click place -> /search?city=Hamburg
+		// Click place -> /search?city=Hamburg&country=Germany&state=Hamburg
 		await sections[1].find('button').trigger('click')
 		await flushPromises()
 		expect(router.currentRoute.value.name).toBe('search')
-		expect(router.currentRoute.value.query).toEqual({ city: 'Hamburg' })
+		expect(router.currentRoute.value.query).toEqual({ city: 'Hamburg', country: 'Germany', state: 'Hamburg' })
 
 		// Click memory -> Lightbox with memory assets at index 0
 		await sections[2].find('button').trigger('click')
@@ -383,5 +386,75 @@ describe('ExploreView', () => {
 		await flushPromises()
 
 		expect(wrapper.findAll('section').map(s => s.find('h2').text())).toEqual(['People', 'Places', 'Memories'])
+	})
+
+	it('falls back to getRecentlyAdded when /search/explore omits the createdAt section', async () => {
+		apiMocks.getPeople.mockResolvedValue({ data: [] })
+		apiMocks.getMemories.mockResolvedValue({ data: [] })
+		apiMocks.getExplore.mockResolvedValue({
+			data: [
+				{ fieldName: 'exifInfo.city', items: [{ value: 'Berlin', data: { id: 'c1' } }] },
+			],
+		})
+		apiMocks.getRecentlyAdded.mockResolvedValue({
+			data: {
+				items: [
+					{ id: 'rec-1', type: 'IMAGE', originalFileName: 'one.jpg' },
+					{ id: 'rec-2', type: 'VIDEO', originalFileName: 'two.mp4' },
+				],
+				nextPage: '2',
+			},
+		})
+
+		const { wrapper, store } = await mountExploreView()
+
+		expect(apiMocks.getRecentlyAdded).toHaveBeenCalledWith(1, 24)
+		const sections = wrapper.findAll('section')
+		expect(sections.map(s => s.find('h2').text())).toEqual(['Places', 'Recently added'])
+		expect(sections[1].findAll('button img').map(img => img.attributes('src'))).toEqual(['/thumb/rec-1', '/thumb/rec-2'])
+
+		await sections[1].findAll('button')[1].trigger('click')
+		expect(store.lightbox.visible).toBe(true)
+		expect(store.lightbox.currentIndex).toBe(1)
+		expect(store.lightbox.assets.map(a => a.id)).toEqual(['rec-1', 'rec-2'])
+		expect(store.lightbox.assets[1].isImage).toBe(false)
+	})
+
+	it('shows the explore error instead of Nothing to explore when explore fails and other sections are empty', async () => {
+		apiMocks.getExplore.mockRejectedValue({ response: { data: { error: 'Explore 500' } } })
+		apiMocks.getPeople.mockResolvedValue({ data: [] })
+		apiMocks.getMemories.mockResolvedValue({ data: [] })
+
+		const { wrapper } = await mountExploreView()
+
+		expect(wrapper.findAll('section')).toHaveLength(0)
+		expect(wrapper.find('.nc-empty').text()).toContain('Error|Explore 500')
+	})
+
+	it('resets memoriesDay on fetchMemories failure so ensureMemories retries later', async () => {
+		const pinia = createPinia()
+		setActivePinia(pinia)
+		const store = useImmichStore()
+
+		apiMocks.getMemories.mockResolvedValueOnce({
+			data: [{ id: 'm1', assets: [{ id: 'a1', type: 'IMAGE' }] }],
+		})
+		await store.ensureMemories('2026-12-20')
+		expect(store.memoriesDay).toBe('2026-12-20')
+		expect(store.memories).toHaveLength(1)
+
+		// Transient failure during Explore visit
+		apiMocks.getMemories.mockRejectedValueOnce(new Error('Network blip'))
+		await expect(store.fetchMemories('2026-12-20')).rejects.toThrow('Network blip')
+		expect(store.memories).toEqual([])
+		expect(store.memoriesDay).toBeNull()
+
+		// Returning to timeline: ensureMemories retries and restores memories
+		apiMocks.getMemories.mockResolvedValueOnce({
+			data: [{ id: 'm1', assets: [{ id: 'a1', type: 'IMAGE' }] }],
+		})
+		await store.ensureMemories('2026-12-20')
+		expect(store.memories).toHaveLength(1)
+		expect(store.memoriesDay).toBe('2026-12-20')
 	})
 })
