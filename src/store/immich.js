@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getRecentlyAdded, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
+import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchSmart, getExplore, getRecentlyAdded, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
 import { preloadImages } from '../services/preloadImages.js'
 import { appStorage } from '../services/storage.js'
 
@@ -79,14 +79,10 @@ export const useImmichStore = defineStore('immich', {
 		albumDetailRequestGeneration: 0,
 		// Map
 		mapMarkers: [],
-		// Place detail — full asset objects (with width/height) from metadata search
-		placeAssets: [],
 		// Memories of the day, each with its assets
 		memories: [],
 		// The day they were loaded for (YYYY-MM-DD)
 		memoriesDay: null,
-		currentPlaceField: null,
-		currentPlaceValue: null,
 		// Smart (free-text) search — full asset objects, ranked by similarity
 		searchAssets: [],
 		searchQuery: '',
@@ -608,27 +604,6 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
-		// ---- Place detail ----
-
-		async fetchPlaceAssets(field, value) {
-			this.loading = true
-			this.error = null
-			this.currentPlaceField = field
-			this.currentPlaceValue = value
-			this.placeAssets = []
-			try {
-				const response = await searchByLocation(field, value)
-				this.placeAssets = Array.isArray(response.data) ? response.data : []
-			} catch (e) {
-				const isTimeout = e.code === 'ECONNABORTED' || e.message?.includes('timeout')
-				this.error = isTimeout
-					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
-					: (e.response?.data?.error || e.message)
-			} finally {
-				this.loading = false
-			}
-		},
-
 		// ---- Smart search ----
 
 		/**
@@ -870,9 +845,6 @@ export const useImmichStore = defineStore('immich', {
 				}
 			}
 
-			// Remove from place assets
-			this.placeAssets = this.placeAssets.filter(a => a.id !== assetId)
-
 			// Remove from memories, and those left empty with it
 			this.memories = this.memories
 				.map(memory => ({ ...memory, assets: memory.assets.filter(a => a.id !== assetId) }))
@@ -1012,8 +984,6 @@ export const useImmichStore = defineStore('immich', {
 			if (this.currentAlbum?.assets) {
 				patchList(this.currentAlbum.assets)
 			}
-			// Place detail
-			patchList(this.placeAssets)
 			// Memories
 			this.memories.forEach(memory => patchList(memory.assets))
 			// Search results
@@ -1075,8 +1045,6 @@ export const useImmichStore = defineStore('immich', {
 			if (state.currentAlbum?.assets) {
 				for (const a of state.currentAlbum.assets) map[a.id] = a
 			}
-			// Place detail
-			for (const a of state.placeAssets) map[a.id] = a
 			// Memories
 			for (const memory of state.memories) {
 				for (const a of memory.assets) map[a.id] = a

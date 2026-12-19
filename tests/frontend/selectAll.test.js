@@ -167,7 +167,7 @@ describe('toolbar Select entry button visibility', () => {
 		expect(wrapper.find('.view-toolbar__select-btn').exists()).toBe(false)
 	})
 
-	it.each(['timeline', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'place-detail', 'partner-detail', 'memories'])(
+	it.each(['timeline', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'partner-detail', 'memories'])(
 		'shows Select in %s view',
 		(routeName) => {
 			route.name = routeName
@@ -312,28 +312,6 @@ describe('Select all / Deselect all across non-bucketed views', () => {
 
 		await findSelectAllButton().trigger('click')
 		expect([...store.selectedAssetIds]).toEqual(['a1', 'a2', 'a3'])
-		expect(findSelectAllButton().text().trim()).toBe('Deselect all')
-
-		await findSelectAllButton().trigger('click')
-		expect(store.selectedAssetIds.size).toBe(0)
-		expect(findSelectAllButton().text().trim()).toBe('Select all')
-	})
-
-	it('selects all assets in Place detail and toggles to Deselect all', async () => {
-		const store = useImmichStore()
-		route.name = 'place-detail'
-		route.params = { field: 'city', value: 'Berlin' }
-		route.fullPath = '/explore/city/Berlin'
-		store.currentUserId = 'me'
-		store.placeAssets = [
-			{ id: 'p1', ownerId: 'me' },
-			{ id: 'p2', ownerId: 'me' },
-		]
-		store.enterSelectionMode()
-		mountApp()
-
-		await findSelectAllButton().trigger('click')
-		expect([...store.selectedAssetIds]).toEqual(['p1', 'p2'])
 		expect(findSelectAllButton().text().trim()).toBe('Deselect all')
 
 		await findSelectAllButton().trigger('click')
