@@ -447,7 +447,15 @@ OC.L10N.register(
     "Shared media": "Gedeelde media",
     "Photo": "Foto",
     "Video": "Video",
-    "_{count} shared photo_::_{count} shared photos_": ["{count} gedeelde foto","{count} gedeelde foto's"]
+    "_{count} shared photo_::_{count} shared photos_": ["{count} gedeelde foto","{count} gedeelde foto's"],
+    "Places": "Plaatsen",
+    "No places": "Geen plaatsen",
+    "Immich has not recognized any places yet.": "Immich heeft nog geen plaatsen herkend.",
+    "Search places": "Plaatsen zoeken",
+    "Filter by city or country …": "Filteren op stad of land …",
+    "No matching places": "Geen overeenkomende plaatsen",
+    "Try a different city or country name.": "Probeer een andere stad of landsnaam.",
+    "Could not load places": "Kan plaatsen niet laden"
   },
   "nplurals=2; plural=(n != 1);"
 );

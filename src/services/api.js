@@ -208,6 +208,10 @@ export function getSearchPlaces() {
 	return axios.get(`${baseUrl}/search/places`)
 }
 
+export function getPlaces() {
+	return axios.get(`${baseUrl}/places`)
+}
+
 export function getExplore() {
 	return axios.get(`${baseUrl}/explore`)
 }

@@ -2000,4 +2000,83 @@ class ImmichServiceTest extends TestCase {
 			'https://photos.example.com/api/albums/' . $albumId . '/user/me',
 		], $deleteUrls);
 	}
+
+	public function testGetCitiesUsesSearchCitiesEndpointAndNormalizesEntries(): void {
+		$urls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url) use (&$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
+			return $this->okResponse(json_encode([
+				['id' => 'a1', 'exifInfo' => ['city' => 'Berlin', 'state' => 'Berlin', 'country' => 'Germany']],
+				['id' => 'a2', 'exifInfo' => ['city' => 'Berlin', 'state' => 'Berlin', 'country' => 'Germany']],
+				['id' => 'a3', 'exifInfo' => ['city' => 'Paris', 'state' => null, 'country' => 'France']],
+				['id' => 'a4', 'exifInfo' => ['city' => 'Reykjavik', 'country' => '']],
+				['id' => 'a5', 'exifInfo' => ['city' => '', 'country' => 'Germany']],
+				['exifInfo' => ['city' => 'MissingId', 'country' => 'Germany']],
+			]));
+		});
+
+		$service = $this->serviceWithClient($client);
+		$result = $service->getCities();
+
+		$this->assertSame(['https://photos.example.com/api/search/cities'], $urls);
+		$this->assertSame([
+			['id' => 'a1', 'city' => 'Berlin', 'state' => 'Berlin', 'country' => 'Germany'],
+			['id' => 'a3', 'city' => 'Paris', 'state' => null, 'country' => 'France'],
+			['id' => 'a4', 'city' => 'Reykjavik', 'state' => null, 'country' => null],
+		], $result);
+	}
+
+	public function testGetCitiesReturnsEmptyWithoutFallbackWhenSearchCitiesIsEmpty(): void {
+		$urls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url) use (&$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
+			return $this->okResponse('[]');
+		});
+
+		$service = $this->serviceWithClient($client);
+
+		$this->assertSame([], $service->getCities());
+		$this->assertSame(['https://photos.example.com/api/search/cities'], $urls);
+	}
+
+	public function testGetCitiesFallsBackToMapMarkersWhenSearchCitiesFails(): void {
+		$calls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use (&$calls): \OCP\Http\Client\IResponse {
+			$calls[] = [$url, $options['query'] ?? []];
+			if (str_ends_with($url, '/api/search/cities')) {
+				throw new \RuntimeException('Not Found', 404);
+			}
+			return $this->okResponse(json_encode([
+				['id' => 'm1', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
+				['id' => 'm2', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
+				['id' => 'm3', 'city' => 'Zurich', 'state' => null, 'country' => null],
+				['id' => 'm4', 'city' => null, 'country' => 'Germany'],
+			]));
+		});
+
+		$service = $this->serviceWithClient($client);
+		$result = $service->getCities();
+
+		$this->assertSame([
+			['https://photos.example.com/api/search/cities', []],
+			['https://photos.example.com/api/map/markers', ['isArchived' => 'false']],
+		], $calls);
+		$this->assertSame([
+			['id' => 'm1', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
+			['id' => 'm3', 'city' => 'Zurich', 'state' => null, 'country' => null],
+		], $result);
+	}
+
+	public function testGetCitiesPropagatesErrorWhenFallbackAlsoFails(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willThrowException(new \RuntimeException('Immich unavailable'));
+
+		$service = $this->serviceWithClient($client);
+
+		$this->expectException(\RuntimeException::class);
+		$service->getCities();
+	}
 }
