@@ -451,16 +451,24 @@ export const useImmichStore = defineStore('immich', {
 
 		// ---- People list ----
 
-		async fetchPeople() {
-			this.loading = true
-			this.error = null
+		async fetchPeople({ silent = false } = {}) {
+			if (!silent) {
+				this.loading = true
+				this.error = null
+			}
 			try {
 				const response = await getPeople()
 				this.people = Array.isArray(response.data) ? response.data : []
 			} catch (e) {
+				if (silent) {
+					this.people = []
+					throw e
+				}
 				this.error = e.response?.data?.error || e.message
 			} finally {
-				this.loading = false
+				if (!silent) {
+					this.loading = false
+				}
 			}
 		},
 
@@ -584,11 +592,16 @@ export const useImmichStore = defineStore('immich', {
 		// ---- Memories ----
 
 		async fetchMemories(date) {
-			const response = await getMemories(date)
-			this.memories = (Array.isArray(response.data) ? response.data : [])
-				.filter(memory => memory.assets?.length > 0)
-				.map(memory => ({ ...memory, assets: memory.assets.map(withIsImage) }))
-			this.memoriesDay = date
+			try {
+				const response = await getMemories(date)
+				this.memories = (Array.isArray(response.data) ? response.data : [])
+					.filter(memory => memory.assets?.length > 0)
+					.map(memory => ({ ...memory, assets: memory.assets.map(withIsImage) }))
+				this.memoriesDay = date
+			} catch (e) {
+				this.memories = []
+				throw e
+			}
 		},
 
 		// For the strip above the timeline: loads the memories once per day. A failure only
@@ -682,15 +695,12 @@ export const useImmichStore = defineStore('immich', {
 		// ---- Explore ----
 
 		async fetchExplore() {
-			this.loading = true
-			this.error = null
 			try {
 				const response = await getExplore()
 				this.exploreData = Array.isArray(response.data) ? response.data : []
 			} catch (e) {
-				this.error = e.response?.data?.error || e.message
-			} finally {
-				this.loading = false
+				this.exploreData = []
+				throw e
 			}
 		},
 

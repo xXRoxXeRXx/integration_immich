@@ -1385,12 +1385,9 @@ class ImmichService {
                 $body['cursor'] = $cursor;
             }
             try {
-                $result = $this->request('POST', '/search/metadata', ['body' => $body]);
-                $next = $result['assets']['nextCursor'] ?? null;
-                return [
-                    'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
-                    'nextPage' => is_string($next) && $next !== '' ? self::SEARCH_CURSOR_PREFIX . $next : null,
-                ];
+                return self::cursorSearchResponse(
+                    $this->request('POST', '/search/metadata', ['body' => $body])
+                );
             } catch (ImmichHttpException $e) {
                 if ($e->getStatus() !== 400) {
                     throw $e;
@@ -1400,12 +1397,9 @@ class ImmichService {
                 // filter shape; on v3.x page 1 fall back to the flat shape.
                 if ($cursor !== null || $this->serverPrefersSearchFilter()) {
                     $body['orderBy'] = ['field' => 'fileCreatedAt', 'direction' => 'desc'];
-                    $result = $this->request('POST', '/search/metadata', ['body' => $body]);
-                    $next = $result['assets']['nextCursor'] ?? null;
-                    return [
-                        'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
-                        'nextPage' => is_string($next) && $next !== '' ? self::SEARCH_CURSOR_PREFIX . $next : null,
-                    ];
+                    return self::cursorSearchResponse(
+                        $this->request('POST', '/search/metadata', ['body' => $body])
+                    );
                 }
             }
         }
@@ -1422,6 +1416,21 @@ class ImmichService {
         return [
             'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
             'nextPage' => $next === null ? null : (string)$next,
+        ];
+    }
+
+    /**
+     * Normalize a cursor-paged `/search/metadata` response into the
+     * `{items, nextPage}` shape returned by paginated search endpoints.
+     *
+     * @param array<string, mixed> $result
+     * @return array{items: array, nextPage: ?string}
+     */
+    private static function cursorSearchResponse(array $result): array {
+        $next = $result['assets']['nextCursor'] ?? null;
+        return [
+            'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
+            'nextPage' => is_string($next) && $next !== '' ? self::SEARCH_CURSOR_PREFIX . $next : null,
         ];
     }
 

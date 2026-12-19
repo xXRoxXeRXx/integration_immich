@@ -338,4 +338,50 @@ describe('ExploreView', () => {
 			globalThis.ResizeObserver = originalResizeObserver
 		}
 	})
+
+	it('renders fast sections progressively while slower requests are still pending', async () => {
+		let resolveExplore
+		let resolvePeople
+		let resolveMemories
+		apiMocks.getExplore.mockReturnValue(new Promise(resolve => { resolveExplore = resolve }))
+		apiMocks.getPeople.mockReturnValue(new Promise(resolve => { resolvePeople = resolve }))
+		apiMocks.getMemories.mockReturnValue(new Promise(resolve => { resolveMemories = resolve }))
+
+		const pinia = createPinia()
+		setActivePinia(pinia)
+		const router = makeRouter()
+		await router.push('/explore')
+		await router.isReady()
+		wrapper = mount(ExploreView, {
+			global: { plugins: [pinia, router] },
+		})
+
+		// Initially all three are pending -> loading spinner, no empty/error state
+		expect(wrapper.find('.nc-loading').exists()).toBe(true)
+		expect(wrapper.find('.nc-empty').exists()).toBe(false)
+
+		// People resolves first -> spinner clears and People renders immediately while Explore & Memories are still pending
+		resolvePeople({ data: [{ id: 'p1', name: 'Alice', isHidden: false }] })
+		await flushPromises()
+
+		expect(wrapper.find('.nc-loading').exists()).toBe(false)
+		expect(wrapper.find('.nc-empty').exists()).toBe(false)
+		expect(wrapper.findAll('section').map(s => s.find('h2').text())).toEqual(['People'])
+
+		// Explore resolves next -> Places appears alongside People while Memories is still pending
+		resolveExplore({
+			data: [{ fieldName: 'exifInfo.city', items: [{ value: 'Berlin', data: { id: 'c1' } }] }],
+		})
+		await flushPromises()
+
+		expect(wrapper.findAll('section').map(s => s.find('h2').text())).toEqual(['People', 'Places'])
+
+		// Memories finally resolves
+		resolveMemories({
+			data: [{ id: 'm1', type: 'on_this_day', memoryAt: '2021-12-19T00:00:00.000Z', data: { year: 2021 }, assets: [{ id: 'ma1', type: 'IMAGE' }] }],
+		})
+		await flushPromises()
+
+		expect(wrapper.findAll('section').map(s => s.find('h2').text())).toEqual(['People', 'Places', 'Memories'])
+	})
 })

@@ -133,7 +133,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
-import { getExplore, getPeople, getPersonThumbnailUrl, getThumbnailUrl } from '../services/api.js'
+import { getPersonThumbnailUrl, getThumbnailUrl } from '../services/api.js'
 import { memoryDay, memoryTitle } from '../services/memories.js'
 import { formatDay } from '../services/searchDates.js'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
@@ -156,10 +156,14 @@ const router = useRouter()
 
 const containerRef = ref(null)
 const containerWidth = ref(0)
-const loading = ref(true)
-const error = ref(null)
+const requestStates = ref({
+	explore: { settled: false, error: null },
+	people: { settled: false, error: null },
+	memories: { settled: false, error: null },
+})
 
 let resizeObserver = null
+let active = true
 
 function calcRowCount(width, itemWidth, gap, fallback) {
 	if (!width || width <= 0) return fallback
@@ -208,6 +212,28 @@ const hasAnyContent = computed(() =>
 	|| displayedRecentAssets.value.length > 0,
 )
 
+const allSettled = computed(() => Object.values(requestStates.value).every(r => r.settled))
+const allFailed = computed(() => allSettled.value && Object.values(requestStates.value).every(r => r.error !== null))
+const loading = computed(() => !allSettled.value && !hasAnyContent.value)
+const error = computed(() => {
+	if (!allFailed.value) return null
+	const reason = requestStates.value.explore.error
+	return reason?.response?.data?.error || reason?.message || t('integration_immich', 'Could not load explore data')
+})
+
+function runRequest(key, promise) {
+	promise.then(
+		() => {
+			if (!active) return
+			requestStates.value[key] = { settled: true, error: null }
+		},
+		err => {
+			if (!active) return
+			requestStates.value[key] = { settled: true, error: err }
+		},
+	)
+}
+
 function openPerson(id) {
 	router.push({ name: 'person-detail', params: { id } })
 }
@@ -224,7 +250,7 @@ function openRecent(index) {
 	store.openLightbox(recentAssets.value, index)
 }
 
-onMounted(async () => {
+onMounted(() => {
 	if (typeof ResizeObserver !== 'undefined' && containerRef.value) {
 		resizeObserver = new ResizeObserver(entries => {
 			const width = entries[0]?.contentRect?.width ?? 0
@@ -233,32 +259,13 @@ onMounted(async () => {
 		resizeObserver.observe(containerRef.value)
 	}
 
-	loading.value = true
-	error.value = null
-
-	const results = await Promise.allSettled([
-		getExplore().then(r => {
-			store.exploreData = Array.isArray(r.data) ? r.data : []
-		}),
-		getPeople().then(r => {
-			store.people = Array.isArray(r.data) ? r.data : []
-		}),
-		store.fetchMemories(formatDay(new Date())),
-	])
-
-	if (results[0].status === 'rejected') store.exploreData = []
-	if (results[1].status === 'rejected') store.people = []
-	if (results[2].status === 'rejected') store.memories = []
-
-	if (results.every(r => r.status === 'rejected')) {
-		const reason = results[0].reason
-		error.value = reason?.response?.data?.error || reason?.message || t('integration_immich', 'Could not load explore data')
-	}
-
-	loading.value = false
+	runRequest('explore', store.fetchExplore())
+	runRequest('people', store.fetchPeople({ silent: true }))
+	runRequest('memories', store.fetchMemories(formatDay(new Date())))
 })
 
 onBeforeUnmount(() => {
+	active = false
 	resizeObserver?.disconnect()
 	resizeObserver = null
 })
