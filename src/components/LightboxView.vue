@@ -41,6 +41,15 @@
 					<button
 						v-if="canOrganize"
 						class="ic-lb-btn"
+						:title="t('integration_immich', 'Share')"
+						:aria-label="t('integration_immich', 'Share')"
+						@click.stop="openShareDialog"
+					>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z" /></svg>
+					</button>
+					<button
+						v-if="canOrganize"
+						class="ic-lb-btn"
 						:class="{ 'ic-lb-btn--active': isFavorite }"
 						:title="isFavorite ? t('integration_immich', 'Remove from favorites') : t('integration_immich', 'Add to favorites')"
 						:disabled="togglingFavorite"
@@ -252,6 +261,12 @@
 				</NcButton>
 			</template>
 		</NcDialog>
+
+		<!-- Share dialog -->
+		<SharedLinkDialog v-if="showShareDialog && currentAsset"
+			type="INDIVIDUAL"
+			:asset-ids="[currentAsset.id]"
+			@close="showShareDialog = false" />
 		</div>
 	</Teleport>
 </template>
@@ -261,6 +276,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { useImmichStore } from '../store/immich.js'
 import { useRoute, useRouter } from 'vue-router'
 import { getPreviewUrl, getVideoUrl, getAssetInfo, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset } from '../services/api.js'
+import SharedLinkDialog from './SharedLinkDialog.vue'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { translate as t, getCanonicalLocale } from '@nextcloud/l10n'
 import { NcButton, NcDialog, NcLoadingIcon, NcListItem, NcTextField } from '@nextcloud/vue'
@@ -278,6 +294,14 @@ const deletingAsset = ref(false)
 const restoringAsset = ref(false)
 const showDeleteConfirm = ref(false)
 let pendingLbDeleteResolve = null
+const showShareDialog = ref(false)
+
+function openShareDialog() {
+	if (!canOrganize.value || !currentAsset.value) return
+	showInfo.value = false
+	showAlbumPanel.value = false
+	showShareDialog.value = true
+}
 const savingToNc = ref(false)
 const pickerOpen = ref(false)
 const showAlbumPanel = ref(false)
@@ -731,6 +755,7 @@ watch(creatingAlbum, (val) => {
 function close() {
 	showInfo.value = false
 	showAlbumPanel.value = false
+	showShareDialog.value = false
 	resetZoom()
 	store.closeLightbox()
 }
@@ -747,18 +772,19 @@ function findSimilar() {
 // Keyboard navigation via NC useHotKey (respects accessibility opt-out)
 useHotKey('Escape', () => {
 	if (!store.lightbox.visible) return
+	if (showShareDialog.value) { showShareDialog.value = false; return }
 	if (creatingAlbum.value) { creatingAlbum.value = false; return }
 	if (zoomLevel.value > 1) { resetZoom(); return }
 	close()
 }, { prevent: true, allowInModal: true })
 
 useHotKey('ArrowLeft', () => {
-	if (!store.lightbox.visible) return
+	if (!store.lightbox.visible || showShareDialog.value) return
 	navigate(-1)
 }, { prevent: true, allowInModal: true })
 
 useHotKey('ArrowRight', () => {
-	if (!store.lightbox.visible) return
+	if (!store.lightbox.visible || showShareDialog.value) return
 	navigate(1)
 }, { prevent: true, allowInModal: true })
 

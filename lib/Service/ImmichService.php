@@ -39,6 +39,18 @@ class ImmichService {
     /** Where an asset is shown: the timeline, the archive, or the Locked Folder (PIN). */
     public const VISIBILITIES = ['timeline', 'archive', 'locked'];
 
+    /** Allowed Immich shared-link types. */
+    public const SHARED_LINK_TYPES = ['ALBUM', 'INDIVIDUAL'];
+
+    /** Allowed URL slug characters for Immich shared links (/s/<slug>). */
+    public const SHARED_LINK_SLUG_PATTERN = '/^[a-zA-Z0-9_-]{1,100}$/';
+
+    /** Allowed member roles when sharing an album with another Immich user. */
+    public const ALBUM_USER_ROLES = ['viewer', 'editor'];
+
+    /** TTL (seconds) for caching Immich's externalDomain per server URL. */
+    private const EXTERNAL_DOMAIN_CACHE_TTL = 300;
+
     /** Max monthly buckets fetched in a single bulk person-assets request (~2 years). */
     private const MAX_PERSON_BUCKETS = 24;
 
@@ -706,6 +718,375 @@ class ImmichService {
 
     public function renameAlbum(string $albumId, string $albumName): array {
         return $this->request('PATCH', '/albums/' . $albumId, ['body' => ['albumName' => $albumName]]);
+    }
+
+    // ---- Sharing (public links & internal album users) ----
+
+    /**
+     * Resolves the public base URL used to build share links (/s/<slug> or /share/<key>).
+     * Prefers Immich's configured externalDomain (cached per server URL) and falls back
+     * to the configured server_url. Always validates http:// or https://.
+     */
+    public function getPublicBaseUrl(): string {
+        $externalDomain = $this->getExternalDomain();
+        if ($externalDomain !== '') {
+            return $externalDomain;
+        }
+        $fallback = $this->getServerUrl();
+        return self::isValidPublicBaseUrl($fallback) ? $fallback : '';
+    }
+
+    /**
+     * Reads Immich's configured externalDomain from GET /public/config (Immich 3.2+)
+     * with fallback to GET /server/config (Immich v2 and v3 < 3.2), cached per server URL.
+     */
+    private function getExternalDomain(): string {
+        $serverUrl = $this->getServerUrl();
+        if ($serverUrl === '') {
+            return '';
+        }
+
+        $cache = $this->cacheFactory->createLocal(Application::APP_ID);
+        $cacheKey = 'external_domain_' . md5($serverUrl);
+        $cached = $cache->get($cacheKey);
+        if (is_array($cached) && array_key_exists('url', $cached) && is_string($cached['url'])) {
+            return $cached['url'];
+        }
+
+        $rawDomain = null;
+        $fetched = false;
+
+        if ($this->serverSupportsPublicConfig()) {
+            try {
+                $config = $this->request('GET', '/public/config', ['anonymous' => true, 'timeout' => self::LOOKUP_TIMEOUT]);
+                $fetched = true;
+                if (array_key_exists('externalDomain', $config) && is_string($config['externalDomain'])) {
+                    $rawDomain = $config['externalDomain'];
+                } elseif (isset($config['server']) && is_array($config['server'])
+                    && array_key_exists('externalDomain', $config['server'])
+                    && is_string($config['server']['externalDomain'])) {
+                    $rawDomain = $config['server']['externalDomain'];
+                }
+            } catch (\Exception $e) {
+                $this->logger->info('Immich public config could not be read for externalDomain, falling back to /server/config: ' . $e->getMessage(), [
+                    'app' => Application::APP_ID,
+                ]);
+            }
+        }
+
+        if ($rawDomain === null) {
+            try {
+                $config = $this->request('GET', '/server/config', ['anonymous' => true, 'timeout' => self::LOOKUP_TIMEOUT]);
+                $fetched = true;
+                if (array_key_exists('externalDomain', $config) && is_string($config['externalDomain'])) {
+                    $rawDomain = $config['externalDomain'];
+                }
+            } catch (\Exception $e) {
+                $this->logger->info('Immich server config could not be read for externalDomain: ' . $e->getMessage(), [
+                    'app' => Application::APP_ID,
+                ]);
+            }
+        }
+
+        $validUrl = '';
+        if (is_string($rawDomain)) {
+            $trimmed = rtrim(trim($rawDomain), '/');
+            if ($trimmed !== '' && self::isValidPublicBaseUrl($trimmed)) {
+                $validUrl = $trimmed;
+            }
+        }
+
+        $cache->set(
+            $cacheKey,
+            ['url' => $validUrl],
+            $fetched ? self::EXTERNAL_DOMAIN_CACHE_TTL : self::INCOMPLETE_CACHE_TTL
+        );
+
+        return $validUrl;
+    }
+
+    private static function isValidPublicBaseUrl(string $url): bool {
+        if ($url === '') {
+            return false;
+        }
+        $parsed = parse_url($url);
+        if (!is_array($parsed)) {
+            return false;
+        }
+        $scheme = strtolower((string)($parsed['scheme'] ?? ''));
+        if (!in_array($scheme, ['http', 'https'], true) || empty($parsed['host'])) {
+            return false;
+        }
+        if (isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['query']) || isset($parsed['fragment'])) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Lists all public shared links owned by the authenticated Immich user.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks sharedLink.read
+     */
+    public function getSharedLinks(?string $albumId = null): array {
+        $options = ['throw_forbidden' => true];
+        if ($albumId !== null && $albumId !== '') {
+            if (!preg_match(self::UUID_PATTERN, $albumId)) {
+                throw new \InvalidArgumentException('Invalid album ID format');
+            }
+            $options['query'] = ['albumId' => $albumId];
+        }
+        return $this->request('GET', '/shared-links', $options);
+    }
+
+    /**
+     * Creates a public Immich shared link (ALBUM or INDIVIDUAL).
+     * Fail-closed: only whitelisted fields are forwarded to Immich.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks sharedLink.create
+     */
+    public function createSharedLink(array $payload): array {
+        $type = $payload['type'] ?? '';
+        if (!is_string($type) || !in_array($type, self::SHARED_LINK_TYPES, true)) {
+            throw new \InvalidArgumentException('Invalid shared link type');
+        }
+
+        $body = ['type' => $type];
+
+        if ($type === 'ALBUM') {
+            $albumId = $payload['albumId'] ?? '';
+            if (!is_string($albumId) || !preg_match(self::UUID_PATTERN, $albumId)) {
+                throw new \InvalidArgumentException('Invalid album ID format');
+            }
+            $body['albumId'] = $albumId;
+        } else {
+            $assetIds = $payload['assetIds'] ?? [];
+            if (!is_array($assetIds) || empty($assetIds) || count($assetIds) > self::MAX_BATCH_ASSETS) {
+                throw new \InvalidArgumentException('assetIds must be a non-empty array');
+            }
+            $validatedIds = [];
+            foreach ($assetIds as $assetId) {
+                if (!is_string($assetId) || !preg_match(self::UUID_PATTERN, $assetId)) {
+                    throw new \InvalidArgumentException('Invalid asset ID format');
+                }
+                $validatedIds[] = $assetId;
+            }
+            $body['assetIds'] = $validatedIds;
+        }
+
+        if (array_key_exists('description', $payload) && is_string($payload['description'])) {
+            $desc = trim($payload['description']);
+            if ($desc !== '') {
+                $body['description'] = $desc;
+            }
+        }
+        if (array_key_exists('expiresAt', $payload)) {
+            if ($payload['expiresAt'] === null || $payload['expiresAt'] === '') {
+                $body['expiresAt'] = null;
+            } elseif (is_string($payload['expiresAt'])) {
+                $body['expiresAt'] = $payload['expiresAt'];
+            } else {
+                throw new \InvalidArgumentException('Invalid expiresAt value');
+            }
+        }
+        if (array_key_exists('password', $payload) && is_string($payload['password']) && $payload['password'] !== '') {
+            $body['password'] = $payload['password'];
+        }
+        if (array_key_exists('slug', $payload) && is_string($payload['slug'])) {
+            $slug = trim($payload['slug']);
+            if ($slug !== '') {
+                if (!preg_match(self::SHARED_LINK_SLUG_PATTERN, $slug)) {
+                    throw new \InvalidArgumentException('Invalid slug format');
+                }
+                $body['slug'] = $slug;
+            }
+        }
+        if (array_key_exists('showMetadata', $payload)) {
+            $body['showMetadata'] = (bool)$payload['showMetadata'];
+        }
+        if (array_key_exists('allowDownload', $payload)) {
+            $body['allowDownload'] = (bool)$payload['allowDownload'];
+        }
+        if (array_key_exists('allowUpload', $payload)) {
+            $body['allowUpload'] = (bool)$payload['allowUpload'];
+        }
+
+        return $this->request('POST', '/shared-links', ['body' => $body, 'throw_forbidden' => true]);
+    }
+
+    /**
+     * Updates an existing public Immich shared link.
+     * Fail-closed: only whitelisted mutable fields are forwarded to Immich.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks sharedLink.update
+     */
+    public function updateSharedLink(string $id, array $payload): array {
+        if (!preg_match(self::UUID_PATTERN, $id)) {
+            throw new \InvalidArgumentException('Invalid shared link ID format');
+        }
+
+        $body = [];
+
+        if (array_key_exists('description', $payload)) {
+            if ($payload['description'] === null) {
+                $body['description'] = '';
+            } elseif (is_string($payload['description'])) {
+                $body['description'] = trim($payload['description']);
+            } else {
+                throw new \InvalidArgumentException('Invalid description value');
+            }
+        }
+
+        if (array_key_exists('expiresAt', $payload)) {
+            if ($payload['expiresAt'] === null || $payload['expiresAt'] === '') {
+                $body['expiresAt'] = null;
+            } elseif (is_string($payload['expiresAt'])) {
+                $body['expiresAt'] = $payload['expiresAt'];
+            } else {
+                throw new \InvalidArgumentException('Invalid expiresAt value');
+            }
+            // Immich v2 requires changeExpiryTime=true alongside expiresAt to modify or clear
+            // expiration; v3 removed changeExpiryTime and always applies expiresAt directly.
+            $version = $this->serverVersion();
+            if ($version === null || $version['major'] < 3) {
+                $body['changeExpiryTime'] = true;
+            }
+        }
+
+        if (array_key_exists('password', $payload)) {
+            if ($payload['password'] === null || $payload['password'] === '') {
+                $body['password'] = null;
+            } elseif (is_string($payload['password'])) {
+                $body['password'] = $payload['password'];
+            } else {
+                throw new \InvalidArgumentException('Invalid password value');
+            }
+        }
+
+        if (array_key_exists('slug', $payload)) {
+            if ($payload['slug'] === null || $payload['slug'] === '') {
+                $body['slug'] = null;
+            } elseif (is_string($payload['slug'])) {
+                $slug = trim($payload['slug']);
+                if ($slug === '') {
+                    $body['slug'] = null;
+                } elseif (!preg_match(self::SHARED_LINK_SLUG_PATTERN, $slug)) {
+                    throw new \InvalidArgumentException('Invalid slug format');
+                } else {
+                    $body['slug'] = $slug;
+                }
+            } else {
+                throw new \InvalidArgumentException('Invalid slug value');
+            }
+        }
+
+        if (array_key_exists('showMetadata', $payload)) {
+            $body['showMetadata'] = (bool)$payload['showMetadata'];
+        }
+        if (array_key_exists('allowDownload', $payload)) {
+            $body['allowDownload'] = (bool)$payload['allowDownload'];
+        }
+        if (array_key_exists('allowUpload', $payload)) {
+            $body['allowUpload'] = (bool)$payload['allowUpload'];
+        }
+
+        return $this->request('PATCH', '/shared-links/' . $id, ['body' => $body, 'throw_forbidden' => true]);
+    }
+
+    /**
+     * Deletes / revokes a public Immich shared link.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks sharedLink.delete
+     */
+    public function deleteSharedLink(string $id): void {
+        if (!preg_match(self::UUID_PATTERN, $id)) {
+            throw new \InvalidArgumentException('Invalid shared link ID format');
+        }
+        $this->request('DELETE', '/shared-links/' . $id, ['throw_forbidden' => true]);
+    }
+
+    /**
+     * Lists registered Immich users (non-admin endpoint) for internal album sharing.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks user.read
+     */
+    public function getUsers(): array {
+        return $this->request('GET', '/users', ['throw_forbidden' => true]);
+    }
+
+    /**
+     * Shares an album with one or more Immich users.
+     * Fail-closed: only validated userId + role pairs are sent.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks albumUser.create
+     */
+    public function addAlbumUsers(string $albumId, array $albumUsers): array {
+        if (!preg_match(self::UUID_PATTERN, $albumId)) {
+            throw new \InvalidArgumentException('Invalid album ID format');
+        }
+        if (empty($albumUsers)) {
+            throw new \InvalidArgumentException('albumUsers must be a non-empty array');
+        }
+        $sanitized = [];
+        foreach ($albumUsers as $entry) {
+            if (!is_array($entry)) {
+                throw new \InvalidArgumentException('Invalid albumUser entry');
+            }
+            $userId = $entry['userId'] ?? '';
+            $role = $entry['role'] ?? '';
+            if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId)) {
+                throw new \InvalidArgumentException('Invalid user ID format');
+            }
+            if (!is_string($role) || !in_array($role, self::ALBUM_USER_ROLES, true)) {
+                throw new \InvalidArgumentException('Invalid album user role');
+            }
+            $sanitized[] = [
+                'userId' => $userId,
+                'role' => $role,
+            ];
+        }
+        return $this->request('PUT', '/albums/' . $albumId . '/users', [
+            'body' => ['albumUsers' => $sanitized],
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Updates an existing album member's role (viewer or editor).
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks albumUser.update
+     */
+    public function updateAlbumUserRole(string $albumId, string $userId, string $role): void {
+        if (!preg_match(self::UUID_PATTERN, $albumId)) {
+            throw new \InvalidArgumentException('Invalid album ID format');
+        }
+        if (!preg_match(self::UUID_PATTERN, $userId)) {
+            throw new \InvalidArgumentException('Invalid user ID format');
+        }
+        if (!in_array($role, self::ALBUM_USER_ROLES, true)) {
+            throw new \InvalidArgumentException('Invalid album user role');
+        }
+        $this->request('PUT', '/albums/' . $albumId . '/user/' . $userId, [
+            'body' => ['role' => $role],
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Removes a user from a shared album, or leaves the album when $userId === 'me'.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks albumUser.delete
+     */
+    public function removeAlbumUser(string $albumId, string $userId): void {
+        if (!preg_match(self::UUID_PATTERN, $albumId)) {
+            throw new \InvalidArgumentException('Invalid album ID format');
+        }
+        if ($userId !== 'me' && !preg_match(self::UUID_PATTERN, $userId)) {
+            throw new \InvalidArgumentException('Invalid user ID format');
+        }
+        $this->request('DELETE', '/albums/' . $albumId . '/user/' . $userId, [
+            'throw_forbidden' => true,
+        ]);
     }
 
     public function updateAsset(string $id, array $data): array {

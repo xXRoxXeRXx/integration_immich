@@ -55,8 +55,20 @@ return [
         ['name' => 'albums#delete',       'url' => '/api/v1/albums/{id}/delete',             'verb' => 'POST'],
         ['name' => 'albums#addAssets',    'url' => '/api/v1/albums/{id}/assets/add',         'verb' => 'POST'],
         ['name' => 'albums#removeAssets', 'url' => '/api/v1/albums/{id}/assets/remove',      'verb' => 'POST'],
-        ['name' => 'albums#rename',       'url' => '/api/v1/albums/{id}/rename',             'verb' => 'POST'],
-        ['name' => 'albums#thumbnail',    'url' => '/api/v1/albums/{id}/thumbnail',          'verb' => 'GET'],
+        ['name' => 'albums#rename',         'url' => '/api/v1/albums/{id}/rename',             'verb' => 'POST'],
+        ['name' => 'albums#thumbnail',      'url' => '/api/v1/albums/{id}/thumbnail',          'verb' => 'GET'],
+        ['name' => 'albums#addUsers',       'url' => '/api/v1/albums/{id}/users',              'verb' => 'PUT'],
+        ['name' => 'albums#updateUserRole', 'url' => '/api/v1/albums/{id}/users/{userId}',     'verb' => 'PUT'],
+        ['name' => 'albums#removeUser',     'url' => '/api/v1/albums/{id}/users/{userId}',     'verb' => 'DELETE'],
+
+        // Immich users (for internal album sharing)
+        ['name' => 'albums#users',          'url' => '/api/v1/users',                          'verb' => 'GET'],
+
+        // Public shared links
+        ['name' => 'shared_links#index',     'url' => '/api/v1/shared-links',                   'verb' => 'GET'],
+        ['name' => 'shared_links#create',    'url' => '/api/v1/shared-links',                   'verb' => 'POST'],
+        ['name' => 'shared_links#update',    'url' => '/api/v1/shared-links/{id}',              'verb' => 'PATCH'],
+        ['name' => 'shared_links#delete',    'url' => '/api/v1/shared-links/{id}',              'verb' => 'DELETE'],
 
         // People / Personen
         ['name' => 'people#index', 'url' => '/api/v1/people', 'verb' => 'GET'],

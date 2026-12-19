@@ -20,6 +20,7 @@ vi.mock('../../src/components/PartnersView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/LockedFolderView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/MemoriesView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/TrashView.vue', () => ({ default: {} }))
+vi.mock('../../src/components/SharedLinksView.vue', () => ({ default: {} }))
 
 const { default: router } = await import('../../src/router/index.js')
 

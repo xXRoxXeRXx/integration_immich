@@ -87,6 +87,14 @@
 										: t('integration_immich', 'Select all') }}
 								</NcActionButton>
 								<template v-if="!isTrashView">
+									<NcActionButton v-if="!isLockedView"
+										:disabled="!store.selectedAssetsCanEdit"
+										@click="openShareSelectionDialog">
+										<template #icon>
+											<ShareVariantOutlineIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Share') }}
+									</NcActionButton>
 									<NcActionButton
 										:disabled="store.selectedAssetIds.size === 0 || downloadLimitExceeded || downloading"
 										:title="downloadLimitExceeded ? downloadLimitHint : undefined"
@@ -234,6 +242,11 @@
 			</NcButton>
 		</template>
 	</NcDialog>
+
+	<SharedLinkDialog v-if="showShareSelection"
+		type="INDIVIDUAL"
+		:asset-ids="shareSelectionAssetIds"
+		@close="showShareSelection = false" />
 </template>
 
 <script setup>
@@ -251,6 +264,7 @@ import Navigation from './components/Navigation.vue'
 import SetupView from './components/SetupView.vue'
 import LightboxView from './components/LightboxView.vue'
 import BatchProgressOverlay from './components/BatchProgressOverlay.vue'
+import SharedLinkDialog from './components/SharedLinkDialog.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 import CheckboxMultipleBlankOutlineIcon from 'vue-material-design-icons/CheckboxMultipleBlankOutline.vue'
 import ContentSaveIcon from 'vue-material-design-icons/ContentSave.vue'
@@ -265,6 +279,7 @@ import ArchiveArrowDownIcon from 'vue-material-design-icons/ArchiveArrowDownOutl
 import ArchiveArrowUpIcon from 'vue-material-design-icons/ArchiveArrowUpOutline.vue'
 import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import LockOpenIcon from 'vue-material-design-icons/LockOpenVariantOutline.vue'
+import ShareVariantOutlineIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 
 const store = useImmichStore()
 const route = useRoute()
@@ -296,6 +311,14 @@ const restoring = ref(false)
 const showAlbumPicker = ref(false)
 const albums = ref([])
 const loadingAlbums = ref(false)
+const showShareSelection = ref(false)
+const shareSelectionAssetIds = ref([])
+
+function openShareSelectionDialog() {
+	if (!store.selectedAssetsCanEdit || isTrashView.value || isLockedView.value) return
+	shareSelectionAssetIds.value = [...store.selectedAssetIds]
+	showShareSelection.value = true
+}
 
 const downloadLimitExceeded = computed(() => store.selectedAssetIds.size > DOWNLOAD_MAX_ASSETS)
 const downloadLimitHint = t(
@@ -353,6 +376,7 @@ const pageTitles = {
 	'person-detail': t('integration_immich', 'People'),
 	'partners': t('integration_immich', 'Shared with me'),
 	'partner-detail': t('integration_immich', 'Shared with me'),
+	'shared-links': t('integration_immich', 'Shared links'),
 	'map': t('integration_immich', 'Map'),
 	'memories': t('integration_immich', 'Memories'),
 	'explore': t('integration_immich', 'Explore'),

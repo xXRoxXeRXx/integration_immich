@@ -1790,4 +1790,214 @@ class ImmichServiceTest extends TestCase {
 
 		$this->service->clearApiKey();
 	}
+
+	// ---- Sharing: public base URL, shared links, album users, users ----
+
+	public function testGetPublicBaseUrlUsesExternalDomainFromPublicConfigOnV32(): void {
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::VERSION_URL => '{"major":3,"minor":2,"patch":0}',
+			self::PUBLIC_CONFIG_URL => '{"externalDomain":"https://share.example.org/"}',
+		], $urls));
+
+		$this->assertSame('https://share.example.org', $service->getPublicBaseUrl());
+		$this->assertContains(self::PUBLIC_CONFIG_URL, $urls);
+		$this->assertNotContains(self::SERVER_CONFIG_URL, $urls);
+	}
+
+	public function testGetPublicBaseUrlFallsBackToServerConfigOnV2(): void {
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::VERSION_URL => '{"major":2,"minor":5,"patch":0}',
+			self::SERVER_CONFIG_URL => '{"externalDomain":"https://external.example.org/"}',
+		], $urls));
+
+		$this->assertSame('https://external.example.org', $service->getPublicBaseUrl());
+		$this->assertContains(self::SERVER_CONFIG_URL, $urls);
+		$this->assertNotContains(self::PUBLIC_CONFIG_URL, $urls);
+	}
+
+	public function testGetPublicBaseUrlFallsBackToServerUrlWhenExternalDomainEmptyOrInvalid(): void {
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::VERSION_URL => '{"major":2,"minor":5,"patch":0}',
+			self::SERVER_CONFIG_URL => '{"externalDomain":"javascript:alert(1)"}',
+		], $urls));
+
+		$this->assertSame('https://photos.example.com', $service->getPublicBaseUrl());
+	}
+
+	public function testGetPublicBaseUrlCachesExternalDomainPerServerUrl(): void {
+		$keys = [];
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturnCallback(function (string $key) use (&$keys) {
+			$keys[] = $key;
+			return null;
+		});
+		$cache->method('set')->willReturn(true);
+		$urls = [];
+		$service = $this->serviceWithClient($this->signInClient([
+			self::VERSION_URL => '{"major":2,"minor":5,"patch":0}',
+			self::SERVER_CONFIG_URL => '{"externalDomain":"https://public.example.org"}',
+		], $urls), [], $cache);
+
+		$this->assertSame('https://public.example.org', $service->getPublicBaseUrl());
+		$this->assertContains('external_domain_' . md5('https://photos.example.com'), $keys);
+	}
+
+	public function testGetSharedLinksReturnsLinksAndSupportsAlbumFilter(): void {
+		$capturedUrl = null;
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->willReturnCallback(function (string $url) use (&$capturedUrl) {
+				$capturedUrl = $url;
+				return $this->okResponse('[{"id":"a1b2c3d4-e5f6-7890-abcd-ef1234567890","key":"abc"}]');
+			});
+		$service = $this->serviceWithClient($client);
+
+		$albumId = '11111111-2222-3333-4444-555555555555';
+		$result = $service->getSharedLinks($albumId);
+		$this->assertCount(1, $result);
+		$this->assertSame('https://photos.example.com/api/shared-links?albumId=' . $albumId, $capturedUrl);
+	}
+
+	public function testGetSharedLinksThrows403WhenForbidden(): void {
+		$response = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$response->method('getStatusCode')->willReturn(403);
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($response);
+		$service = $this->serviceWithClient($client);
+
+		$this->expectException(ImmichHttpException::class);
+		$service->getSharedLinks();
+	}
+
+	public function testCreateSharedLinkFailsClosedAndStripsUnknownFields(): void {
+		$capturedBody = null;
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('post')
+			->willReturnCallback(function (string $url, array $options) use (&$capturedBody) {
+				$this->assertSame('https://photos.example.com/api/shared-links', $url);
+				$capturedBody = json_decode($options['body'], true);
+				return $this->okResponse('{"id":"a1b2c3d4-e5f6-7890-abcd-ef1234567890","key":"xyz"}');
+			});
+		$service = $this->serviceWithClient($client);
+
+		$assetId = '11111111-2222-3333-4444-555555555555';
+		$service->createSharedLink([
+			'type' => 'INDIVIDUAL',
+			'assetIds' => [$assetId],
+			'description' => 'Holiday',
+			'slug' => 'holiday-2026',
+			'showMetadata' => false,
+			'allowDownload' => true,
+			'allowUpload' => false,
+			'unexpectedField' => 'should-not-be-forwarded',
+		]);
+
+		$this->assertSame([
+			'type' => 'INDIVIDUAL',
+			'assetIds' => [$assetId],
+			'description' => 'Holiday',
+			'slug' => 'holiday-2026',
+			'showMetadata' => false,
+			'allowDownload' => true,
+			'allowUpload' => false,
+		], $capturedBody);
+		$this->assertArrayNotHasKey('unexpectedField', $capturedBody);
+	}
+
+	public function testUpdateSharedLinkIncludesChangeExpiryTimeOnV2AndOmitsOnV3(): void {
+		$linkId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+
+		// Immich v2
+		$v2Body = null;
+		$v2Client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$v2Client->method('get')->willReturn($this->okResponse('{"major":2,"minor":5,"patch":0}'));
+		$v2Client->expects($this->once())->method('patch')->willReturnCallback(function (string $url, array $options) use (&$v2Body, $linkId) {
+			$this->assertSame('https://photos.example.com/api/shared-links/' . $linkId, $url);
+			$v2Body = json_decode($options['body'], true);
+			return $this->okResponse('{"id":"' . $linkId . '"}');
+		});
+		$this->serviceWithClient($v2Client)->updateSharedLink($linkId, [
+			'expiresAt' => '2027-01-01T00:00:00.000Z',
+			'password' => null,
+			'unknown' => 'dropped',
+		]);
+		$this->assertSame([
+			'expiresAt' => '2027-01-01T00:00:00.000Z',
+			'changeExpiryTime' => true,
+			'password' => null,
+		], $v2Body);
+
+		// Immich v3
+		$v3Body = null;
+		$v3Client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$v3Client->method('get')->willReturn($this->okResponse('{"major":3,"minor":1,"patch":0}'));
+		$v3Client->expects($this->once())->method('patch')->willReturnCallback(function (string $url, array $options) use (&$v3Body, $linkId) {
+			$v3Body = json_decode($options['body'], true);
+			return $this->okResponse('{"id":"' . $linkId . '"}');
+		});
+		$this->serviceWithClient($v3Client)->updateSharedLink($linkId, [
+			'expiresAt' => null,
+			'allowDownload' => false,
+		]);
+		$this->assertSame([
+			'expiresAt' => null,
+			'allowDownload' => false,
+		], $v3Body);
+		$this->assertArrayNotHasKey('password', $v3Body);
+	}
+
+	public function testDeleteSharedLinkCallsDeleteEndpoint(): void {
+		$linkId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('delete')
+			->with('https://photos.example.com/api/shared-links/' . $linkId, $this->anything())
+			->willReturn($this->okResponse(''));
+
+		$this->serviceWithClient($client)->deleteSharedLink($linkId);
+	}
+
+	public function testAlbumUsersManagementEndpointsAndFailClosedPayload(): void {
+		$albumId = '11111111-2222-3333-4444-555555555555';
+		$userId = '22222222-3333-4444-5555-666666666666';
+		$putCalls = [];
+		$deleteUrls = [];
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')
+			->with('https://photos.example.com/api/users', $this->anything())
+			->willReturn($this->okResponse('[{"id":"' . $userId . '","name":"Alice"}]'));
+		$client->method('put')->willReturnCallback(function (string $url, array $options) use (&$putCalls) {
+			$putCalls[] = [$url, json_decode($options['body'], true)];
+			return $this->okResponse('{}');
+		});
+		$client->method('delete')->willReturnCallback(function (string $url) use (&$deleteUrls) {
+			$deleteUrls[] = $url;
+			return $this->okResponse('');
+		});
+
+		$service = $this->serviceWithClient($client);
+		$this->assertCount(1, $service->getUsers());
+
+		$service->addAlbumUsers($albumId, [
+			['userId' => $userId, 'role' => 'editor', 'extra' => 'ignored'],
+		]);
+		$service->updateAlbumUserRole($albumId, $userId, 'viewer');
+		$service->removeAlbumUser($albumId, $userId);
+		$service->removeAlbumUser($albumId, 'me');
+
+		$this->assertSame([
+			['https://photos.example.com/api/albums/' . $albumId . '/users', ['albumUsers' => [['userId' => $userId, 'role' => 'editor']]]],
+			['https://photos.example.com/api/albums/' . $albumId . '/user/' . $userId, ['role' => 'viewer']],
+		], $putCalls);
+		$this->assertSame([
+			'https://photos.example.com/api/albums/' . $albumId . '/user/' . $userId,
+			'https://photos.example.com/api/albums/' . $albumId . '/user/me',
+		], $deleteUrls);
+	}
 }

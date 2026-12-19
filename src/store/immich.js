@@ -409,11 +409,13 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
-		async fetchAlbum(id) {
+		async fetchAlbum(id, { silent = false } = {}) {
 			const requestGeneration = ++this.albumDetailRequestGeneration
-			this.currentAlbumDetailId = null
-			this.albumDetailLoading = true
-			this.error = null
+			if (!silent) {
+				this.currentAlbumDetailId = null
+				this.albumDetailLoading = true
+				this.error = null
+			}
 			try {
 				const response = await getAlbum(id)
 				if (requestGeneration === this.albumDetailRequestGeneration) {
@@ -421,11 +423,11 @@ export const useImmichStore = defineStore('immich', {
 					this.currentAlbumDetailId = id
 				}
 			} catch (e) {
-				if (requestGeneration === this.albumDetailRequestGeneration) {
+				if (!silent && requestGeneration === this.albumDetailRequestGeneration) {
 					this.error = e.response?.data?.error || e.message
 				}
 			} finally {
-				if (requestGeneration === this.albumDetailRequestGeneration) {
+				if (!silent && requestGeneration === this.albumDetailRequestGeneration) {
 					this.albumDetailLoading = false
 				}
 			}
