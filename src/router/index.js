@@ -11,6 +11,7 @@ import PersonDetailView from '../components/PersonDetailView.vue'
 import MapView from '../components/MapView.vue'
 import ExploreView from '../components/ExploreView.vue'
 import PlacesView from '../components/PlacesView.vue'
+import RecentlyAddedView from '../components/RecentlyAddedView.vue'
 import SearchView from '../components/SearchView.vue'
 import FoldersView from '../components/FoldersView.vue'
 import PartnersView from '../components/PartnersView.vue'
@@ -54,6 +55,7 @@ const routes = [
 	}) },
 	{ path: '/explore', name: 'explore', component: ExploreView },
 	{ path: '/places', name: 'places', component: PlacesView },
+	{ path: '/recently-added', name: 'recently-added', component: RecentlyAddedView },
 	{
 		path: '/explore/:field/:value',
 		redirect: to => {

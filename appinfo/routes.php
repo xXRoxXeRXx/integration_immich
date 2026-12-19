@@ -48,6 +48,7 @@ return [
         ['name' => 'assets#searchPlaces',    'url' => '/api/v1/search/places',               'verb' => 'GET'],
         ['name' => 'assets#places',          'url' => '/api/v1/places',                      'verb' => 'GET'],
         ['name' => 'assets#explore',         'url' => '/api/v1/explore',                     'verb' => 'GET'],
+        ['name' => 'assets#recentlyAdded',   'url' => '/api/v1/recently-added',              'verb' => 'GET'],
 
         // Albums
         ['name' => 'albums#index',        'url' => '/api/v1/albums',                         'verb' => 'GET'],

@@ -499,7 +499,10 @@
     "Filter by city or country …": "Filteren op stad of land …",
     "No matching places": "Geen overeenkomende plaatsen",
     "Try a different city or country name.": "Probeer een andere stad of landsnaam.",
-    "Could not load places": "Kan plaatsen niet laden"
+    "Could not load places": "Kan plaatsen niet laden",
+    "Recently added": "Recent toegevoegd",
+    "No recently added photos found.": "Geen recent toegevoegde foto's gevonden.",
+    "Load more": "Meer laden"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

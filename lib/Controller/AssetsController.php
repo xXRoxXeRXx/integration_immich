@@ -740,6 +740,47 @@ class AssetsController extends Controller {
     }
 
     #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function recentlyAdded(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+
+        $pageParam = trim((string)$this->request->getParam('page', '1'));
+        if (str_starts_with($pageParam, ImmichService::SEARCH_CURSOR_PREFIX)) {
+            if (!preg_match('/^[A-Za-z0-9_-]{1,2048}$/', substr($pageParam, strlen(ImmichService::SEARCH_CURSOR_PREFIX)))) {
+                return new JSONResponse(['error' => 'Invalid page'], Http::STATUS_BAD_REQUEST);
+            }
+            $page = $pageParam;
+        } elseif ($pageParam === '') {
+            $page = 1;
+        } elseif (ctype_digit($pageParam) && (int)$pageParam >= 1) {
+            $page = (int)$pageParam;
+        } else {
+            return new JSONResponse(['error' => 'Invalid page'], Http::STATUS_BAD_REQUEST);
+        }
+
+        $sizeParam = trim((string)$this->request->getParam('size', ''));
+        if ($sizeParam === '') {
+            $size = ImmichService::SMART_SEARCH_PAGE_SIZE;
+        } elseif (ctype_digit($sizeParam) && (int)$sizeParam >= 1 && (int)$sizeParam <= 250) {
+            $size = (int)$sizeParam;
+        } else {
+            return new JSONResponse(['error' => 'Invalid size'], Http::STATUS_BAD_REQUEST);
+        }
+
+        try {
+            $data = $this->immichService->getRecentlyAdded($page, $size);
+            return new JSONResponse($data);
+        } catch (\Exception $e) {
+            return $this->errorResponse('recently added', $e);
+        }
+    }
+
+    #[NoAdminRequired]
     public function downloadAssets(): DataDownloadResponse|JSONResponse {
         if (!$this->immichService->isConfigured()) {
             return new JSONResponse(

@@ -22,7 +22,7 @@
 			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Explore')"
 				:to="{ name: 'explore' }"
-				:active="$route.name === 'explore' || $route.name === 'places'">
+				:active="$route.name === 'explore' || $route.name === 'places' || $route.name === 'recently-added'">
 				<template #icon>
 					<CompassIcon :size="20" />
 				</template>

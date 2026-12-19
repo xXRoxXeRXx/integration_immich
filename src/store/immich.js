@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchSmart, getExplore, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
+import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchSmart, getExplore, getRecentlyAdded, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
 import { preloadImages } from '../services/preloadImages.js'
 import { appStorage } from '../services/storage.js'
 
@@ -96,6 +96,14 @@ export const useImmichStore = defineStore('immich', {
 		searchMoreError: null,
 		// Explore
 		exploreData: [],
+		// Recently added — full asset objects ordered by createdAt desc
+		recentlyAddedAssets: [],
+		recentlyAddedNextPage: null,
+		recentlyAddedLoading: false,
+		recentlyAddedLoadingMore: false,
+		recentlyAddedRequestGeneration: 0,
+		recentlyAddedError: null,
+		recentlyAddedMoreError: null,
 		// Folders
 		currentFolderPath: '/',
 		folderBasePath: '/',
@@ -686,6 +694,50 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
+		// ---- Recently added ----
+
+		async fetchRecentlyAdded() {
+			const generation = ++this.recentlyAddedRequestGeneration
+			this.recentlyAddedLoading = true
+			this.recentlyAddedLoadingMore = false
+			this.recentlyAddedError = null
+			this.recentlyAddedMoreError = null
+			this.recentlyAddedNextPage = null
+			try {
+				const response = await getRecentlyAdded(1)
+				if (generation !== this.recentlyAddedRequestGeneration) return
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				this.recentlyAddedAssets = items
+				this.recentlyAddedNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.recentlyAddedRequestGeneration) return
+				this.recentlyAddedAssets = []
+				this.recentlyAddedError = e.response?.data?.error || e.message
+			} finally {
+				if (generation === this.recentlyAddedRequestGeneration) this.recentlyAddedLoading = false
+			}
+		},
+
+		async fetchMoreRecentlyAdded() {
+			if (!this.recentlyAddedNextPage || this.recentlyAddedLoadingMore) return
+			const generation = this.recentlyAddedRequestGeneration
+			this.recentlyAddedLoadingMore = true
+			this.recentlyAddedMoreError = null
+			try {
+				const response = await getRecentlyAdded(this.recentlyAddedNextPage)
+				if (generation !== this.recentlyAddedRequestGeneration) return
+				const known = new Set(this.recentlyAddedAssets.map(a => a.id))
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				this.recentlyAddedAssets = this.recentlyAddedAssets.concat(items.filter(a => !known.has(a.id)))
+				this.recentlyAddedNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.recentlyAddedRequestGeneration) return
+				this.recentlyAddedMoreError = e.response?.data?.error || e.message
+			} finally {
+				if (generation === this.recentlyAddedRequestGeneration) this.recentlyAddedLoadingMore = false
+			}
+		},
+
 		// ---- Folders ----
 
 		async fetchFolderContent(path = '/') {
@@ -800,6 +852,9 @@ export const useImmichStore = defineStore('immich', {
 
 			// Remove from search results
 			this.searchAssets = this.searchAssets.filter(a => a.id !== assetId)
+
+			// Remove from recently added
+			this.recentlyAddedAssets = this.recentlyAddedAssets.filter(a => a.id !== assetId)
 
 			// Remove from open folder files
 			this.folderAssets = this.folderAssets.filter(a => a.id !== assetId)
@@ -933,6 +988,8 @@ export const useImmichStore = defineStore('immich', {
 			this.memories.forEach(memory => patchList(memory.assets))
 			// Search results
 			patchList(this.searchAssets)
+			// Recently added
+			patchList(this.recentlyAddedAssets)
 			// Open folder files
 			patchList(this.folderAssets)
 			// Lightbox assets
@@ -994,6 +1051,8 @@ export const useImmichStore = defineStore('immich', {
 			}
 			// Search results
 			for (const a of state.searchAssets) map[a.id] = a
+			// Recently added
+			for (const a of state.recentlyAddedAssets) map[a.id] = a
 			// Open folder files
 			for (const a of state.folderAssets) map[a.id] = a
 			// Partner buckets may omit ownerId; retain their known ownership even

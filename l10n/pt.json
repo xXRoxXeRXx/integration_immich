@@ -499,7 +499,10 @@
     "Filter by city or country …": "Filtrar por cidade ou país …",
     "No matching places": "Nenhum local correspondente",
     "Try a different city or country name.": "Tente outro nome de cidade ou país.",
-    "Could not load places": "Não foi possível carregar os locais"
+    "Could not load places": "Não foi possível carregar os locais",
+    "Recently added": "Adicionados recentemente",
+    "No recently added photos found.": "Nenhuma foto adicionada recentemente.",
+    "Load more": "Carregar mais"
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

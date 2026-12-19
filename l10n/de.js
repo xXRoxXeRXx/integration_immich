@@ -455,7 +455,10 @@ OC.L10N.register(
     "Filter by city or country …": "Nach Stadt oder Land filtern …",
     "No matching places": "Keine passenden Orte",
     "Try a different city or country name.": "Versuchen Sie einen anderen Stadt- oder Ländernamen.",
-    "Could not load places": "Orte konnten nicht geladen werden"
+    "Could not load places": "Orte konnten nicht geladen werden",
+    "Recently added": "Kürzlich hinzugefügt",
+    "No recently added photos found.": "Keine kürzlich hinzugefügten Fotos gefunden.",
+    "Load more": "Mehr laden"
   },
   "nplurals=2; plural=(n != 1);"
 );
