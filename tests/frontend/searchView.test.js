@@ -208,4 +208,26 @@ describe('Search view', () => {
 
 		expect(wrapper.text()).toContain('Anna +1')
 	})
+
+	it('searches and shows an active place chip when filtered by city without country', async () => {
+		await mountView({ filters: { city: 'Berlin' } })
+
+		expect(apiMocks.searchSmart).toHaveBeenCalledWith('', 1, expect.objectContaining({ city: 'Berlin' }))
+		expect(wrapper.findAll('.chip').map(c => c.text())).toContain('Berlin')
+
+		await searchField().setValue('sunset')
+		await wrapper.find('form[role="search"]').trigger('submit')
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'sunset', city: 'Berlin' } })
+	})
+
+	it('searches and removes the active place chip when filtered by state without country', async () => {
+		await mountView({ filters: { state: 'Bavaria' } })
+
+		expect(apiMocks.searchSmart).toHaveBeenCalledWith('', 1, expect.objectContaining({ state: 'Bavaria' }))
+		const chip = wrapper.findAll('.chip').find(c => c.text() === 'Bavaria')
+		expect(chip).toBeDefined()
+
+		await chip.find('.chip-close').trigger('click')
+		expect(push).toHaveBeenCalledWith({ name: 'search' })
+	})
 })

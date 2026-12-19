@@ -2000,4 +2000,279 @@ class ImmichServiceTest extends TestCase {
 			'https://photos.example.com/api/albums/' . $albumId . '/user/me',
 		], $deleteUrls);
 	}
+
+	public function testGetCitiesUsesSearchCitiesEndpointAndNormalizesEntries(): void {
+		$urls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url) use (&$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
+			return $this->okResponse(json_encode([
+				['id' => 'a1', 'exifInfo' => ['city' => 'Berlin', 'state' => 'Berlin', 'country' => 'Germany']],
+				['id' => 'a2', 'exifInfo' => ['city' => 'Berlin', 'state' => 'Berlin', 'country' => 'Germany']],
+				['id' => 'a3', 'exifInfo' => ['city' => 'Paris', 'state' => null, 'country' => 'France']],
+				['id' => 'a4', 'exifInfo' => ['city' => 'Reykjavik', 'country' => '']],
+				['id' => 'a5', 'exifInfo' => ['city' => '', 'country' => 'Germany']],
+				['exifInfo' => ['city' => 'MissingId', 'country' => 'Germany']],
+			]));
+		});
+
+		$service = $this->serviceWithClient($client);
+		$result = $service->getCities();
+
+		$this->assertSame(['https://photos.example.com/api/search/cities'], $urls);
+		$this->assertSame([
+			['id' => 'a1', 'city' => 'Berlin', 'state' => 'Berlin', 'country' => 'Germany'],
+			['id' => 'a3', 'city' => 'Paris', 'state' => null, 'country' => 'France'],
+			['id' => 'a4', 'city' => 'Reykjavik', 'state' => null, 'country' => null],
+		], $result);
+	}
+
+	public function testGetCitiesReturnsEmptyWithoutFallbackWhenSearchCitiesIsEmpty(): void {
+		$urls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url) use (&$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
+			return $this->okResponse('[]');
+		});
+
+		$service = $this->serviceWithClient($client);
+
+		$this->assertSame([], $service->getCities());
+		$this->assertSame(['https://photos.example.com/api/search/cities'], $urls);
+	}
+
+	public function testGetCitiesFallsBackToMapMarkersWhenSearchCitiesFails(): void {
+		$urls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url) use (&$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
+			if (str_ends_with($url, '/api/search/cities')) {
+				throw new \RuntimeException('Not Found', 404);
+			}
+			return $this->okResponse(json_encode([
+				['id' => 'm1', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
+				['id' => 'm2', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
+				['id' => 'm3', 'city' => 'Zurich', 'state' => null, 'country' => null],
+				['id' => 'm4', 'city' => null, 'country' => 'Germany'],
+				['id' => 'm5', 'city' => 'Paris', 'state' => 'Texas', 'country' => 'United States'],
+				['id' => 'm6', 'city' => 'Paris', 'state' => 'Illinois', 'country' => 'United States'],
+			]));
+		});
+
+		$service = $this->serviceWithClient($client);
+		$result = $service->getCities();
+
+		$this->assertSame([
+			'https://photos.example.com/api/search/cities',
+			'https://photos.example.com/api/map/markers?isArchived=false',
+		], $urls);
+		$this->assertSame([
+			['id' => 'm1', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
+			['id' => 'm3', 'city' => 'Zurich', 'state' => null, 'country' => null],
+			['id' => 'm5', 'city' => 'Paris', 'state' => 'Texas', 'country' => 'United States'],
+			['id' => 'm6', 'city' => 'Paris', 'state' => 'Illinois', 'country' => 'United States'],
+		], $result);
+	}
+
+	public function testGetCitiesPropagatesErrorWhenFallbackAlsoFails(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willThrowException(new \RuntimeException('Immich unavailable'));
+
+		$service = $this->serviceWithClient($client);
+
+		$this->expectException(\RuntimeException::class);
+		$service->getCities();
+	}
+
+	// --- getRecentlyAdded() ---
+
+	public function testRecentlyAddedOnImmich4OrdersByCreatedAtAndPagesByCursor(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"a1"}],"nextPage":null,"nextCursor":"eyJjIjoxfQ"}}',
+			'{"assets":{"items":[{"id":"a2"}],"nextPage":null,"nextCursor":null}}',
+		], $requests, '{"major":4,"minor":0,"patch":0}'));
+
+		$first = $service->getRecentlyAdded(1, 50);
+		$second = $service->getRecentlyAdded($first['nextPage'], 50);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => 'c:eyJjIjoxfQ'], $first);
+		$this->assertSame(['items' => [['id' => 'a2']], 'nextPage' => null], $second);
+		$this->assertSame('https://photos.example.com/api/search/metadata', $requests[0][0]);
+		$this->assertEquals([
+			'size' => 50,
+			'filter' => ['visibility' => ['eq' => 'timeline']],
+			'orderBy' => ['field' => 'createdAt', 'direction' => 'desc'],
+		], $requests[0][1]);
+		$this->assertEquals([
+			'size' => 50,
+			'filter' => ['visibility' => ['eq' => 'timeline']],
+			'orderBy' => ['field' => 'createdAt', 'direction' => 'desc'],
+			'cursor' => 'eyJjIjoxfQ',
+		], $requests[1][1]);
+	}
+
+	public function testRecentlyAddedOnImmich4FallsBackToFileCreatedAtOn400AndReusesOrderOnNextPage(): void {
+		$requests = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('{"major":4,"minor":0,"patch":0}'));
+		$attempt = 0;
+		$client->method('post')->willReturnCallback(function (string $url, array $options) use (&$requests, &$attempt) {
+			$requests[] = [$url, json_decode($options['body'], true)];
+			$attempt++;
+			if ($attempt === 1) {
+				$bad = $this->createMock(\OCP\Http\Client\IResponse::class);
+				$bad->method('getStatusCode')->willReturn(400);
+				$bad->method('getBody')->willReturn('{"message":"Unsupported orderBy field"}');
+				return $bad;
+			}
+			if ($attempt === 2) {
+				return $this->okResponse('{"assets":{"items":[{"id":"a1"}],"nextCursor":"bmV4dA"}}');
+			}
+			return $this->okResponse('{"assets":{"items":[{"id":"a2"}],"nextCursor":null}}');
+		});
+
+		$service = $this->serviceWithClient($client);
+		$first = $service->getRecentlyAdded(1, 100);
+		$second = $service->getRecentlyAdded($first['nextPage'], 100);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => 'cf:bmV4dA'], $first);
+		$this->assertSame(['items' => [['id' => 'a2']], 'nextPage' => null], $second);
+		$this->assertCount(3, $requests);
+		$this->assertSame('createdAt', $requests[0][1]['orderBy']['field']);
+		$this->assertSame('fileCreatedAt', $requests[1][1]['orderBy']['field']);
+		$this->assertSame('fileCreatedAt', $requests[2][1]['orderBy']['field']);
+		$this->assertSame('bmV4dA', $requests[2][1]['cursor']);
+	}
+
+	public function testRecentlyAddedDoesNotSwitchOrderByWhenCursorRequestReturns400(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('{"major":4,"minor":0,"patch":0}'));
+		$bad = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$bad->method('getStatusCode')->willReturn(400);
+		$bad->method('getBody')->willReturn('{"message":"Expired cursor"}');
+		$client->expects($this->once())->method('post')->willReturn($bad);
+
+		$this->expectException(ImmichHttpException::class);
+		$this->serviceWithClient($client)->getRecentlyAdded('c:ZXhwaXJlZA', 100);
+	}
+
+	public function testRecentlyAddedOnImmich32UsesFlatShapeAndNumericPaging(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"a1"}],"nextPage":"2"}}',
+			'{"assets":{"items":[{"id":"a2"}],"nextPage":null}}',
+		], $requests, '{"major":3,"minor":2,"patch":0}'));
+
+		$first = $service->getRecentlyAdded(1, 100);
+		$second = $service->getRecentlyAdded($first['nextPage'], 100);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => '2'], $first);
+		$this->assertSame(['items' => [['id' => 'a2']], 'nextPage' => null], $second);
+		$this->assertCount(2, $requests);
+		$this->assertEquals([
+			'page' => 1,
+			'size' => 100,
+			'visibility' => 'timeline',
+			'order' => 'desc',
+		], $requests[0][1]);
+		$this->assertEquals([
+			'page' => 2,
+			'size' => 100,
+			'visibility' => 'timeline',
+			'order' => 'desc',
+		], $requests[1][1]);
+	}
+
+	public function testRecentlyAddedOnImmich2UsesFlatShapeAndNumericPaging(): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[{"id":"a1"}],"nextPage":"2"}}',
+			'{"assets":{"items":[{"id":"a2"}],"nextPage":null}}',
+		], $requests, '{"major":2,"minor":5,"patch":0}'));
+
+		$first = $service->getRecentlyAdded(1, 100);
+		$second = $service->getRecentlyAdded('2', 100);
+
+		$this->assertSame(['items' => [['id' => 'a1']], 'nextPage' => '2'], $first);
+		$this->assertSame(['items' => [['id' => 'a2']], 'nextPage' => null], $second);
+		$this->assertEquals(['page' => 1, 'size' => 100, 'visibility' => 'timeline', 'order' => 'desc'], $requests[0][1]);
+		$this->assertEquals(['page' => 2, 'size' => 100, 'visibility' => 'timeline', 'order' => 'desc'], $requests[1][1]);
+	}
+
+	public function testRecentlyAddedPropagatesNon400ErrorsWithoutFallback(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturn($this->okResponse('{"major":4,"minor":0,"patch":0}'));
+		$serverError = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$serverError->method('getStatusCode')->willReturn(500);
+		$serverError->method('getBody')->willReturn('{"message":"Internal Server Error"}');
+		$client->expects($this->once())->method('post')->willReturn($serverError);
+
+		$this->expectException(ImmichHttpException::class);
+		$this->serviceWithClient($client)->getRecentlyAdded(1, 100);
+	}
+
+	// --- getExplore() ---
+
+	public function testGetExploreCallsNativeSearchExploreEndpoint(): void {
+		$requestedUrls = [];
+		$payload = [
+			[
+				'fieldName' => 'exifInfo.city',
+				'items' => [
+					['value' => 'Berlin', 'data' => ['id' => 'a1', 'type' => 'IMAGE']],
+				],
+			],
+			[
+				'fieldName' => 'createdAt',
+				'items' => [
+					['value' => '2026-12-18T10:00:00.000Z', 'data' => ['id' => 'a2', 'type' => 'VIDEO', 'createdAt' => '2026-12-18T10:00:00.000Z']],
+				],
+			],
+		];
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->willReturnCallback(function (string $url) use (&$requestedUrls, $payload) {
+				$requestedUrls[] = $url;
+				return $this->okResponse(json_encode($payload));
+			});
+
+		$result = $this->serviceWithClient($client)->getExplore();
+
+		$this->assertSame(['https://photos.example.com/api/search/explore'], $requestedUrls);
+		$this->assertSame($payload, $result);
+	}
+
+	public function testGetExploreIgnoresMalformedSectionsAndNonArrayPayloads(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnOnConsecutiveCalls(
+			$this->okResponse('"unexpected"'),
+			$this->okResponse(json_encode([
+				'not-an-array',
+				['fieldName' => '', 'items' => []],
+				['fieldName' => 'exifInfo.city', 'items' => 'invalid'],
+				['fieldName' => 'exifInfo.city', 'items' => [['value' => 'Tokyo', 'data' => ['id' => 'a1']]]],
+			])),
+		);
+
+		$service = $this->serviceWithClient($client);
+
+		$this->assertSame([], $service->getExplore());
+		$this->assertSame([
+			['fieldName' => 'exifInfo.city', 'items' => [['value' => 'Tokyo', 'data' => ['id' => 'a1']]]],
+		], $service->getExplore());
+	}
+
+	public function testGetExplorePropagatesHttpErrors(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$errorResponse = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$errorResponse->method('getStatusCode')->willReturn(500);
+		$errorResponse->method('getBody')->willReturn('{"message":"Internal Server Error"}');
+		$client->expects($this->once())->method('get')->willReturn($errorResponse);
+
+		$this->expectException(ImmichHttpException::class);
+		$this->serviceWithClient($client)->getExplore();
+	}
 }

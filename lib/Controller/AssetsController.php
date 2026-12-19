@@ -458,15 +458,9 @@ class AssetsController extends Controller {
         if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
             return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
         }
-        // `page` is a page number, or the cursor of Immich v4+ as searchSmart() returned
-        // it in `nextPage` (base64url, see ImmichService::SEARCH_CURSOR_PREFIX).
-        $page = (string)$this->request->getParam('page', '1');
-        if (str_starts_with($page, ImmichService::SEARCH_CURSOR_PREFIX)) {
-            if (!preg_match('/^[A-Za-z0-9_-]{1,2048}$/', substr($page, strlen(ImmichService::SEARCH_CURSOR_PREFIX)))) {
-                return new JSONResponse(['error' => 'Invalid page'], Http::STATUS_BAD_REQUEST);
-            }
-        } else {
-            $page = max(1, (int)$page);
+        $page = $this->parsePageParam();
+        if ($page instanceof JSONResponse) {
+            return $page;
         }
 
         try {
@@ -481,6 +475,40 @@ class AssetsController extends Controller {
         } catch (\Exception $e) {
             return $this->errorResponse('search smart', $e);
         }
+    }
+
+    /**
+     * Parse and validate the `page` query parameter: either a positive page
+     * number or an Immich v4+ cursor (base64url, prefixed with
+     * ImmichService::SEARCH_CURSOR_PREFIX).
+     *
+     * When $strict is true, non-cursor values must be empty (defaults to 1) or
+     * a positive integer string; otherwise non-cursor values clamp to >= 1.
+     */
+    private function parsePageParam(bool $strict = false, bool $allowFallbackCursor = false): int|string|JSONResponse {
+        $raw = (string)$this->request->getParam('page', '1');
+        $pageParam = $strict ? trim($raw) : $raw;
+        $prefixes = $allowFallbackCursor
+            ? [ImmichService::RECENT_FALLBACK_CURSOR_PREFIX, ImmichService::SEARCH_CURSOR_PREFIX]
+            : [ImmichService::SEARCH_CURSOR_PREFIX];
+        foreach ($prefixes as $prefix) {
+            if (str_starts_with($pageParam, $prefix)) {
+                if (!preg_match('/^[A-Za-z0-9_-]{1,2048}$/', substr($pageParam, strlen($prefix)))) {
+                    return new JSONResponse(['error' => 'Invalid page'], Http::STATUS_BAD_REQUEST);
+                }
+                return $pageParam;
+            }
+        }
+        if (!$strict) {
+            return max(1, (int)$pageParam);
+        }
+        if ($pageParam === '') {
+            return 1;
+        }
+        if (ctype_digit($pageParam) && (int)$pageParam >= 1) {
+            return (int)$pageParam;
+        }
+        return new JSONResponse(['error' => 'Invalid page'], Http::STATUS_BAD_REQUEST);
     }
 
     /**
@@ -719,6 +747,55 @@ class AssetsController extends Controller {
             return new JSONResponse($data);
         } catch (\Exception $e) {
             return $this->errorResponse('explore', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function places(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+
+        try {
+            return new JSONResponse($this->immichService->getCities());
+        } catch (\Exception $e) {
+            return $this->errorResponse('places', $e);
+        }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function recentlyAdded(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+
+        $page = $this->parsePageParam(strict: true, allowFallbackCursor: true);
+        if ($page instanceof JSONResponse) {
+            return $page;
+        }
+
+        $sizeParam = trim((string)$this->request->getParam('size', ''));
+        if ($sizeParam === '') {
+            $size = ImmichService::SMART_SEARCH_PAGE_SIZE;
+        } elseif (ctype_digit($sizeParam) && (int)$sizeParam >= 1 && (int)$sizeParam <= 250) {
+            $size = (int)$sizeParam;
+        } else {
+            return new JSONResponse(['error' => 'Invalid size'], Http::STATUS_BAD_REQUEST);
+        }
+
+        try {
+            $data = $this->immichService->getRecentlyAdded($page, $size);
+            return new JSONResponse($data);
+        } catch (\Exception $e) {
+            return $this->errorResponse('recently added', $e);
         }
     }
 

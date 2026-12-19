@@ -213,7 +213,7 @@ describe('partner detail selection', () => {
 		const store = useImmichStore()
 		store.currentUserId = 'me'
 		store.partnerAssets.other = { [bucket.timeBucket]: [{ id: 'partner' }] }
-		store.placeAssets = [{ id: 'partner' }]
+		store.searchAssets = [{ id: 'partner' }]
 		store.toggleAssetSelection('partner')
 		expect(store.allLoadedAssetsMap.partner.ownerId).toBe('other')
 		expect(store.selectedAssetsCanEdit).toBe(false)

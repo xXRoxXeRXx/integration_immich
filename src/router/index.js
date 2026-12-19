@@ -10,14 +10,24 @@ import PeopleView from '../components/PeopleView.vue'
 import PersonDetailView from '../components/PersonDetailView.vue'
 import MapView from '../components/MapView.vue'
 import ExploreView from '../components/ExploreView.vue'
+import PlacesView from '../components/PlacesView.vue'
+import RecentlyAddedView from '../components/RecentlyAddedView.vue'
 import SearchView from '../components/SearchView.vue'
-import PlaceDetailView from '../components/PlaceDetailView.vue'
 import FoldersView from '../components/FoldersView.vue'
 import PartnersView from '../components/PartnersView.vue'
 import LockedFolderView from '../components/LockedFolderView.vue'
 import MemoriesView from '../components/MemoriesView.vue'
 import TrashView from '../components/TrashView.vue'
 import SharedLinksView from '../components/SharedLinksView.vue'
+
+const LEGACY_PLACE_FIELDS = {
+	'exifInfo.city': 'city',
+	'exifInfo.state': 'state',
+	'exifInfo.country': 'country',
+	'city': 'city',
+	'state': 'state',
+	'country': 'country',
+}
 
 const routes = [
 	{ path: '/', name: 'timeline', component: TimelineView },
@@ -44,7 +54,18 @@ const routes = [
 			.map(key => [key, route.query[key]])),
 	}) },
 	{ path: '/explore', name: 'explore', component: ExploreView },
-	{ path: '/explore/:field/:value', name: 'place-detail', component: PlaceDetailView, props: true },
+	{ path: '/places', name: 'places', component: PlacesView },
+	{ path: '/recently-added', name: 'recently-added', component: RecentlyAddedView },
+	{
+		path: '/explore/:field/:value',
+		redirect: to => {
+			const field = typeof to.params.field === 'string' ? LEGACY_PLACE_FIELDS[to.params.field] : null
+			const value = typeof to.params.value === 'string' ? to.params.value : ''
+			return field && value
+				? { name: 'search', params: {}, query: { [field]: value } }
+				: { name: 'explore', params: {} }
+		},
+	},
 	{ path: '/folders', name: 'folders', component: FoldersView },
 	{ path: '/partners', name: 'partners', component: PartnersView },
 	{ path: '/shared-links', name: 'shared-links', component: SharedLinksView },

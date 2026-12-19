@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
-import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchByLocation, searchSmart, getExplore, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
+import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchSmart, getExplore, getRecentlyAdded, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
 import { preloadImages } from '../services/preloadImages.js'
 import { appStorage } from '../services/storage.js'
 
@@ -79,14 +79,10 @@ export const useImmichStore = defineStore('immich', {
 		albumDetailRequestGeneration: 0,
 		// Map
 		mapMarkers: [],
-		// Place detail — full asset objects (with width/height) from metadata search
-		placeAssets: [],
 		// Memories of the day, each with its assets
 		memories: [],
 		// The day they were loaded for (YYYY-MM-DD)
 		memoriesDay: null,
-		currentPlaceField: null,
-		currentPlaceValue: null,
 		// Smart (free-text) search — full asset objects, ranked by similarity
 		searchAssets: [],
 		searchQuery: '',
@@ -100,6 +96,14 @@ export const useImmichStore = defineStore('immich', {
 		searchMoreError: null,
 		// Explore
 		exploreData: [],
+		// Recently added — full asset objects ordered by createdAt desc
+		recentlyAddedAssets: [],
+		recentlyAddedNextPage: null,
+		recentlyAddedLoading: false,
+		recentlyAddedLoadingMore: false,
+		recentlyAddedRequestGeneration: 0,
+		recentlyAddedError: null,
+		recentlyAddedMoreError: null,
 		// Folders
 		currentFolderPath: '/',
 		folderBasePath: '/',
@@ -447,16 +451,24 @@ export const useImmichStore = defineStore('immich', {
 
 		// ---- People list ----
 
-		async fetchPeople() {
-			this.loading = true
-			this.error = null
+		async fetchPeople({ silent = false } = {}) {
+			if (!silent) {
+				this.loading = true
+				this.error = null
+			}
 			try {
 				const response = await getPeople()
 				this.people = Array.isArray(response.data) ? response.data : []
 			} catch (e) {
+				if (silent) {
+					this.people = []
+					throw e
+				}
 				this.error = e.response?.data?.error || e.message
 			} finally {
-				this.loading = false
+				if (!silent) {
+					this.loading = false
+				}
 			}
 		},
 
@@ -580,11 +592,17 @@ export const useImmichStore = defineStore('immich', {
 		// ---- Memories ----
 
 		async fetchMemories(date) {
-			const response = await getMemories(date)
-			this.memories = (Array.isArray(response.data) ? response.data : [])
-				.filter(memory => memory.assets?.length > 0)
-				.map(memory => ({ ...memory, assets: memory.assets.map(withIsImage) }))
-			this.memoriesDay = date
+			try {
+				const response = await getMemories(date)
+				this.memories = (Array.isArray(response.data) ? response.data : [])
+					.filter(memory => memory.assets?.length > 0)
+					.map(memory => ({ ...memory, assets: memory.assets.map(withIsImage) }))
+				this.memoriesDay = date
+			} catch (e) {
+				this.memories = []
+				this.memoriesDay = null
+				throw e
+			}
 		},
 
 		// For the strip above the timeline: loads the memories once per day. A failure only
@@ -597,27 +615,6 @@ export const useImmichStore = defineStore('immich', {
 				this.memories = []
 				// Without the permission, asking again on each visit would not help
 				if (e.response?.status === 403) this.memoriesDay = date
-			}
-		},
-
-		// ---- Place detail ----
-
-		async fetchPlaceAssets(field, value) {
-			this.loading = true
-			this.error = null
-			this.currentPlaceField = field
-			this.currentPlaceValue = value
-			this.placeAssets = []
-			try {
-				const response = await searchByLocation(field, value)
-				this.placeAssets = Array.isArray(response.data) ? response.data : []
-			} catch (e) {
-				const isTimeout = e.code === 'ECONNABORTED' || e.message?.includes('timeout')
-				this.error = isTimeout
-					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
-					: (e.response?.data?.error || e.message)
-			} finally {
-				this.loading = false
 			}
 		},
 
@@ -699,15 +696,56 @@ export const useImmichStore = defineStore('immich', {
 		// ---- Explore ----
 
 		async fetchExplore() {
-			this.loading = true
-			this.error = null
 			try {
 				const response = await getExplore()
 				this.exploreData = Array.isArray(response.data) ? response.data : []
 			} catch (e) {
-				this.error = e.response?.data?.error || e.message
+				this.exploreData = []
+				throw e
+			}
+		},
+
+		// ---- Recently added ----
+
+		async fetchRecentlyAdded() {
+			const generation = ++this.recentlyAddedRequestGeneration
+			this.recentlyAddedLoading = true
+			this.recentlyAddedLoadingMore = false
+			this.recentlyAddedError = null
+			this.recentlyAddedMoreError = null
+			this.recentlyAddedNextPage = null
+			try {
+				const response = await getRecentlyAdded(1)
+				if (generation !== this.recentlyAddedRequestGeneration) return
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				this.recentlyAddedAssets = items
+				this.recentlyAddedNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.recentlyAddedRequestGeneration) return
+				this.recentlyAddedAssets = []
+				this.recentlyAddedError = e.response?.data?.error || e.message
 			} finally {
-				this.loading = false
+				if (generation === this.recentlyAddedRequestGeneration) this.recentlyAddedLoading = false
+			}
+		},
+
+		async fetchMoreRecentlyAdded() {
+			if (!this.recentlyAddedNextPage || this.recentlyAddedLoadingMore) return
+			const generation = this.recentlyAddedRequestGeneration
+			this.recentlyAddedLoadingMore = true
+			this.recentlyAddedMoreError = null
+			try {
+				const response = await getRecentlyAdded(this.recentlyAddedNextPage)
+				if (generation !== this.recentlyAddedRequestGeneration) return
+				const known = new Set(this.recentlyAddedAssets.map(a => a.id))
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				this.recentlyAddedAssets = this.recentlyAddedAssets.concat(items.filter(a => !known.has(a.id)))
+				this.recentlyAddedNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.recentlyAddedRequestGeneration) return
+				this.recentlyAddedMoreError = e.response?.data?.error || e.message
+			} finally {
+				if (generation === this.recentlyAddedRequestGeneration) this.recentlyAddedLoadingMore = false
 			}
 		},
 
@@ -818,9 +856,6 @@ export const useImmichStore = defineStore('immich', {
 				}
 			}
 
-			// Remove from place assets
-			this.placeAssets = this.placeAssets.filter(a => a.id !== assetId)
-
 			// Remove from memories, and those left empty with it
 			this.memories = this.memories
 				.map(memory => ({ ...memory, assets: memory.assets.filter(a => a.id !== assetId) }))
@@ -829,6 +864,9 @@ export const useImmichStore = defineStore('immich', {
 			// Remove from search results
 			this.searchAssets = this.searchAssets.filter(a => a.id !== assetId)
 
+			// Remove from recently added
+			this.recentlyAddedAssets = this.recentlyAddedAssets.filter(a => a.id !== assetId)
+
 			// Remove from open folder files
 			this.folderAssets = this.folderAssets.filter(a => a.id !== assetId)
 
@@ -836,6 +874,9 @@ export const useImmichStore = defineStore('immich', {
 			this.exploreData.forEach(group => {
 				if (group.assets) {
 					group.assets = group.assets.filter(a => a.id !== assetId)
+				}
+				if (group.items) {
+					group.items = group.items.filter(item => item.data?.id !== assetId)
 				}
 			})
 		},
@@ -957,12 +998,12 @@ export const useImmichStore = defineStore('immich', {
 			if (this.currentAlbum?.assets) {
 				patchList(this.currentAlbum.assets)
 			}
-			// Place detail
-			patchList(this.placeAssets)
 			// Memories
 			this.memories.forEach(memory => patchList(memory.assets))
 			// Search results
 			patchList(this.searchAssets)
+			// Recently added
+			patchList(this.recentlyAddedAssets)
 			// Open folder files
 			patchList(this.folderAssets)
 			// Lightbox assets
@@ -1018,14 +1059,14 @@ export const useImmichStore = defineStore('immich', {
 			if (state.currentAlbum?.assets) {
 				for (const a of state.currentAlbum.assets) map[a.id] = a
 			}
-			// Place detail
-			for (const a of state.placeAssets) map[a.id] = a
 			// Memories
 			for (const memory of state.memories) {
 				for (const a of memory.assets) map[a.id] = a
 			}
 			// Search results
 			for (const a of state.searchAssets) map[a.id] = a
+			// Recently added
+			for (const a of state.recentlyAddedAssets) map[a.id] = a
 			// Open folder files
 			for (const a of state.folderAssets) map[a.id] = a
 			// Partner buckets may omit ownerId; retain their known ownership even

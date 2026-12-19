@@ -140,10 +140,6 @@ export function getMapMarkers() {
 	return axios.get(`${baseUrl}/map/markers`)
 }
 
-export function searchByLocation(field, value) {
-	return axios.get(`${baseUrl}/search/location`, { params: { field, value } })
-}
-
 /**
  * @param {string} query free-text description ('' = filters only)
  * @param {number|string} page
@@ -208,8 +204,16 @@ export function getSearchPlaces() {
 	return axios.get(`${baseUrl}/search/places`)
 }
 
+export function getPlaces() {
+	return axios.get(`${baseUrl}/places`)
+}
+
 export function getExplore() {
 	return axios.get(`${baseUrl}/explore`)
+}
+
+export function getRecentlyAdded(page = 1) {
+	return axios.get(`${baseUrl}/recently-added`, { params: { page } })
 }
 
 export function uploadFile(fileId) {

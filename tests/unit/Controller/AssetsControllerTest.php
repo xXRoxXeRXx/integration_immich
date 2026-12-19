@@ -1165,4 +1165,164 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $response->getData());
 	}
+
+	// --- places() ---
+
+	public function testPlacesReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->places();
+
+		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+		$this->assertArrayHasKey('error', $response->getData());
+	}
+
+	public function testPlacesReturnsCitiesList(): void {
+		$cities = [
+			['id' => 'a1', 'city' => 'Berlin', 'state' => 'Berlin', 'country' => 'Germany'],
+		];
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->once())->method('getCities')->willReturn($cities);
+
+		$response = $this->controller->places();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($cities, $response->getData());
+	}
+
+	public function testPlacesMapsServiceExceptionToErrorResponse(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getCities')->willThrowException(new \RuntimeException('Immich unavailable'));
+
+		$response = $this->controller->places();
+
+		$this->assertGreaterThanOrEqual(400, $response->getStatus());
+		$this->assertArrayHasKey('error', $response->getData());
+	}
+
+	// --- recentlyAdded() ---
+
+	public function testRecentlyAddedReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testRecentlyAddedDefaultsToPage1AndDefaultSize(): void {
+		$this->searchParams([]);
+		$expected = ['items' => [['id' => self::ASSET]], 'nextPage' => '2'];
+		$this->immichService->expects($this->once())
+			->method('getRecentlyAdded')
+			->with(1, ImmichService::SMART_SEARCH_PAGE_SIZE)
+			->willReturn($expected);
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($expected, $response->getData());
+	}
+
+	public function testRecentlyAddedAcceptsValidCursorAndSize(): void {
+		$this->searchParams(['page' => 'c:eyJjIjoxfQ', 'size' => '50']);
+		$expected = ['items' => [], 'nextPage' => null];
+		$this->immichService->expects($this->once())
+			->method('getRecentlyAdded')
+			->with('c:eyJjIjoxfQ', 50)
+			->willReturn($expected);
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($expected, $response->getData());
+	}
+
+	public function testRecentlyAddedAcceptsFallbackOrderCursor(): void {
+		$this->searchParams(['page' => 'cf:bmV4dA', 'size' => '50']);
+		$expected = ['items' => [], 'nextPage' => null];
+		$this->immichService->expects($this->once())
+			->method('getRecentlyAdded')
+			->with('cf:bmV4dA', 50)
+			->willReturn($expected);
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($expected, $response->getData());
+	}
+
+	/**
+	 * @dataProvider invalidRecentlyAddedPaginationProvider
+	 */
+	public function testRecentlyAddedRejectsInvalidPaginationParams(array $params): void {
+		$this->searchParams($params);
+		$this->immichService->expects($this->never())->method('getRecentlyAdded');
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public static function invalidRecentlyAddedPaginationProvider(): array {
+		return [
+			'zero page' => [['page' => '0']],
+			'negative page' => [['page' => '-2']],
+			'non-numeric page' => [['page' => 'abc']],
+			'empty cursor' => [['page' => 'c:']],
+			'invalid cursor chars' => [['page' => 'c:bad!cursor']],
+			'empty fallback cursor' => [['page' => 'cf:']],
+			'invalid fallback cursor chars' => [['page' => 'cf:bad!cursor']],
+			'zero size' => [['size' => '0']],
+			'oversized page size' => [['size' => '251']],
+			'non-numeric size' => [['size' => 'many']],
+		];
+	}
+
+	public function testRecentlyAddedMapsServiceError(): void {
+		$this->searchParams(['page' => '1']);
+		$this->immichService->method('getRecentlyAdded')
+			->willThrowException(new \RuntimeException('Immich unreachable'));
+
+		$response = $this->controller->recentlyAdded();
+
+		$this->assertGreaterThanOrEqual(400, $response->getStatus());
+	}
+
+	// --- explore() ---
+
+	public function testExploreReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->explore();
+
+		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testExploreReturnsSectionsFromService(): void {
+		$sections = [
+			['fieldName' => 'exifInfo.city', 'items' => [['value' => 'Berlin', 'data' => ['id' => self::ASSET]]]],
+			['fieldName' => 'createdAt', 'items' => [['value' => '2026-12-18T10:00:00.000Z', 'data' => ['id' => self::ASSET]]]],
+		];
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->once())
+			->method('getExplore')
+			->willReturn($sections);
+
+		$response = $this->controller->explore();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($sections, $response->getData());
+	}
+
+	public function testExploreMapsServiceExceptionToErrorResponse(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getExplore')
+			->willThrowException(new \RuntimeException('Immich unreachable'));
+
+		$response = $this->controller->explore();
+
+		$this->assertGreaterThanOrEqual(400, $response->getStatus());
+		$this->assertArrayHasKey('error', $response->getData());
+	}
 }

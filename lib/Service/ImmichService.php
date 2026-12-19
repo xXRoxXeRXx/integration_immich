@@ -1213,6 +1213,13 @@ class ImmichService {
      */
     public const SEARCH_CURSOR_PREFIX = 'c:';
 
+    /**
+     * Marks a cursor for getRecentlyAdded() after falling back from `createdAt`
+     * to `fileCreatedAt` on page 1, so subsequent pages reuse `fileCreatedAt`
+     * without retrying `createdAt` or mixing sort keys.
+     */
+    public const RECENT_FALLBACK_CURSOR_PREFIX = 'cf:';
+
     /** Fields searchPage() sends only in the flat shape (`order` becomes `orderBy` in the other). */
     private const FLAT_ONLY_SEARCH_FIELDS = ['order', 'isArchived'];
 
@@ -1354,6 +1361,101 @@ class ImmichService {
             ? $this->searchPage('/search/smart', $filters, $ranking + ['size' => $size], $position)
             : $this->searchPage('/search/metadata', $filters, ['size' => $size, 'order' => 'desc'], $position);
         return ['items' => $result['items'] ?? [], 'nextPage' => $result['next']];
+    }
+
+    /**
+     * Paginated list of timeline assets ordered by upload/creation time
+     * (`createdAt`) descending.
+     *
+     * Immich v4+ accepts the `filter` + `orderBy` shape on POST /search/metadata,
+     * paged by cursor (matching searchPage()). Before v4 (v2–v3.x), the flat
+     * shape with numeric paging stays because `filter` is not cursor-paged there.
+     * If a v4+ server rejects `orderBy: createdAt` on page 1 with HTTP 400, we
+     * fall back to `fileCreatedAt` and tag the returned cursor with
+     * RECENT_FALLBACK_CURSOR_PREFIX so subsequent pages reuse `fileCreatedAt`
+     * without switching `orderBy` mid-pagination.
+     *
+     * @param int|string $page a page number, or the `nextPage` cursor from the previous page
+     * @return array{items: array, nextPage: ?string}
+     */
+    public function getRecentlyAdded(int|string $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE): array {
+        $cursor = null;
+        $orderByField = 'createdAt';
+        if (is_string($page) && str_starts_with($page, self::RECENT_FALLBACK_CURSOR_PREFIX)) {
+            $payload = substr($page, strlen(self::RECENT_FALLBACK_CURSOR_PREFIX));
+            if ($payload !== '') {
+                $cursor = $payload;
+                $orderByField = 'fileCreatedAt';
+            }
+        } elseif (is_string($page) && str_starts_with($page, self::SEARCH_CURSOR_PREFIX)) {
+            $payload = substr($page, strlen(self::SEARCH_CURSOR_PREFIX));
+            if ($payload !== '') {
+                $cursor = $payload;
+            }
+        }
+
+        $position = $cursor !== null ? null : self::searchPosition($page);
+        $useFilterShape = $cursor !== null || ($position === null && $this->serverPrefersSearchFilter());
+
+        if ($useFilterShape) {
+            $body = [
+                'size'    => $size,
+                'filter'  => $this->buildSearchFilter([]),
+                'orderBy' => ['field' => $orderByField, 'direction' => 'desc'],
+            ];
+            if ($cursor !== null) {
+                $body['cursor'] = $cursor;
+            }
+            $cursorPrefix = $orderByField === 'fileCreatedAt'
+                ? self::RECENT_FALLBACK_CURSOR_PREFIX
+                : self::SEARCH_CURSOR_PREFIX;
+            try {
+                return self::cursorSearchResponse(
+                    $this->request('POST', '/search/metadata', ['body' => $body]),
+                    $cursorPrefix
+                );
+            } catch (ImmichHttpException $e) {
+                // Only fall back to `fileCreatedAt` on a page-1 HTTP 400 for `createdAt`.
+                // Never switch `orderBy` when a cursor is set (it belongs to the original sort order).
+                if ($e->getStatus() !== 400 || $cursor !== null || $orderByField !== 'createdAt') {
+                    throw $e;
+                }
+                $body['orderBy'] = ['field' => 'fileCreatedAt', 'direction' => 'desc'];
+                return self::cursorSearchResponse(
+                    $this->request('POST', '/search/metadata', ['body' => $body]),
+                    self::RECENT_FALLBACK_CURSOR_PREFIX
+                );
+            }
+        }
+
+        // Flat shape fallback (Immich v2–v3.x, unknown version, or numeric paging)
+        $body = [
+            'page'       => $position === null ? 1 : max(1, (int)$position),
+            'size'       => $size,
+            'visibility' => 'timeline',
+            'order'      => 'desc',
+        ];
+        $result = $this->request('POST', '/search/metadata', ['body' => $body]);
+        $next = $result['assets']['nextPage'] ?? null;
+        return [
+            'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
+            'nextPage' => $next === null ? null : (string)$next,
+        ];
+    }
+
+    /**
+     * Normalize a cursor-paged `/search/metadata` response into the
+     * `{items, nextPage}` shape returned by paginated search endpoints.
+     *
+     * @param array<string, mixed> $result
+     * @return array{items: array, nextPage: ?string}
+     */
+    private static function cursorSearchResponse(array $result, string $prefix = self::SEARCH_CURSOR_PREFIX): array {
+        $next = $result['assets']['nextCursor'] ?? null;
+        return [
+            'items'    => is_array($result['assets']['items'] ?? null) ? $result['assets']['items'] : [],
+            'nextPage' => is_string($next) && $next !== '' ? $prefix . $next : null,
+        ];
     }
 
     /** Photos per request when counting the matches of a search, and how many requests at most. */
@@ -1969,58 +2071,107 @@ class ImmichService {
 
     // ---- Explore ----
 
+    /**
+     * Returns Immich's native Explore sections (`exifInfo.city`, `createdAt`, …)
+     * directly from GET /search/explore (stable across Immich v2, v3, and v4).
+     *
+     * @return list<array{fieldName: string, items: list<mixed>}>
+     */
     public function getExplore(): array {
-        // GET /map/markers is stable in both v2 and v3 (history: added v1, stable v2).
-        // Response shape: [{id, lat, lon, city, state, country}, …] – unchanged in v3.
-        //
-        // GET /search/explore was considered but only returns `exifInfo.city` and
-        // `createdAt` sections. The `createdAt` items are not geographic and break
-        // the place-detail routing in ExploreView.vue, so we keep the map-markers
-        // approach which provides proper city + country sections.
-        try {
-            $markers = $this->request('GET', '/map/markers', [
-                'query' => ['isArchived' => 'false'],
-            ]);
-
-            if (!is_array($markers) || empty($markers)) {
-                return [];
-            }
-
-            $cities    = [];
-            $countries = [];
-
-            foreach ($markers as $marker) {
-                $id      = $marker['id']      ?? null;
-                $city    = $marker['city']    ?? null;
-                $country = $marker['country'] ?? null;
-
-                if (!$id) {
-                    continue;
-                }
-
-                if ($city !== null && $city !== '' && !isset($cities[$city])) {
-                    $cities[$city] = ['value' => $city, 'data' => ['id' => $id]];
-                }
-                if ($country !== null && $country !== '' && !isset($countries[$country])) {
-                    $countries[$country] = ['value' => $country, 'data' => ['id' => $id]];
-                }
-            }
-
-            $result = [];
-            if (!empty($cities)) {
-                $result[] = ['fieldName' => 'exifInfo.city', 'items' => array_values($cities)];
-            }
-            if (!empty($countries)) {
-                $result[] = ['fieldName' => 'exifInfo.country', 'items' => array_values($countries)];
-            }
-
-            return $result;
-        } catch (\Exception $e) {
-            $this->logger->warning('Immich /map/markers request failed: ' . $e->getMessage(), [
-                'app' => Application::APP_ID,
-            ]);
+        $data = $this->request('GET', '/search/explore');
+        if (!is_array($data)) {
             return [];
         }
+
+        $sections = [];
+        foreach ($data as $section) {
+            if (!is_array($section)) {
+                continue;
+            }
+            $fieldName = $section['fieldName'] ?? null;
+            $items = $section['items'] ?? null;
+            if (!is_string($fieldName) || $fieldName === '' || !is_array($items)) {
+                continue;
+            }
+            $sections[] = [
+                'fieldName' => $fieldName,
+                'items' => array_values($items),
+            ];
+        }
+
+        return $sections;
+    }
+
+    /**
+     * Returns recognized cities with a representative asset ID and country/state metadata.
+     * Uses Immich's GET /search/cities endpoint and falls back to GET /map/markers
+     * for older Immich servers where /search/cities is unavailable.
+     *
+     * @return list<array{id: string, city: string, state: ?string, country: ?string}>
+     */
+    public function getCities(): array {
+        try {
+            $assets = $this->request('GET', '/search/cities');
+            if (is_array($assets)) {
+                return $this->normalizeCityEntries($assets, true);
+            }
+            $this->logger->warning('Immich /search/cities returned unexpected payload, falling back to /map/markers', [
+                'app' => Application::APP_ID,
+            ]);
+        } catch (\Exception $e) {
+            $this->logger->warning('Immich /search/cities request failed, falling back to /map/markers: ' . $e->getMessage(), [
+                'app' => Application::APP_ID,
+            ]);
+        }
+
+        $markers = $this->request('GET', '/map/markers', [
+            'query' => ['isArchived' => 'false'],
+        ]);
+        if (!is_array($markers)) {
+            return [];
+        }
+
+        return $this->normalizeCityEntries($markers, false);
+    }
+
+    /**
+     * @param array<int, mixed> $entries
+     * @return list<array{id: string, city: string, state: ?string, country: ?string}>
+     */
+    private function normalizeCityEntries(array $entries, bool $fromExifInfo): array {
+        $cities = [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $id = $entry['id'] ?? null;
+            if (!is_string($id) || $id === '') {
+                continue;
+            }
+            $source = $fromExifInfo ? ($entry['exifInfo'] ?? null) : $entry;
+            if (!is_array($source)) {
+                continue;
+            }
+            $city = isset($source['city']) && is_string($source['city']) ? trim($source['city']) : '';
+            if ($city === '') {
+                continue;
+            }
+            $country = isset($source['country']) && is_string($source['country']) ? trim($source['country']) : '';
+            $state = isset($source['state']) && is_string($source['state']) ? trim($source['state']) : '';
+            $countryVal = $country !== '' ? $country : null;
+            $stateVal = $state !== '' ? $state : null;
+
+            $dedupeKey = ($countryVal ?? '') . "\0" . ($stateVal ?? '') . "\0" . $city;
+            if (!isset($cities[$dedupeKey])) {
+                $cities[$dedupeKey] = [
+                    'id' => $id,
+                    'city' => $city,
+                    'state' => $stateVal,
+                    'country' => $countryVal,
+                ];
+            }
+        }
+        return array_values($cities);
     }
 
     // ---- Folders ----
@@ -2357,7 +2508,7 @@ class ImmichService {
 
             $body = $response->getBody();
             $decoded = json_decode($body, true);
-            return $decoded ?? [];
+            return is_array($decoded) ? $decoded : [];
         } catch (\Exception $e) {
             if ($e instanceof ImmichHttpException && $e->getStatus() === 403) {
                 // Logged as a warning above

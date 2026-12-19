@@ -491,7 +491,21 @@
     "_{count} shared photo_::_{count} shared photos_": [
       "{count} gedeelde foto",
       "{count} gedeelde foto's"
-    ]
+    ],
+    "Places": "Plaatsen",
+    "No places": "Geen plaatsen",
+    "Immich has not recognized any places yet.": "Immich heeft nog geen plaatsen herkend.",
+    "Search places": "Plaatsen zoeken",
+    "Filter by city or country …": "Filteren op stad of land …",
+    "No matching places": "Geen overeenkomende plaatsen",
+    "Try a different city or country name.": "Probeer een andere stad of landsnaam.",
+    "Could not load places": "Kan plaatsen niet laden",
+    "Recently added": "Recent toegevoegd",
+    "No recently added photos found.": "Geen recent toegevoegde foto's gevonden.",
+    "Load more": "Meer laden",
+    "View all": "Alles weergeven",
+    "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich heeft nog geen personen, plaatsen, herinneringen of recente foto’s herkend.",
+    "Could not load explore data": "Kan verkenningsgegevens niet laden"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

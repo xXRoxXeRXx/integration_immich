@@ -447,7 +447,21 @@ OC.L10N.register(
     "Shared media": "Médias partagés",
     "Photo": "Photo",
     "Video": "Vidéo",
-    "_{count} shared photo_::_{count} shared photos_": ["{count} photo partagée","{count} photos partagées"]
+    "_{count} shared photo_::_{count} shared photos_": ["{count} photo partagée","{count} photos partagées"],
+    "Places": "Lieux",
+    "No places": "Aucun lieu",
+    "Immich has not recognized any places yet.": "Immich n'a encore reconnu aucun lieu.",
+    "Search places": "Rechercher des lieux",
+    "Filter by city or country …": "Filtrer par ville ou pays …",
+    "No matching places": "Aucun lieu correspondant",
+    "Try a different city or country name.": "Essayez un autre nom de ville ou de pays.",
+    "Could not load places": "Impossible de charger les lieux",
+    "Recently added": "Ajouts récents",
+    "No recently added photos found.": "Aucune photo ajoutée récemment.",
+    "Load more": "Charger plus",
+    "View all": "Tout voir",
+    "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich n’a encore reconnu aucune personne, aucun lieu, souvenir ni photo récente.",
+    "Could not load explore data": "Impossible de charger les données d’exploration"
   },
   "nplurals=2; plural=(n > 1);"
 );
