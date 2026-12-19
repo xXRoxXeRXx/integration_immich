@@ -2023,6 +2023,78 @@ class ImmichService {
         }
     }
 
+    /**
+     * Returns recognized cities with a representative asset ID and country/state metadata.
+     * Uses Immich's GET /search/cities endpoint and falls back to GET /map/markers
+     * for older Immich servers where /search/cities is unavailable.
+     *
+     * @return list<array{id: string, city: string, state: ?string, country: ?string}>
+     */
+    public function getCities(): array {
+        try {
+            $assets = $this->request('GET', '/search/cities');
+            if (is_array($assets)) {
+                return $this->normalizeCityEntries($assets, true);
+            }
+            $this->logger->warning('Immich /search/cities returned unexpected payload, falling back to /map/markers', [
+                'app' => Application::APP_ID,
+            ]);
+        } catch (\Exception $e) {
+            $this->logger->warning('Immich /search/cities request failed, falling back to /map/markers: ' . $e->getMessage(), [
+                'app' => Application::APP_ID,
+            ]);
+        }
+
+        $markers = $this->request('GET', '/map/markers', [
+            'query' => ['isArchived' => 'false'],
+        ]);
+        if (!is_array($markers)) {
+            return [];
+        }
+
+        return $this->normalizeCityEntries($markers, false);
+    }
+
+    /**
+     * @param array<int, mixed> $entries
+     * @return list<array{id: string, city: string, state: ?string, country: ?string}>
+     */
+    private function normalizeCityEntries(array $entries, bool $fromExifInfo): array {
+        $cities = [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $id = $entry['id'] ?? null;
+            if (!is_string($id) || $id === '') {
+                continue;
+            }
+            $source = $fromExifInfo ? ($entry['exifInfo'] ?? null) : $entry;
+            if (!is_array($source)) {
+                continue;
+            }
+            $city = isset($source['city']) && is_string($source['city']) ? trim($source['city']) : '';
+            if ($city === '') {
+                continue;
+            }
+            $country = isset($source['country']) && is_string($source['country']) ? trim($source['country']) : '';
+            $state = isset($source['state']) && is_string($source['state']) ? trim($source['state']) : '';
+            $countryVal = $country !== '' ? $country : null;
+            $stateVal = $state !== '' ? $state : null;
+
+            $dedupeKey = ($countryVal ?? '') . "\0" . $city;
+            if (!isset($cities[$dedupeKey])) {
+                $cities[$dedupeKey] = [
+                    'id' => $id,
+                    'city' => $city,
+                    'state' => $stateVal,
+                    'country' => $countryVal,
+                ];
+            }
+        }
+        return array_values($cities);
+    }
+
     // ---- Folders ----
 
     /**

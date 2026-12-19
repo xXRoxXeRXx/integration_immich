@@ -1165,4 +1165,38 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame([['make' => 'Canon', 'model' => 'EOS 5D']], $response->getData());
 	}
+
+	// --- places() ---
+
+	public function testPlacesReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->places();
+
+		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+		$this->assertArrayHasKey('error', $response->getData());
+	}
+
+	public function testPlacesReturnsCitiesList(): void {
+		$cities = [
+			['id' => 'a1', 'city' => 'Berlin', 'state' => 'Berlin', 'country' => 'Germany'],
+		];
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->once())->method('getCities')->willReturn($cities);
+
+		$response = $this->controller->places();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($cities, $response->getData());
+	}
+
+	public function testPlacesMapsServiceExceptionToErrorResponse(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getCities')->willThrowException(new \RuntimeException('Immich unavailable'));
+
+		$response = $this->controller->places();
+
+		$this->assertGreaterThanOrEqual(400, $response->getStatus());
+		$this->assertArrayHasKey('error', $response->getData());
+	}
 }

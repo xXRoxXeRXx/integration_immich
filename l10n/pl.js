@@ -447,7 +447,15 @@ OC.L10N.register(
     "Shared media": "Udostępnione multimedia",
     "Photo": "Zdjęcie",
     "Video": "Film",
-    "_{count} shared photo_::_{count} shared photos_": ["{count} udostępnione zdjęcie","{count} udostępnione zdjęcia","{count} udostępnionych zdjęć","{count} udostępnione zdjęcia"]
+    "_{count} shared photo_::_{count} shared photos_": ["{count} udostępnione zdjęcie","{count} udostępnione zdjęcia","{count} udostępnionych zdjęć","{count} udostępnione zdjęcia"],
+    "Places": "Miejsca",
+    "No places": "Brak miejsc",
+    "Immich has not recognized any places yet.": "Immich nie rozpoznał jeszcze żadnych miejsc.",
+    "Search places": "Szukaj miejsc",
+    "Filter by city or country …": "Filtruj według miasta lub kraju …",
+    "No matching places": "Brak pasujących miejsc",
+    "Try a different city or country name.": "Spróbuj innej nazwy miasta lub kraju.",
+    "Could not load places": "Nie udało się załadować miejsc"
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );

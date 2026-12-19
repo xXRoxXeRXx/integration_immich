@@ -380,6 +380,7 @@ const pageTitles = {
 	'map': t('integration_immich', 'Map'),
 	'memories': t('integration_immich', 'Memories'),
 	'explore': t('integration_immich', 'Explore'),
+	'places': t('integration_immich', 'Places'),
 	'search': t('integration_immich', 'Search'),
 	'folders': t('integration_immich', 'Folders'),
 }

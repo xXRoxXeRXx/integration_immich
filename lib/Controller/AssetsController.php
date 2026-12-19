@@ -723,6 +723,23 @@ class AssetsController extends Controller {
     }
 
     #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function places(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+
+        try {
+            return new JSONResponse($this->immichService->getCities());
+        } catch (\Exception $e) {
+            return $this->errorResponse('places', $e);
+        }
+    }
+
+    #[NoAdminRequired]
     public function downloadAssets(): DataDownloadResponse|JSONResponse {
         if (!$this->immichService->isConfigured()) {
             return new JSONResponse(
