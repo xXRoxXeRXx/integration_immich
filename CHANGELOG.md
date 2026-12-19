@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sharing for photos and albums: create, copy, edit, and revoke public Immich share links (with description, expiration presets, password protection, custom URL slug, metadata, download, and upload toggles, resolved against Immich's `externalDomain` when configured) from the lightbox, selection toolbar, and album detail view (#256)
 - Internal album sharing with other Immich users (search and invite as Viewer or Editor, change member roles, remove members) plus a **Leave album** action for non-owners and a shared status indicator in the album header (#256)
 - Dedicated **Shared links** navigation view to inspect, copy, open, edit, and revoke all active and expired public share links (#256)
+- Dedicated **Places** overview (`/#/places`) grouping all recognized cities by country with client-side city/country search, backed by Immich's `GET /search/cities` with automatic fallback to `GET /map/markers` (#251, #253)
+- Dedicated **Recently added** view (`/#/recently-added`) showing paginated media ordered by `createdAt` descending with square/masonry toggle, Lightbox, and toolbar selection mode across Immich v2–v4 (#251, #254)
+
+### Changed
+
+- Redesigned **Explore** (`/#/explore`) to match Immich's four-section discovery hub (**People → Places → Memories → Recently added**) using `GET /search/explore` directly, with responsive single-row previews, **View all** links, parallel loading with partial-failure resilience, direct Lightbox previews for Memories and Recently added, and automatic redirect of legacy `/#/explore/:field/:value` links to filtered Search (#251, #252, #255)
 
 ### Security
 

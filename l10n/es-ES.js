@@ -458,7 +458,10 @@ OC.L10N.register(
     "Could not load places": "No se pudieron cargar los lugares",
     "Recently added": "Añadido recientemente",
     "No recently added photos found.": "No se encontraron fotos añadidas recientemente.",
-    "Load more": "Cargar más"
+    "Load more": "Cargar más",
+    "View all": "Ver todo",
+    "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich aún no ha reconocido personas, lugares, recuerdos ni fotos recientes.",
+    "Could not load explore data": "No se pudieron cargar los datos de exploración"
   },
   "nplurals=2; plural=(n != 1);"
 );

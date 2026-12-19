@@ -3,45 +3,124 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<div class="explore-view">
-		<NcLoadingIcon v-if="store.loading && store.exploreData.length === 0"
+	<div ref="containerRef" class="explore-view">
+		<NcLoadingIcon v-if="loading"
 			:size="64"
 			class="explore-view__loading" />
 
-		<NcEmptyContent v-else-if="store.error"
+		<NcEmptyContent v-else-if="error"
 			:name="t('integration_immich', 'Error')"
-			:description="store.error">
+			:description="error">
 			<template #icon>
 				<AlertIcon :size="64" />
 			</template>
 		</NcEmptyContent>
 
-		<NcEmptyContent v-else-if="store.exploreData.length === 0 && !store.loading"
+		<NcEmptyContent v-else-if="!hasAnyContent"
 			:name="t('integration_immich', 'Nothing to explore')"
-			:description="t('integration_immich', 'Immich has not recognized any places or topics yet.')">
+			:description="t('integration_immich', 'Immich has not recognized any people, places, memories, or recent photos yet.')">
 			<template #icon>
 				<CompassIcon :size="64" />
 			</template>
 		</NcEmptyContent>
 
 		<div v-else class="explore-view__sections">
-			<section v-for="section in sortedExploreData"
-				:key="section.fieldName"
-				class="explore-view__section">
-				<h2 class="explore-view__section-title">{{ sectionLabel(section.fieldName) }}</h2>
-				<div class="explore-view__grid">
-					<div v-for="item in section.items"
-						:key="item.value"
-						class="explore-view__item"
-						@click="openPlace(section, item)">
-						<div class="explore-view__cover">
-							<img :src="getThumbnailUrl(item.data.id)"
-								:alt="item.value"
+			<!-- 1. People -->
+			<section v-if="displayedPeople.length > 0" class="explore-view__section">
+				<div class="explore-view__section-header">
+					<h2 class="explore-view__section-title">{{ t('integration_immich', 'People') }}</h2>
+					<RouterLink :to="{ name: 'people' }" class="explore-view__view-all">
+						{{ t('integration_immich', 'View all') }}
+					</RouterLink>
+				</div>
+				<div class="explore-view__row explore-view__row--people"
+					:style="{ '--row-cols': peopleRowCount }">
+					<button v-for="person in displayedPeople"
+						:key="person.id"
+						type="button"
+						class="explore-view__person"
+						@click="openPerson(person.id)">
+						<span class="explore-view__avatar">
+							<img :src="getPersonThumbnailUrl(person.id)"
+								:alt="person.name || t('integration_immich', 'Unknown')"
 								loading="lazy"
-								class="explore-view__cover-img">
-						</div>
-						<span class="explore-view__label">{{ item.value }}</span>
-					</div>
+								class="explore-view__avatar-img">
+						</span>
+						<span class="explore-view__person-name">{{ person.name || t('integration_immich', 'Unknown') }}</span>
+					</button>
+				</div>
+			</section>
+
+			<!-- 2. Places -->
+			<section v-if="displayedPlaces.length > 0" class="explore-view__section">
+				<div class="explore-view__section-header">
+					<h2 class="explore-view__section-title">{{ t('integration_immich', 'Places') }}</h2>
+					<RouterLink :to="{ name: 'places' }" class="explore-view__view-all">
+						{{ t('integration_immich', 'View all') }}
+					</RouterLink>
+				</div>
+				<div class="explore-view__row explore-view__row--places"
+					:style="{ '--row-cols': placesRowCount }">
+					<button v-for="place in displayedPlaces"
+						:key="`${place.value}-${place.data.id}`"
+						type="button"
+						class="explore-view__place"
+						@click="openCity(place.value)">
+						<img :src="getThumbnailUrl(place.data.id)"
+							:alt="place.value"
+							loading="lazy"
+							class="explore-view__tile-img">
+						<span class="explore-view__place-overlay" />
+						<span class="explore-view__place-label">{{ place.value }}</span>
+					</button>
+				</div>
+			</section>
+
+			<!-- 3. Memories -->
+			<section v-if="memories.length > 0" class="explore-view__section">
+				<div class="explore-view__section-header">
+					<h2 class="explore-view__section-title">{{ t('integration_immich', 'Memories') }}</h2>
+					<RouterLink :to="{ name: 'memories' }" class="explore-view__view-all">
+						{{ t('integration_immich', 'View all') }}
+					</RouterLink>
+				</div>
+				<div class="explore-view__memories-row">
+					<button v-for="memory in memories"
+						:key="memory.id"
+						type="button"
+						class="explore-view__memory"
+						:title="memoryDay(memory)"
+						@click="openMemory(memory)">
+						<img :src="getThumbnailUrl(memory.assets[0].id)"
+							alt=""
+							loading="lazy"
+							class="explore-view__tile-img">
+						<span class="explore-view__memory-title">{{ memoryTitle(memory) }}</span>
+					</button>
+				</div>
+			</section>
+
+			<!-- 4. Recently added -->
+			<section v-if="displayedRecentAssets.length > 0" class="explore-view__section">
+				<div class="explore-view__section-header">
+					<h2 class="explore-view__section-title">{{ t('integration_immich', 'Recently added') }}</h2>
+					<RouterLink :to="{ name: 'recently-added' }" class="explore-view__view-all">
+						{{ t('integration_immich', 'View all') }}
+					</RouterLink>
+				</div>
+				<div class="explore-view__row explore-view__row--recent"
+					:style="{ '--row-cols': recentRowCount }">
+					<button v-for="(asset, index) in displayedRecentAssets"
+						:key="asset.id"
+						type="button"
+						class="explore-view__recent"
+						@click="openRecent(index)">
+						<img :src="getThumbnailUrl(asset.id)"
+							:alt="asset.originalFileName || ''"
+							loading="lazy"
+							class="explore-view__tile-img">
+						<span v-if="asset.isImage === false" class="explore-view__video-badge" aria-hidden="true">▶</span>
+					</button>
 				</div>
 			</section>
 		</div>
@@ -49,56 +128,139 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
-import { getThumbnailUrl } from '../services/api.js'
+import { getExplore, getPeople, getPersonThumbnailUrl, getThumbnailUrl } from '../services/api.js'
+import { memoryDay, memoryTitle } from '../services/memories.js'
+import { formatDay } from '../services/searchDates.js'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import CompassIcon from 'vue-material-design-icons/Compass.vue'
+
+const PEOPLE_ITEM_WIDTH = 112
+const PEOPLE_GAP = 16
+const PEOPLE_FALLBACK = 8
+
+const PLACES_ITEM_WIDTH = 160
+const PLACES_GAP = 12
+const PLACES_FALLBACK = 6
+
+const RECENT_ITEM_WIDTH = 140
+const RECENT_GAP = 8
+const RECENT_FALLBACK = 8
 
 const store = useImmichStore()
 const router = useRouter()
 
-const sectionOrder = ['exifInfo.country', 'exifInfo.state', 'exifInfo.city']
+const containerRef = ref(null)
+const containerWidth = ref(0)
+const loading = ref(true)
+const error = ref(null)
 
-const sortedExploreData = computed(() =>
-	[...store.exploreData].sort((a, b) => {
-		const ai = sectionOrder.indexOf(a.fieldName)
-		const bi = sectionOrder.indexOf(b.fieldName)
-		return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi)
-	}),
+let resizeObserver = null
+
+function calcRowCount(width, itemWidth, gap, fallback) {
+	if (!width || width <= 0) return fallback
+	return Math.max(2, Math.floor((width + gap) / (itemWidth + gap)))
+}
+
+const peopleRowCount = computed(() => calcRowCount(containerWidth.value, PEOPLE_ITEM_WIDTH, PEOPLE_GAP, PEOPLE_FALLBACK))
+const placesRowCount = computed(() => calcRowCount(containerWidth.value, PLACES_ITEM_WIDTH, PLACES_GAP, PLACES_FALLBACK))
+const recentRowCount = computed(() => calcRowCount(containerWidth.value, RECENT_ITEM_WIDTH, RECENT_GAP, RECENT_FALLBACK))
+
+const visiblePeople = computed(() => store.people.filter(p => !p.isHidden))
+const displayedPeople = computed(() => visiblePeople.value.slice(0, peopleRowCount.value))
+
+const places = computed(() => {
+	const section = store.exploreData.find(s => s.fieldName === 'exifInfo.city')
+	if (!section || !Array.isArray(section.items)) return []
+	return section.items.filter(item => typeof item?.value === 'string' && item.value !== '' && item?.data?.id)
+})
+const displayedPlaces = computed(() => places.value.slice(0, placesRowCount.value))
+
+const memories = computed(() => store.memories.filter(m => Array.isArray(m.assets) && m.assets.length > 0))
+
+function itemTimestamp(item) {
+	const raw = item?.data?.createdAt || item?.value || ''
+	const parsed = Date.parse(raw)
+	return Number.isNaN(parsed) ? 0 : parsed
+}
+
+const recentAssets = computed(() => {
+	const section = store.exploreData.find(s => s.fieldName === 'createdAt')
+	if (!section || !Array.isArray(section.items)) return []
+	return [...section.items]
+		.filter(item => item?.data?.id)
+		.sort((a, b) => itemTimestamp(b) - itemTimestamp(a))
+		.map(item => ({
+			...item.data,
+			isImage: item.data.isImage ?? (item.data.type !== 'VIDEO'),
+		}))
+})
+const displayedRecentAssets = computed(() => recentAssets.value.slice(0, recentRowCount.value))
+
+const hasAnyContent = computed(() =>
+	displayedPeople.value.length > 0
+	|| displayedPlaces.value.length > 0
+	|| memories.value.length > 0
+	|| displayedRecentAssets.value.length > 0,
 )
 
-function sectionLabel(fieldName) {
-	const labels = {
-		'exifInfo.city': t('integration_immich', 'Cities'),
-		'exifInfo.country': t('integration_immich', 'Countries'),
-		'exifInfo.state': t('integration_immich', 'States'),
-		'smartInfo.objects': t('integration_immich', 'Objects'),
-		'smartInfo.tags': t('integration_immich', 'Tags'),
+function openPerson(id) {
+	router.push({ name: 'person-detail', params: { id } })
+}
+
+function openCity(city) {
+	router.push({ name: 'search', query: { city } })
+}
+
+function openMemory(memory) {
+	store.openLightbox(memory.assets, 0)
+}
+
+function openRecent(index) {
+	store.openLightbox(recentAssets.value, index)
+}
+
+onMounted(async () => {
+	if (typeof ResizeObserver !== 'undefined' && containerRef.value) {
+		resizeObserver = new ResizeObserver(entries => {
+			const width = entries[0]?.contentRect?.width ?? 0
+			if (width > 0) containerWidth.value = width
+		})
+		resizeObserver.observe(containerRef.value)
 	}
-	return labels[fieldName] ?? fieldName
-}
 
-const placeQueryParams = {
-	'exifInfo.city': 'city',
-	'exifInfo.state': 'state',
-	'exifInfo.country': 'country',
-}
+	loading.value = true
+	error.value = null
 
-function openPlace(section, item) {
-	const param = placeQueryParams[section.fieldName]
-	if (!param) return
-	router.push({
-		name: 'search',
-		query: { [param]: item.value },
-	})
-}
+	const results = await Promise.allSettled([
+		getExplore().then(r => {
+			store.exploreData = Array.isArray(r.data) ? r.data : []
+		}),
+		getPeople().then(r => {
+			store.people = Array.isArray(r.data) ? r.data : []
+		}),
+		store.fetchMemories(formatDay(new Date())),
+	])
 
-onMounted(() => {
-	store.fetchExplore()
+	if (results[0].status === 'rejected') store.exploreData = []
+	if (results[1].status === 'rejected') store.people = []
+	if (results[2].status === 'rejected') store.memories = []
+
+	if (results.every(r => r.status === 'rejected')) {
+		const reason = results[0].reason
+		error.value = reason?.response?.data?.error || reason?.message || t('integration_immich', 'Could not load explore data')
+	}
+
+	loading.value = false
+})
+
+onBeforeUnmount(() => {
+	resizeObserver?.disconnect()
+	resizeObserver = null
 })
 </script>
 
@@ -122,52 +284,227 @@ onMounted(() => {
 	gap: 32px;
 }
 
+.explore-view__section-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
 .explore-view__section-title {
 	font-size: 20px;
 	font-weight: bold;
-	margin: 0 0 16px;
+	margin: 0;
 	color: var(--color-main-text);
 }
 
-.explore-view__grid {
+.explore-view__view-all {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--color-primary-element-text-dark, var(--color-primary-element));
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.explore-view__view-all:hover {
+	text-decoration: underline;
+}
+
+.explore-view__row {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	grid-template-columns: repeat(var(--row-cols, 6), minmax(0, 1fr));
+}
+
+.explore-view__row--people {
+	gap: 16px;
+}
+
+.explore-view__row--places {
 	gap: 12px;
 }
 
-.explore-view__item {
-	cursor: pointer;
+.explore-view__row--recent {
+	gap: 8px;
+}
+
+/* People */
+.explore-view__person {
+	all: unset;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 6px;
 	border-radius: 8px;
+	cursor: pointer;
+	min-width: 0;
+	transition: background 0.15s;
+}
+
+.explore-view__person:hover {
+	background: var(--color-background-hover);
+}
+
+.explore-view__person:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+
+.explore-view__avatar {
+	display: block;
+	width: 100%;
+	max-width: 112px;
+	aspect-ratio: 1;
+	border-radius: 50%;
 	overflow: hidden;
 	background: var(--color-background-dark);
-	transition: box-shadow 0.2s;
-	position: relative;
 }
 
-.explore-view__item:hover {
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-}
-
-.explore-view__cover {
-	aspect-ratio: 1;
-	overflow: hidden;
-}
-
-.explore-view__cover-img {
+.explore-view__avatar-img {
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
+	object-position: center top;
+	display: block;
 }
 
-.explore-view__label {
-	display: block;
-	padding: 8px 10px;
+.explore-view__person-name {
 	font-size: 13px;
-	font-weight: 600;
+	text-align: center;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	max-width: 100%;
 	color: var(--color-main-text);
+}
+
+/* Places */
+.explore-view__place {
+	position: relative;
+	display: block;
+	width: 100%;
+	aspect-ratio: 1;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	overflow: hidden;
+	background: var(--color-background-dark);
+	cursor: pointer;
+	text-align: left;
+	transition: box-shadow 0.2s;
+}
+
+.explore-view__place:hover {
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.explore-view__place:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+
+.explore-view__place-overlay {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(to top, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.18) 55%, rgba(0, 0, 0, 0.08) 100%);
+	pointer-events: none;
+}
+
+.explore-view__place-label {
+	position: absolute;
+	left: 10px;
+	right: 10px;
+	bottom: 10px;
+	font-size: 14px;
+	font-weight: 600;
+	color: #fff;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* Memories */
+.explore-view__memories-row {
+	display: flex;
+	gap: 12px;
+	overflow-x: auto;
+	padding-bottom: 4px;
+	scrollbar-width: thin;
+}
+
+.explore-view__memory {
+	all: unset;
+	position: relative;
+	flex: 0 0 200px;
+	height: 150px;
+	border-radius: 8px;
+	overflow: hidden;
+	cursor: pointer;
+	background: var(--color-background-dark);
+}
+
+.explore-view__memory:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+
+.explore-view__memory-title {
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	padding: 28px 10px 8px;
+	background: linear-gradient(to top, rgba(0, 0, 0, 0.65), transparent);
+	color: #fff;
+	font-weight: 600;
+	font-size: 14px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* Recently added */
+.explore-view__recent {
+	position: relative;
+	display: block;
+	width: 100%;
+	aspect-ratio: 1;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	overflow: hidden;
+	background: var(--color-background-dark);
+	cursor: pointer;
+	transition: box-shadow 0.2s;
+}
+
+.explore-view__recent:hover {
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.explore-view__recent:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+
+.explore-view__tile-img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.explore-view__video-badge {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	font-size: 12px;
+	line-height: 1;
+	padding: 3px 5px;
+	border-radius: 4px;
+	background: rgba(0, 0, 0, 0.6);
+	color: #fff;
 }
 
 @media (max-width: 480px) {
@@ -177,12 +514,11 @@ onMounted(() => {
 
 	.explore-view__section-title {
 		font-size: 16px;
-		margin-bottom: 10px;
 	}
 
-	.explore-view__grid {
-		grid-template-columns: repeat(2, 1fr);
-		gap: 8px;
+	.explore-view__memory {
+		flex-basis: 140px;
+		height: 110px;
 	}
 }
 </style>

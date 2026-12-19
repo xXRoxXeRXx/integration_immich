@@ -2038,58 +2038,35 @@ class ImmichService {
 
     // ---- Explore ----
 
+    /**
+     * Returns Immich's native Explore sections (`exifInfo.city`, `createdAt`, …)
+     * directly from GET /search/explore (stable across Immich v2, v3, and v4).
+     *
+     * @return list<array{fieldName: string, items: list<mixed>}>
+     */
     public function getExplore(): array {
-        // GET /map/markers is stable in both v2 and v3 (history: added v1, stable v2).
-        // Response shape: [{id, lat, lon, city, state, country}, …] – unchanged in v3.
-        //
-        // GET /search/explore was considered but only returns `exifInfo.city` and
-        // `createdAt` sections. The `createdAt` items are not geographic and break
-        // the place-detail routing in ExploreView.vue, so we keep the map-markers
-        // approach which provides proper city + country sections.
-        try {
-            $markers = $this->request('GET', '/map/markers', [
-                'query' => ['isArchived' => 'false'],
-            ]);
-
-            if (!is_array($markers) || empty($markers)) {
-                return [];
-            }
-
-            $cities    = [];
-            $countries = [];
-
-            foreach ($markers as $marker) {
-                $id      = $marker['id']      ?? null;
-                $city    = $marker['city']    ?? null;
-                $country = $marker['country'] ?? null;
-
-                if (!$id) {
-                    continue;
-                }
-
-                if ($city !== null && $city !== '' && !isset($cities[$city])) {
-                    $cities[$city] = ['value' => $city, 'data' => ['id' => $id]];
-                }
-                if ($country !== null && $country !== '' && !isset($countries[$country])) {
-                    $countries[$country] = ['value' => $country, 'data' => ['id' => $id]];
-                }
-            }
-
-            $result = [];
-            if (!empty($cities)) {
-                $result[] = ['fieldName' => 'exifInfo.city', 'items' => array_values($cities)];
-            }
-            if (!empty($countries)) {
-                $result[] = ['fieldName' => 'exifInfo.country', 'items' => array_values($countries)];
-            }
-
-            return $result;
-        } catch (\Exception $e) {
-            $this->logger->warning('Immich /map/markers request failed: ' . $e->getMessage(), [
-                'app' => Application::APP_ID,
-            ]);
+        $data = $this->request('GET', '/search/explore');
+        if (!is_array($data)) {
             return [];
         }
+
+        $sections = [];
+        foreach ($data as $section) {
+            if (!is_array($section)) {
+                continue;
+            }
+            $fieldName = $section['fieldName'] ?? null;
+            $items = $section['items'] ?? null;
+            if (!is_string($fieldName) || $fieldName === '' || !is_array($items)) {
+                continue;
+            }
+            $sections[] = [
+                'fieldName' => $fieldName,
+                'items' => array_values($items),
+            ];
+        }
+
+        return $sections;
     }
 
     /**

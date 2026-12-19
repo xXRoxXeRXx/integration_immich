@@ -864,6 +864,9 @@ export const useImmichStore = defineStore('immich', {
 				if (group.assets) {
 					group.assets = group.assets.filter(a => a.id !== assetId)
 				}
+				if (group.items) {
+					group.items = group.items.filter(item => item.data?.id !== assetId)
+				}
 			})
 		},
 

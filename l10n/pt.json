@@ -502,7 +502,10 @@
     "Could not load places": "Não foi possível carregar os locais",
     "Recently added": "Adicionados recentemente",
     "No recently added photos found.": "Nenhuma foto adicionada recentemente.",
-    "Load more": "Carregar mais"
+    "Load more": "Carregar mais",
+    "View all": "Ver tudo",
+    "Immich has not recognized any people, places, memories, or recent photos yet.": "O Immich ainda não reconheceu pessoas, locais, memórias ou fotos recentes.",
+    "Could not load explore data": "Não foi possível carregar os dados de exploração"
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }
