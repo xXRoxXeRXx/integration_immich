@@ -258,7 +258,7 @@ import {
 	removeAlbumUser as apiRemoveAlbumUser,
 	renameAlbum as apiRenameAlbum,
 } from '../services/api.js'
-import { formatSharingError } from '../services/sharing.js'
+import { formatSharingError, isSharedLinkExpired } from '../services/sharing.js'
 import {
 	estimateGridBucketHeight,
 	estimateMasonryBucketHeight,
@@ -553,7 +553,9 @@ async function loadAlbumPublicLinksCount(albumId) {
 			return
 		}
 		const links = Array.isArray(res.data?.links) ? res.data.links : []
-		albumPublicLinksCount.value = links.filter(l => l.type === 'ALBUM' && (l.album?.id === albumId || l.albumId === albumId)).length
+		albumPublicLinksCount.value = links.filter(
+			l => l.type === 'ALBUM' && (l.album?.id === albumId || l.albumId === albumId) && !isSharedLinkExpired(l),
+		).length
 	} catch {
 		// Silently omit link count if API key lacks sharedLink.read
 		if (requestGeneration === publicLinksRequestGeneration && albumId === props.id) {

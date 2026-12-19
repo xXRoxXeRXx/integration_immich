@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +15,7 @@ const apiMocks = vi.hoisted(() => ({
 	removeAlbumUser: vi.fn(),
 	getAlbum: vi.fn(),
 	getAlbums: vi.fn(),
+	getMe: vi.fn().mockResolvedValue({ data: { id: 'u-me' } }),
 	getTimeline: vi.fn(),
 	addAssetsToAlbum: vi.fn(),
 	renameAlbum: vi.fn(),
@@ -24,6 +26,8 @@ const apiMocks = vi.hoisted(() => ({
 	getAssetInfo: vi.fn().mockResolvedValue({ data: {} }),
 	downloadAssets: vi.fn(),
 	saveAssetsToNextcloud: vi.fn(),
+	removeAssetsFromAlbum: vi.fn(),
+	setAssetsVisibility: vi.fn(),
 	updateAsset: vi.fn(),
 	createAlbum: vi.fn(),
 	deleteAssets: vi.fn(),
@@ -31,15 +35,15 @@ const apiMocks = vi.hoisted(() => ({
 	isLockedAsset: vi.fn(a => a?.visibility === 'locked'),
 }))
 
-const routeState = vi.hoisted(() => ({ name: 'timeline', params: {} }))
+const routeState = vi.hoisted(() => ({ current: null }))
 const routerPush = vi.hoisted(() => vi.fn())
 
 vi.mock('../../src/services/api.js', () => apiMocks)
 vi.mock('vue-router', () => ({
-	useRoute: () => routeState,
+	useRoute: () => routeState.current,
 	useRouter: () => ({ push: routerPush }),
 }))
-vi.mock('@nextcloud/initial-state', () => ({ loadState: () => ({}) }))
+vi.mock('@nextcloud/initial-state', () => ({ loadState: () => ({ configured: true }) }))
 vi.mock('@nextcloud/l10n', () => ({
 	translate: (_app, text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`),
 	translatePlural: (_app, s, p, count, vars = {}) => (count === 1 ? s : p).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`),
@@ -50,6 +54,8 @@ vi.mock('../../src/services/storage.js', () => ({ appStorage: { getItem: () => n
 vi.mock('@nextcloud/vue/composables/useFormatDateTime', () => ({ useFormatTime: () => () => '' }))
 vi.mock('@nextcloud/vue/composables/useHotKey', () => ({ useHotKey: vi.fn() }))
 vi.mock('@nextcloud/vue', () => ({
+	NcContent: { template: '<div class="nc-content"><slot /></div>' },
+	NcAppContent: { template: '<div class="nc-app-content"><slot /></div>' },
 	NcDialog: { props: ['name'], template: '<div class="nc-dialog"><h3>{{ name }}</h3><slot /><div class="actions"><slot name="actions" /></div></div>' },
 	NcButton: { props: ['disabled', 'title', 'ariaLabel', 'variant', 'size'], template: '<button :disabled="disabled" :title="title" :aria-label="ariaLabel" @click="$emit(\'click\')"><slot /></button>' },
 	NcRadioGroup: {
@@ -103,6 +109,7 @@ vi.mock('@nextcloud/vue', () => ({
 }))
 
 import { useImmichStore } from '../../src/store/immich.js'
+import App from '../../src/App.vue'
 import AlbumShareDialog from '../../src/components/AlbumShareDialog.vue'
 import SharedLinksView from '../../src/components/SharedLinksView.vue'
 import AlbumDetailView from '../../src/components/AlbumDetailView.vue'
@@ -114,13 +121,13 @@ beforeEach(() => {
 		if (typeof fn.mockReset === 'function') fn.mockReset()
 	})
 	apiMocks.getPreviewUrl.mockReturnValue('/preview.jpg')
+	apiMocks.getMe.mockResolvedValue({ data: { id: 'u-me' } })
 	apiMocks.getThumbnailUrl.mockImplementation(id => `/thumb/${id}`)
 	apiMocks.getAlbumThumbnailUrl.mockImplementation(id => `/album-thumb/${id}`)
 	apiMocks.getVideoUrl.mockReturnValue('/video.mp4')
 	apiMocks.getAssetInfo.mockResolvedValue({ data: {} })
 	apiMocks.isLockedAsset.mockImplementation(a => a?.visibility === 'locked')
-	routeState.name = 'timeline'
-	routeState.params = {}
+	routeState.current = reactive({ name: 'timeline', params: {} })
 	routerPush.mockReset()
 })
 
@@ -412,7 +419,10 @@ describe('AlbumDetailView sharing & leave album', () => {
 			return Promise.resolve({
 				data: {
 					publicBaseUrl: 'https://share.example.org',
-					links: [{ id: 'l-b1', type: 'ALBUM', albumId: 'alb-b' }],
+					links: [
+						{ id: 'l-b1', type: 'ALBUM', albumId: 'alb-b', expiresAt: '2099-01-01T00:00:00.000Z' },
+						{ id: 'l-b2', type: 'ALBUM', albumId: 'alb-b', expiresAt: '2020-01-01T00:00:00.000Z' },
+					],
 				},
 			})
 		})
@@ -477,5 +487,76 @@ describe('LightboxView share visibility guards', () => {
 		store.openLightbox([{ id: 'a4', ownerId: 'u-partner', isImage: true, visibility: 'timeline', isTrashed: false }], 0)
 		await flushPromises()
 		expect(wrapper.find('button[aria-label="Share"]').exists()).toBe(false)
+	})
+})
+
+describe('App.vue multi-select Share toolbar guards', () => {
+	const mountApp = () => mount(App, {
+		global: {
+			stubs: {
+				Navigation: true,
+				SetupView: true,
+				LightboxView: true,
+				BatchProgressOverlay: true,
+				RouterView: true,
+			},
+		},
+	})
+
+	it('enables Share for owned multi-selection, disables for empty/partner selection, and hides in Trash and Locked Folder', async () => {
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.timelineAssets = {
+			'2026-01-01': [
+				{ id: 'a1', ownerId: 'u-me', visibility: 'timeline' },
+				{ id: 'a2', ownerId: 'u-me', visibility: 'timeline' },
+				{ id: 'a-partner', ownerId: 'u-partner', visibility: 'timeline' },
+			],
+		}
+		store.enterSelectionMode()
+		routeState.current.name = 'timeline'
+
+		const wrapper = mountApp()
+		await flushPromises()
+
+		const findShareAction = () => wrapper.findAll('.nc-action-btn').find(b => b.text().trim() === 'Share')
+
+		// Zero selected -> disabled
+		expect(findShareAction()).toBeTruthy()
+		expect(findShareAction().attributes('disabled')).toBeDefined()
+
+		// Owned multi-selection -> enabled, opens SharedLinkDialog with all selected IDs
+		store.selectAssets(['a1', 'a2'])
+		await flushPromises()
+		expect(findShareAction().attributes('disabled')).toBeUndefined()
+
+		apiMocks.createSharedLink.mockResolvedValue({
+			data: { id: 'link-multi', key: 'k-multi', publicBaseUrl: 'https://share.example.org', hasPassword: false },
+		})
+		await findShareAction().trigger('click')
+		await flushPromises()
+		const dialog = wrapper.find('.nc-dialog')
+		expect(dialog.exists()).toBe(true)
+		await dialog.findAll('.actions button')[1].trigger('click')
+		await flushPromises()
+		expect(apiMocks.createSharedLink).toHaveBeenCalledWith(expect.objectContaining({
+			type: 'INDIVIDUAL',
+			assetIds: ['a1', 'a2'],
+		}))
+
+		// Partner-owned asset included -> disabled
+		store.selectAssets(['a-partner'])
+		await flushPromises()
+		expect(findShareAction().attributes('disabled')).toBeDefined()
+
+		// Locked Folder -> hidden
+		routeState.current.name = 'locked'
+		await flushPromises()
+		expect(findShareAction()).toBeUndefined()
+
+		// Trash -> hidden
+		routeState.current.name = 'trash'
+		await flushPromises()
+		expect(findShareAction()).toBeUndefined()
 	})
 })
