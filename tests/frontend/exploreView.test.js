@@ -32,6 +32,10 @@ vi.mock('../../src/services/storage.js', () => ({
 	},
 }))
 vi.mock('@nextcloud/vue', () => ({
+	NcButton: {
+		props: ['to', 'variant'],
+		template: '<router-link v-if="to" :to="to" class="nc-button"><slot /></router-link><button v-else type="button" class="nc-button"><slot /></button>',
+	},
 	NcEmptyContent: {
 		props: ['name', 'description'],
 		template: '<div class="nc-empty">{{ name }}|{{ description }}</div>',

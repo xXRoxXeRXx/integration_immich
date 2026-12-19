@@ -29,9 +29,9 @@
 			<section v-if="displayedPeople.length > 0" class="explore-view__section">
 				<div class="explore-view__section-header">
 					<h2 class="explore-view__section-title">{{ t('integration_immich', 'People') }}</h2>
-					<RouterLink :to="{ name: 'people' }" class="explore-view__view-all">
+					<NcButton :to="{ name: 'people' }" variant="tertiary" class="explore-view__view-all">
 						{{ t('integration_immich', 'View all') }}
-					</RouterLink>
+					</NcButton>
 				</div>
 				<div class="explore-view__row explore-view__row--people"
 					:style="{ '--row-cols': peopleRowCount }">
@@ -55,9 +55,9 @@
 			<section v-if="displayedPlaces.length > 0" class="explore-view__section">
 				<div class="explore-view__section-header">
 					<h2 class="explore-view__section-title">{{ t('integration_immich', 'Places') }}</h2>
-					<RouterLink :to="{ name: 'places' }" class="explore-view__view-all">
+					<NcButton :to="{ name: 'places' }" variant="tertiary" class="explore-view__view-all">
 						{{ t('integration_immich', 'View all') }}
-					</RouterLink>
+					</NcButton>
 				</div>
 				<div class="explore-view__row explore-view__row--places"
 					:style="{ '--row-cols': placesRowCount }">
@@ -80,9 +80,9 @@
 			<section v-if="memories.length > 0" class="explore-view__section">
 				<div class="explore-view__section-header">
 					<h2 class="explore-view__section-title">{{ t('integration_immich', 'Memories') }}</h2>
-					<RouterLink :to="{ name: 'memories' }" class="explore-view__view-all">
+					<NcButton :to="{ name: 'memories' }" variant="tertiary" class="explore-view__view-all">
 						{{ t('integration_immich', 'View all') }}
-					</RouterLink>
+					</NcButton>
 				</div>
 				<div class="explore-view__memories-row">
 					<button v-for="memory in memories"
@@ -104,9 +104,9 @@
 			<section v-if="displayedRecentAssets.length > 0" class="explore-view__section">
 				<div class="explore-view__section-header">
 					<h2 class="explore-view__section-title">{{ t('integration_immich', 'Recently added') }}</h2>
-					<RouterLink :to="{ name: 'recently-added' }" class="explore-view__view-all">
+					<NcButton :to="{ name: 'recently-added' }" variant="tertiary" class="explore-view__view-all">
 						{{ t('integration_immich', 'View all') }}
-					</RouterLink>
+					</NcButton>
 				</div>
 				<div class="explore-view__row explore-view__row--recent"
 					:style="{ '--row-cols': recentRowCount }">
@@ -129,8 +129,8 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
-import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import { useRouter } from 'vue-router'
+import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { getPersonThumbnailUrl, getRecentlyAdded, getThumbnailUrl } from '../services/api.js'
@@ -319,7 +319,7 @@ onBeforeUnmount(() => {
 
 .explore-view__section-header {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
 	margin-bottom: 12px;
@@ -333,15 +333,7 @@ onBeforeUnmount(() => {
 }
 
 .explore-view__view-all {
-	font-size: 13px;
-	font-weight: 600;
-	color: var(--color-primary-element-text-dark, var(--color-primary-element));
-	text-decoration: none;
-	white-space: nowrap;
-}
-
-.explore-view__view-all:hover {
-	text-decoration: underline;
+	flex-shrink: 0;
 }
 
 .explore-view__row {
