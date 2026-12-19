@@ -2484,7 +2484,7 @@ class ImmichService {
 
             $body = $response->getBody();
             $decoded = json_decode($body, true);
-            return $decoded ?? [];
+            return is_array($decoded) ? $decoded : [];
         } catch (\Exception $e) {
             if ($e instanceof ImmichHttpException && $e->getStatus() === 403) {
                 // Logged as a warning above

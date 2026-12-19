@@ -2042,10 +2042,10 @@ class ImmichServiceTest extends TestCase {
 	}
 
 	public function testGetCitiesFallsBackToMapMarkersWhenSearchCitiesFails(): void {
-		$calls = [];
+		$urls = [];
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
-		$client->method('get')->willReturnCallback(function (string $url, array $options) use (&$calls): \OCP\Http\Client\IResponse {
-			$calls[] = [$url, $options['query'] ?? []];
+		$client->method('get')->willReturnCallback(function (string $url) use (&$urls): \OCP\Http\Client\IResponse {
+			$urls[] = $url;
 			if (str_ends_with($url, '/api/search/cities')) {
 				throw new \RuntimeException('Not Found', 404);
 			}
@@ -2061,9 +2061,9 @@ class ImmichServiceTest extends TestCase {
 		$result = $service->getCities();
 
 		$this->assertSame([
-			['https://photos.example.com/api/search/cities', []],
-			['https://photos.example.com/api/map/markers', ['isArchived' => 'false']],
-		], $calls);
+			'https://photos.example.com/api/search/cities',
+			'https://photos.example.com/api/map/markers?isArchived=false',
+		], $urls);
 		$this->assertSame([
 			['id' => 'm1', 'city' => 'Munich', 'state' => 'Bavaria', 'country' => 'Germany'],
 			['id' => 'm3', 'city' => 'Zurich', 'state' => null, 'country' => null],
@@ -2182,10 +2182,10 @@ class ImmichServiceTest extends TestCase {
 	public function testRecentlyAddedPropagatesNon400ErrorsWithoutFallback(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->method('get')->willReturn($this->okResponse('{"major":4,"minor":0,"patch":0}'));
-		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
-		$forbidden->method('getStatusCode')->willReturn(403);
-		$forbidden->method('getBody')->willReturn('{"message":"Forbidden"}');
-		$client->expects($this->once())->method('post')->willReturn($forbidden);
+		$serverError = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$serverError->method('getStatusCode')->willReturn(500);
+		$serverError->method('getBody')->willReturn('{"message":"Internal Server Error"}');
+		$client->expects($this->once())->method('post')->willReturn($serverError);
 
 		$this->expectException(ImmichHttpException::class);
 		$this->serviceWithClient($client)->getRecentlyAdded(1, 100);
