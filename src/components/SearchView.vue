@@ -223,7 +223,7 @@
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('places')">
 					<template #trigger>
-						<NcButton :variant="props.filters.country ? 'secondary' : 'tertiary'">
+						<NcButton :variant="hasPlaceFilter ? 'secondary' : 'tertiary'">
 							<template #icon>
 								<MapMarkerIcon :size="20" />
 							</template>
@@ -997,9 +997,10 @@ const moreFilterCount = computed(() => {
 	const f = props.filters
 	return (f.folder ? 1 : 0) + (f.ocr ? 1 : 0) + (f.make || f.model ? 1 : 0)
 })
+const hasPlaceFilter = computed(() => Boolean(props.filters.country || props.filters.state || props.filters.city))
 const activeExtraFilterCount = computed(() => {
 	const f = props.filters
-	return ['date', 'album', 'tag', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0) + (f.country ? 1 : 0)
+	return ['date', 'album', 'tag', 'folder', 'ocr', 'type'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0) + (hasPlaceFilter.value ? 1 : 0)
 })
 const hasSearch = computed(() => props.query !== '' || !!props.filters.similar || props.people.length > 0 || activeExtraFilterCount.value > 0)
 const hasDraftFilter = computed(() => selectedPeople.value.length > 0
@@ -1023,8 +1024,8 @@ const appliedDateTitle = computed(() => {
 	const to = parseDay(f.to)
 	return from && to ? `${dayFormat.format(from)} – ${dayFormat.format(to)}` : dateLabels.custom
 })
-const appliedPlaceTitle = computed(() => props.filters.country
-	? placeOption(props.filters.country, props.filters.state ?? '', props.filters.city ?? '').label
+const appliedPlaceTitle = computed(() => hasPlaceFilter.value
+	? placeOption(props.filters.country ?? '', props.filters.state ?? '', props.filters.city ?? '').label
 	: '')
 const appliedAlbumTitle = computed(() => props.filters.album
 	? (albums.value.find(a => a.id === props.filters.album)?.label ?? t('integration_immich', 'Album'))
@@ -1047,7 +1048,7 @@ const activeFilters = computed(() => {
 	if (f.date) {
 		add('date', CalendarBlankIcon, appliedDateTitle.value, () => Object.assign(draft, { date: null, from: null, to: null }))
 	}
-	if (f.country) add('place', MapMarkerIcon, appliedPlaceTitle.value, () => { draft.place = null })
+	if (hasPlaceFilter.value) add('place', MapMarkerIcon, appliedPlaceTitle.value, () => { draft.place = null })
 	if (f.album) add('album', ImageAlbumIcon, appliedAlbumTitle.value, () => { draft.album = null })
 	if (f.tag) add('tag', TagMultipleIcon, appliedTagTitle.value, () => { draft.tag = null })
 	if (f.type) add('type', ImageMultipleIcon, appliedTypeTitle.value, () => { draft.type = null })
@@ -1102,7 +1103,7 @@ function syncDraft() {
 	draft.ocr = f.ocr ?? ''
 	draft.album = f.album ? { id: f.album, label: '?' } : null
 	draft.tag = f.tag ? { id: f.tag, label: '?' } : null
-	draft.place = f.country ? placeOption(f.country, f.state ?? '', f.city ?? '') : null
+	draft.place = hasPlaceFilter.value ? placeOption(f.country ?? '', f.state ?? '', f.city ?? '') : null
 	draft.camera = (f.make || f.model)
 		? cameraOption(f.make ?? '', f.model ?? '')
 		: null
@@ -1213,8 +1214,8 @@ function currentRouteQuery() {
 	}
 	if (draft.album?.id) query.album = draft.album.id
 	if (draft.tag?.id) query.tag = draft.tag.id
-	if (draft.place?.country) {
-		query.country = draft.place.country
+	if (draft.place?.country || draft.place?.state || draft.place?.city) {
+		if (draft.place.country) query.country = draft.place.country
 		if (draft.place.state) query.state = draft.place.state
 		if (draft.place.city) query.city = draft.place.city
 	}

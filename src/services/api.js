@@ -140,10 +140,6 @@ export function getMapMarkers() {
 	return axios.get(`${baseUrl}/map/markers`)
 }
 
-export function searchByLocation(field, value) {
-	return axios.get(`${baseUrl}/search/location`, { params: { field, value } })
-}
-
 /**
  * @param {string} query free-text description ('' = filters only)
  * @param {number|string} page
