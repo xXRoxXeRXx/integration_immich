@@ -1272,4 +1272,41 @@ class AssetsControllerTest extends TestCase {
 
 		$this->assertGreaterThanOrEqual(400, $response->getStatus());
 	}
+
+	// --- explore() ---
+
+	public function testExploreReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->explore();
+
+		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testExploreReturnsSectionsFromService(): void {
+		$sections = [
+			['fieldName' => 'exifInfo.city', 'items' => [['value' => 'Berlin', 'data' => ['id' => self::ASSET]]]],
+			['fieldName' => 'createdAt', 'items' => [['value' => '2026-12-18T10:00:00.000Z', 'data' => ['id' => self::ASSET]]]],
+		];
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->once())
+			->method('getExplore')
+			->willReturn($sections);
+
+		$response = $this->controller->explore();
+
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($sections, $response->getData());
+	}
+
+	public function testExploreMapsServiceExceptionToErrorResponse(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('getExplore')
+			->willThrowException(new \RuntimeException('Immich unreachable'));
+
+		$response = $this->controller->explore();
+
+		$this->assertGreaterThanOrEqual(400, $response->getStatus());
+		$this->assertArrayHasKey('error', $response->getData());
+	}
 }

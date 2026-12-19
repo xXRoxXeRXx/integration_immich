@@ -2190,4 +2190,68 @@ class ImmichServiceTest extends TestCase {
 		$this->expectException(ImmichHttpException::class);
 		$this->serviceWithClient($client)->getRecentlyAdded(1, 100);
 	}
+
+	// --- getExplore() ---
+
+	public function testGetExploreCallsNativeSearchExploreEndpoint(): void {
+		$requestedUrls = [];
+		$payload = [
+			[
+				'fieldName' => 'exifInfo.city',
+				'items' => [
+					['value' => 'Berlin', 'data' => ['id' => 'a1', 'type' => 'IMAGE']],
+				],
+			],
+			[
+				'fieldName' => 'createdAt',
+				'items' => [
+					['value' => '2026-12-18T10:00:00.000Z', 'data' => ['id' => 'a2', 'type' => 'VIDEO', 'createdAt' => '2026-12-18T10:00:00.000Z']],
+				],
+			],
+		];
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->willReturnCallback(function (string $url) use (&$requestedUrls, $payload) {
+				$requestedUrls[] = $url;
+				return $this->okResponse(json_encode($payload));
+			});
+
+		$result = $this->serviceWithClient($client)->getExplore();
+
+		$this->assertSame(['https://photos.example.com/api/search/explore'], $requestedUrls);
+		$this->assertSame($payload, $result);
+	}
+
+	public function testGetExploreIgnoresMalformedSectionsAndNonArrayPayloads(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnOnConsecutiveCalls(
+			$this->okResponse('"unexpected"'),
+			$this->okResponse(json_encode([
+				'not-an-array',
+				['fieldName' => '', 'items' => []],
+				['fieldName' => 'exifInfo.city', 'items' => 'invalid'],
+				['fieldName' => 'exifInfo.city', 'items' => [['value' => 'Tokyo', 'data' => ['id' => 'a1']]]],
+			])),
+		);
+
+		$service = $this->serviceWithClient($client);
+
+		$this->assertSame([], $service->getExplore());
+		$this->assertSame([
+			['fieldName' => 'exifInfo.city', 'items' => [['value' => 'Tokyo', 'data' => ['id' => 'a1']]]],
+		], $service->getExplore());
+	}
+
+	public function testGetExplorePropagatesHttpErrors(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$errorResponse = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$errorResponse->method('getStatusCode')->willReturn(500);
+		$errorResponse->method('getBody')->willReturn('{"message":"Internal Server Error"}');
+		$client->expects($this->once())->method('get')->willReturn($errorResponse);
+
+		$this->expectException(ImmichHttpException::class);
+		$this->serviceWithClient($client)->getExplore();
+	}
 }
