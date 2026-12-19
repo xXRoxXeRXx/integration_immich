@@ -82,10 +82,18 @@ function sectionLabel(fieldName) {
 	return labels[fieldName] ?? fieldName
 }
 
+const placeQueryParams = {
+	'exifInfo.city': 'city',
+	'exifInfo.state': 'state',
+	'exifInfo.country': 'country',
+}
+
 function openPlace(section, item) {
+	const param = placeQueryParams[section.fieldName]
+	if (!param) return
 	router.push({
-		name: 'place-detail',
-		params: { field: section.fieldName, value: item.value },
+		name: 'search',
+		query: { [param]: item.value },
 	})
 }
 
