@@ -22,7 +22,7 @@
 			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Explore')"
 				:to="{ name: 'explore' }"
-				:active="$route.name === 'explore' || $route.name === 'places' || $route.name === 'recently-added'">
+				:active="$route.name === 'explore' || $route.name === 'places'">
 				<template #icon>
 					<CompassIcon :size="20" />
 				</template>
@@ -75,6 +75,13 @@
 				:active="$route.name === 'albums' || $route.name === 'album-detail'">
 				<template #icon>
 					<FolderIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Recently added')"
+				:to="{ name: 'recently-added' }"
+				:active="$route.name === 'recently-added'">
+				<template #icon>
+					<ClockOutlineIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Folders')"
@@ -132,6 +139,7 @@ import HeartIcon from 'vue-material-design-icons/HeartOutline.vue'
 import ArchiveIcon from 'vue-material-design-icons/ArchiveOutline.vue'
 import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import FolderIcon from 'vue-material-design-icons/ViewGalleryOutline.vue'
+import ClockOutlineIcon from 'vue-material-design-icons/ClockOutline.vue'
 import FolderTreeIcon from 'vue-material-design-icons/FolderOutline.vue'
 import AccountGroupIcon from 'vue-material-design-icons/FaceWomanShimmerOutline.vue'
 import AccountMultipleIcon from 'vue-material-design-icons/AccountMultiple.vue'
