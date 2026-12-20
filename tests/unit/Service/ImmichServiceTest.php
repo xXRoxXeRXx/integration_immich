@@ -2665,13 +2665,35 @@ class ImmichServiceTest extends TestCase {
 			'canTagAssets' => true,
 		];
 
-		// Account session grants all without calling /api-keys/me
-		$accountService = $this->serviceWithClient($client, ['account_token' => 'session-token-1']);
-		$this->assertSame($expectedAll, $accountService->getTagCapabilities());
-
 		// API key with 'all' wildcard grants all via GET /api-keys/me
 		$apiKeyService = $this->serviceWithClient($client);
 		$this->assertSame($expectedAll, $apiKeyService->getTagCapabilities());
+
+		// Account session grants all without calling /api-keys/me
+		$accountConfig = $this->createMock(IConfig::class);
+		$accountConfig->method('getUserValue')->willReturnCallback(
+			fn(string $uid, string $app, string $key, string $default) => match ($key) {
+				'server_url' => 'https://photos.example.com',
+				'account_session' => json_encode([
+					'server' => 'https://photos.example.com',
+					'email' => 'user@example.com',
+					'token' => 'session-token-1',
+				]),
+				default => $default,
+			}
+		);
+		$clientService = $this->createMock(IClientService::class);
+		$clientService->method('newClient')->willReturn($client);
+		$cacheFactory = $this->createMock(ICacheFactory::class);
+		$accountService = new ImmichService(
+			$clientService,
+			$accountConfig,
+			$this->userSession,
+			$this->createMock(LoggerInterface::class),
+			$this->crypto,
+			$cacheFactory,
+		);
+		$this->assertSame($expectedAll, $accountService->getTagCapabilities());
 	}
 
 	public function testGetTagCapabilitiesReflectsGranularApiKeyPermissionsAndFailsClosed(): void {
@@ -2749,7 +2771,26 @@ class ImmichServiceTest extends TestCase {
 		$this->assertFalse($first['canDelete']);
 
 		// Different server URL must not hit the first server's cached capabilities
-		$serviceB = $this->serviceWithClient($client, ['server_url' => 'https://photos-b.example.com'], $cache);
+		$configB = $this->createMock(IConfig::class);
+		$configB->method('getUserValue')->willReturnCallback(
+			fn(string $uid, string $app, string $key, string $default) => match ($key) {
+				'server_url' => 'https://photos-b.example.com',
+				'api_key' => 'test-key',
+				default => $default,
+			}
+		);
+		$clientServiceB = $this->createMock(IClientService::class);
+		$clientServiceB->method('newClient')->willReturn($client);
+		$cacheFactoryB = $this->createMock(ICacheFactory::class);
+		$cacheFactoryB->method('createLocal')->willReturn($cache);
+		$serviceB = new ImmichService(
+			$clientServiceB,
+			$configB,
+			$this->userSession,
+			$this->createMock(LoggerInterface::class),
+			$this->crypto,
+			$cacheFactoryB,
+		);
 		$otherServer = $serviceB->getTagCapabilities();
 		$this->assertTrue($otherServer['canDelete']);
 	}
