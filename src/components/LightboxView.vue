@@ -7,7 +7,7 @@
 		<div
 			v-if="store.lightbox.visible"
 			class="ic-lb"
-			:class="{ 'ic-lb--info': showInfo, 'ic-lb--hidden': pickerOpen }"
+			:class="{ 'ic-lb--info': showInfo || showAlbumPanel, 'ic-lb--hidden': pickerOpen, 'ic-lb--has-stack-strip': hasStackStrip || stackForbidden }"
 			ref="overlayEl"
 			tabindex="-1"
 			@click.self="close"
@@ -17,7 +17,7 @@
 				<span class="ic-lb-counter">{{ currentIndex + 1 }}&thinsp;/&thinsp;{{ assets.length }}</span>
 				<div class="ic-lb-bar-end">
 					<button
-						v-if="currentAsset"
+						v-if="activeAsset"
 						class="ic-lb-btn"
 						:class="{ 'ic-lb-btn--loading': savingToNc }"
 						:title="t('integration_immich', 'Save to Nextcloud')"
@@ -28,7 +28,7 @@
 						<svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M15 9H5V5h10m-3 14a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3m5-16H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7z" /></svg>
 					</button>
 					<button
-						v-if="currentAsset"
+						v-if="activeAsset"
 						class="ic-lb-btn"
 						:class="{ 'ic-lb-btn--loading': downloadingAsset }"
 						:title="t('integration_immich', 'Download')"
@@ -95,7 +95,7 @@
 						<svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6z" /></svg>
 					</button>
 					<button
-						v-if="currentAsset && !isLocked && !isTrashed"
+						v-if="activeAsset && !isLocked && !isTrashed"
 						class="ic-lb-btn"
 						:title="t('integration_immich', 'Find similar')"
 						@click.stop="findSimilar"
@@ -143,9 +143,9 @@
 				<link v-if="nextAsset && nextAsset.isImage !== false" rel="prefetch" :href="getPreviewUrl(nextAsset.id, isLockedAsset(nextAsset))" as="image">
 
 				<img
-					v-if="currentAsset && currentAsset.isImage !== false"
+					v-if="activeAsset && activeAsset.isImage !== false"
 					:src="previewSrc"
-					:alt="currentAsset.originalFileName || ''"
+					:alt="activeAsset.originalFileName || ''"
 					class="ic-lb-img"
 					:style="zoomStyle"
 					draggable="false"
@@ -153,7 +153,7 @@
 					@error="onMediaError"
 				/>
 				<video
-					v-else-if="currentAsset"
+					v-else-if="activeAsset"
 					:src="videoSrc"
 					controls
 					autoplay
@@ -175,9 +175,72 @@
 			</button>
 
 			<!-- Caption -->
-			<div v-if="currentAsset" class="ic-lb-caption">
-				<span v-if="currentAsset.originalFileName" class="ic-lb-caption__name">{{ currentAsset.originalFileName }}</span>
+			<div v-if="activeAsset" class="ic-lb-caption">
+				<span v-if="activeAsset.originalFileName" class="ic-lb-caption__name">{{ activeAsset.originalFileName }}</span>
 				<span v-if="captionDate" class="ic-lb-caption__date">{{ captionDate }}</span>
+			</div>
+
+			<!-- Stack thumbnail strip -->
+			<div
+				v-if="hasStackStrip"
+				class="ic-lb-stack-strip"
+				role="listbox"
+				:aria-label="t('integration_immich', 'Stack items')"
+				@click.stop
+			>
+				<button
+					v-for="member in stackMembers"
+					:key="member.id"
+					type="button"
+					class="ic-lb-stack-thumb"
+					:class="{
+						'ic-lb-stack-thumb--active': member.id === activeAsset?.id,
+						'ic-lb-stack-thumb--primary': member.id === stackPrimaryId,
+					}"
+					:aria-selected="member.id === activeAsset?.id ? 'true' : 'false'"
+					:title="member.id === stackPrimaryId ? `${member.originalFileName || ''} (${t('integration_immich', 'Primary')})`.trim() : (member.originalFileName || '')"
+					@click.stop="selectStackAsset(member.id)"
+				>
+					<img
+						:src="getThumbnailUrl(member.id, isLockedAsset(member))"
+						:alt="member.originalFileName || ''"
+						class="ic-lb-stack-thumb__img"
+						draggable="false"
+					/>
+					<span
+						v-if="member.id === stackPrimaryId"
+						class="ic-lb-stack-thumb__primary"
+						:title="t('integration_immich', 'Primary')"
+						:aria-label="t('integration_immich', 'Primary')"
+					>
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
+						</svg>
+					</span>
+				</button>
+			</div>
+
+			<!-- Non-blocking stack 403 notice -->
+			<div
+				v-else-if="stackForbidden"
+				class="ic-lb-stack-notice"
+				role="status"
+				@click.stop
+			>
+				<span class="ic-lb-stack-notice__text">
+					{{ t('integration_immich', 'Stack items could not be loaded because the API key lacks the stack.read permission.') }}
+				</span>
+				<button
+					type="button"
+					class="ic-lb-stack-notice__close"
+					:title="t('integration_immich', 'Close')"
+					:aria-label="t('integration_immich', 'Close')"
+					@click.stop="stackForbidden = false"
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+					</svg>
+				</button>
 			</div>
 
 			<!-- Info panel -->
@@ -263,19 +326,20 @@
 		</NcDialog>
 
 		<!-- Share dialog -->
-		<SharedLinkDialog v-if="showShareDialog && currentAsset"
+		<SharedLinkDialog v-if="showShareDialog && activeAsset"
 			type="INDIVIDUAL"
-			:asset-ids="[currentAsset.id]"
+			:asset-ids="[activeAsset.id]"
 			@close="showShareDialog = false" />
 		</div>
 	</Teleport>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useImmichStore } from '../store/immich.js'
 import { useRoute, useRouter } from 'vue-router'
-import { getPreviewUrl, getVideoUrl, getAssetInfo, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset } from '../services/api.js'
+import { getThumbnailUrl, getPreviewUrl, getVideoUrl, getAssetInfo, getStack, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset } from '../services/api.js'
+import { getAssetStack, orderStackAssets } from '../services/stacks.js'
 import SharedLinkDialog from './SharedLinkDialog.vue'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { translate as t, getCanonicalLocale } from '@nextcloud/l10n'
@@ -297,7 +361,7 @@ let pendingLbDeleteResolve = null
 const showShareDialog = ref(false)
 
 function openShareDialog() {
-	if (!canOrganize.value || !currentAsset.value) return
+	if (!canOrganize.value || !activeAsset.value) return
 	showInfo.value = false
 	showAlbumPanel.value = false
 	showShareDialog.value = true
@@ -342,7 +406,7 @@ function resetZoom() {
 }
 
 function onDoubleTap(e) {
-	if (currentAsset.value?.isImage === false) return
+	if (activeAsset.value?.isImage === false) return
 	if (zoomLevel.value > 1) {
 		resetZoom()
 	} else {
@@ -351,7 +415,7 @@ function onDoubleTap(e) {
 }
 
 function onWheel(e) {
-	if (currentAsset.value?.isImage === false) return
+	if (activeAsset.value?.isImage === false) return
 	const delta = e.deltaY > 0 ? -0.2 : 0.2
 	zoomLevel.value = Math.max(1, Math.min(5, zoomLevel.value + delta))
 	if (zoomLevel.value === 1) { panX.value = 0; panY.value = 0 }
@@ -425,24 +489,124 @@ function navigate(dir) {
 	else store.lightboxNext()
 }
 
-const isFavorite = computed(() => currentAsset.value?.isFavorite === true)
-
 const assets = computed(() => store.lightbox.assets ?? [])
 const currentIndex = computed(() => store.lightbox.currentIndex ?? 0)
 const currentAsset = computed(() => assets.value[currentIndex.value] ?? null)
+
+// --- Stack state ---
+const stackMembers = ref([])
+const stackPrimaryId = ref(null)
+const activeStackAssetId = ref(null)
+const loadingStack = ref(false)
+const stackForbidden = ref(false)
+let stackLoadSeq = 0
+let stackAbortController = null
+let loadedForOuterKey = null
+
+const currentStackMeta = computed(() => getAssetStack(currentAsset.value))
+const hasStackStrip = computed(() => stackMembers.value.length > 1)
+const activeStackIndex = computed(() => stackMembers.value.findIndex(a => a.id === activeStackAssetId.value))
+
+const activeAsset = computed(() => {
+	if (stackMembers.value.length > 0 && activeStackAssetId.value) {
+		const member = stackMembers.value.find(a => a.id === activeStackAssetId.value)
+		if (member) {
+			if (!member.ownerId && currentAsset.value?.ownerId) {
+				return { ...member, ownerId: currentAsset.value.ownerId }
+			}
+			return member
+		}
+	}
+	return currentAsset.value
+})
+
+function abortStackLoad() {
+	if (stackAbortController) {
+		stackAbortController.abort()
+		stackAbortController = null
+	}
+}
+
+function resetStackState() {
+	stackLoadSeq++
+	abortStackLoad()
+	stackMembers.value = []
+	stackPrimaryId.value = null
+	activeStackAssetId.value = null
+	loadingStack.value = false
+	stackForbidden.value = false
+}
+
+async function loadStack(stackId) {
+	const seq = ++stackLoadSeq
+	abortStackLoad()
+	const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+	stackAbortController = controller
+	loadingStack.value = true
+	stackForbidden.value = false
+
+	try {
+		const response = await getStack(stackId, controller?.signal ?? null)
+		if (seq !== stackLoadSeq || !store.lightbox.visible) return
+
+		const data = response.data || {}
+		const primaryId = data.primaryAssetId || currentStackMeta.value?.primaryAssetId || currentAsset.value?.id || null
+		const ordered = orderStackAssets(data.assets, primaryId)
+		if (ordered.length > 1) {
+			stackMembers.value = ordered
+			stackPrimaryId.value = primaryId || ordered[0].id
+			activeStackAssetId.value = ordered[0].id
+		} else {
+			stackMembers.value = []
+			stackPrimaryId.value = null
+			activeStackAssetId.value = null
+		}
+	} catch (e) {
+		if (seq !== stackLoadSeq || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return
+		if (e?.response?.status === 403) {
+			stackForbidden.value = true
+		} else {
+			logger.error('Failed to load stack ' + stackId, { error: e })
+		}
+	} finally {
+		if (seq === stackLoadSeq) {
+			loadingStack.value = false
+			if (stackAbortController === controller) {
+				stackAbortController = null
+			}
+		}
+	}
+}
+
+function selectStackAsset(assetId) {
+	if (!stackMembers.value.some(a => a.id === assetId)) return
+	activeStackAssetId.value = assetId
+}
+
+function navigateStack(dir) {
+	if (!hasStackStrip.value) return
+	const idx = activeStackIndex.value
+	if (idx === -1) return
+	const nextIdx = idx + dir
+	if (nextIdx >= 0 && nextIdx < stackMembers.value.length) {
+		selectStackAsset(stackMembers.value[nextIdx].id)
+	}
+}
+
+const isFavorite = computed(() => activeAsset.value?.isFavorite === true)
 const isOwnedAsset = computed(() => {
 	if (route.name === 'partner-detail') return false
-	const ownerId = currentAsset.value?.ownerId
+	const ownerId = activeAsset.value?.ownerId ?? currentAsset.value?.ownerId
 	return !ownerId || Boolean(store.currentUserId && ownerId === store.currentUserId)
 })
 // The Locked Folder's assets are read with its session; they belong to no album or favorites.
-const isLocked = computed(() => isLockedAsset(currentAsset.value))
-const isTrashed = computed(() => currentAsset.value?.isTrashed === true)
+const isLocked = computed(() => isLockedAsset(activeAsset.value))
+const isTrashed = computed(() => activeAsset.value?.isTrashed === true)
 const canOrganize = computed(() => isOwnedAsset.value && !isLocked.value && !isTrashed.value)
 const prevAsset = computed(() => currentIndex.value > 0 ? assets.value[currentIndex.value - 1] : null)
 const nextAsset = computed(() => currentIndex.value < assets.value.length - 1 ? assets.value[currentIndex.value + 1] : null)
-const previewSrc = computed(() => currentAsset.value ? getPreviewUrl(currentAsset.value.id, isLocked.value) : '')
-const videoSrc = computed(() => currentAsset.value ? getVideoUrl(currentAsset.value.id, isLocked.value) : '')
+const previewSrc = computed(() => activeAsset.value ? getPreviewUrl(activeAsset.value.id, isLocked.value) : '')
+const videoSrc = computed(() => activeAsset.value ? getVideoUrl(activeAsset.value.id, isLocked.value) : '')
 
 function formatDate(asset) {
 	const raw = asset?.localDateTime || asset?.fileCreatedAt || asset?.exifInfo?.dateTimeOriginal
@@ -457,7 +621,7 @@ function formatDate(asset) {
 
 // Reactive formatted date for the lightbox caption using NC locale
 const _captionTimestamp = computed(() => {
-	const asset = currentAsset.value
+	const asset = activeAsset.value
 	const raw = asset?.localDateTime || asset?.fileCreatedAt || asset?.exifInfo?.dateTimeOriginal
 	return raw ? new Date(raw) : new Date(0)
 })
@@ -465,13 +629,13 @@ const _captionDateFormatted = useFormatTime(_captionTimestamp, {
 	format: { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' },
 })
 const captionDate = computed(() => {
-	const asset = currentAsset.value
+	const asset = activeAsset.value
 	const raw = asset?.localDateTime || asset?.fileCreatedAt || asset?.exifInfo?.dateTimeOriginal
 	return raw ? _captionDateFormatted.value : ''
 })
 
 const infoRows = computed(() => {
-	const asset = currentAsset.value
+	const asset = activeAsset.value
 	if (!asset) return []
 	const e = asset.exifInfo || {}
 	const rows = []
@@ -494,32 +658,46 @@ const infoRows = computed(() => {
 	return rows
 })
 
+let exifFetchSeq = 0
 async function ensureExifInfo() {
-	const asset = currentAsset.value
-	if (!asset || asset.exifInfo || fetchingInfo.value) return
+	const asset = activeAsset.value
+	if (!asset || asset.exifInfo) return
+	const seq = ++exifFetchSeq
+	const targetIndex = currentIndex.value
 	fetchingInfo.value = true
 	try {
 		const response = await getAssetInfo(asset.id, isLockedAsset(asset))
+		if (seq !== exifFetchSeq || activeAsset.value?.id !== asset.id) return
 		const full = response.data
 		if (full && full.exifInfo) {
-			// Use store action to avoid direct mutation
-			store.patchLightboxAsset(currentIndex.value, { ...asset, ...full })
+			const merged = { ...asset, ...full, isImage: asset.isImage !== undefined ? asset.isImage : full.type !== 'VIDEO' }
+			const memberIdx = stackMembers.value.findIndex(m => m.id === asset.id)
+			if (memberIdx !== -1) {
+				stackMembers.value = stackMembers.value.map((m, idx) => idx === memberIdx ? merged : m)
+			}
+			if (currentAsset.value?.id === asset.id) {
+				store.patchLightboxAsset(targetIndex, { ...currentAsset.value, ...full })
+			}
 		}
 	} catch (e) {
+		if (seq !== exifFetchSeq) return
 		// Log technical details; info panel shows "No metadata available" to the user
 		logger.error('Failed to fetch EXIF info for asset ' + asset.id, { error: e })
 	} finally {
-		fetchingInfo.value = false
+		if (seq === exifFetchSeq) {
+			fetchingInfo.value = false
+		}
 	}
 }
 
 async function downloadCurrent() {
-	if (!currentAsset.value || downloadingAsset.value) return
+	const asset = activeAsset.value
+	if (!asset || downloadingAsset.value) return
 	downloadingAsset.value = true
 	try {
-		const response = await downloadAssets([currentAsset.value.id], isLocked.value)
+		const response = await downloadAssets([asset.id], isLocked.value)
 		const disposition = response.headers?.['content-disposition'] ?? ''
-		let fileName = currentAsset.value.originalFileName || 'immich-download.bin'
+		let fileName = asset.originalFileName || 'immich-download.bin'
 		const match = disposition.match(/filename="?([^";\n]+)"?/)
 		if (match) fileName = match[1]
 		const url = URL.createObjectURL(response.data)
@@ -538,7 +716,8 @@ async function downloadCurrent() {
 }
 
 async function saveCurrentToNextcloud() {
-	if (!currentAsset.value || savingToNc.value) return
+	const asset = activeAsset.value
+	if (!asset || savingToNc.value) return
 
 	const picker = getFilePickerBuilder(t('integration_immich', 'Choose save location in Nextcloud'))
 		.setMultiSelect(false)
@@ -567,7 +746,7 @@ async function saveCurrentToNextcloud() {
 
 	savingToNc.value = true
 	try {
-		const response = await saveAssetsToNextcloud([currentAsset.value.id], path, isLocked.value)
+		const response = await saveAssetsToNextcloud([asset.id], path, isLocked.value)
 		const { saved, failed } = response.data
 		if (failed === 0) {
 			showSuccess(t('integration_immich', 'File saved to Nextcloud'))
@@ -591,12 +770,16 @@ function onMediaError() {
 }
 
 async function toggleFavorite() {
-	if (!canOrganize.value || togglingFavorite.value) return
+	const asset = activeAsset.value
+	if (!canOrganize.value || !asset || togglingFavorite.value) return
 	togglingFavorite.value = true
-	const newVal = !currentAsset.value.isFavorite
+	const newVal = !asset.isFavorite
 	try {
-		await updateAsset(currentAsset.value.id, { isFavorite: newVal })
-		store.patchAssetFavorite([currentAsset.value.id], newVal)
+		await updateAsset(asset.id, { isFavorite: newVal })
+		if (stackMembers.value.some(m => m.id === asset.id)) {
+			stackMembers.value = stackMembers.value.map(m => m.id === asset.id ? { ...m, isFavorite: newVal } : m)
+		}
+		store.patchAssetFavorite([asset.id], newVal)
 		showSuccess(newVal
 			? t('integration_immich', 'Added to favorites')
 			: t('integration_immich', 'Removed from favorites'))
@@ -614,9 +797,10 @@ function onLbDeleteDialogAction(confirmed) {
 }
 
 async function restoreCurrent() {
-	if (!isTrashed.value || restoringAsset.value) return
+	const asset = activeAsset.value
+	if (!isTrashed.value || !asset || restoringAsset.value) return
 	restoringAsset.value = true
-	const assetId = currentAsset.value.id
+	const assetId = asset.id
 	try {
 		await restoreAssets([assetId])
 		store.removeAssetFromLightbox(assetId)
@@ -631,7 +815,8 @@ async function restoreCurrent() {
 }
 
 async function deleteCurrent() {
-	if (!isOwnedAsset.value || deletingAsset.value) return
+	const asset = activeAsset.value
+	if (!isOwnedAsset.value || !asset || deletingAsset.value) return
 
 	const confirmed = await new Promise((resolve) => {
 		pendingLbDeleteResolve = resolve
@@ -641,11 +826,46 @@ async function deleteCurrent() {
 	if (!confirmed) return
 
 	deletingAsset.value = true
-	const assetId = currentAsset.value.id
+	const assetId = asset.id
+	const isStackMemberDeletion = stackMembers.value.length > 1 && stackMembers.value.some(m => m.id === assetId)
 	const wasLastAsset = assets.value.length === 1
 
 	try {
 		await deleteAssets([assetId], isLocked.value)
+
+		if (isStackMemberDeletion) {
+			const deletedIdx = stackMembers.value.findIndex(m => m.id === assetId)
+			const remaining = stackMembers.value.filter(m => m.id !== assetId)
+			const nextMember = remaining[Math.min(deletedIdx, remaining.length - 1)] ?? null
+
+			stackMembers.value = remaining
+
+			if (remaining.length <= 1) {
+				stackPrimaryId.value = null
+				activeStackAssetId.value = remaining[0]?.id ?? null
+				if (remaining[0]) {
+					const updatedOuter = { ...remaining[0], stack: null }
+					loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
+					store.patchLightboxAsset(currentIndex.value, updatedOuter)
+				}
+			} else {
+				const newPrimaryId = stackPrimaryId.value === assetId ? remaining[0].id : stackPrimaryId.value
+				stackPrimaryId.value = newPrimaryId
+				activeStackAssetId.value = nextMember?.id ?? remaining[0].id
+				const newPrimary = remaining.find(m => m.id === newPrimaryId) ?? remaining[0]
+				const stackId = currentStackMeta.value?.id
+				const updatedOuter = {
+					...newPrimary,
+					stack: stackId ? { id: stackId, assetCount: remaining.length, primaryAssetId: newPrimary.id } : null,
+				}
+				loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
+				store.patchLightboxAsset(currentIndex.value, updatedOuter)
+			}
+
+			showSuccess(t('integration_immich', 'File deleted'))
+			return
+		}
+
 		store.removeAssetFromLightbox(assetId)
 		showSuccess(t('integration_immich', 'File deleted'))
 
@@ -672,7 +892,7 @@ function toggleAlbumPanel() {
 }
 
 async function refreshAssetAlbumIds() {
-	const assetId = currentAsset.value?.id
+	const assetId = activeAsset.value?.id
 	if (!assetId) { currentAssetAlbumIds.value = new Set(); return }
 	try {
 		const response = await getAlbums({ assetId })
@@ -700,11 +920,12 @@ async function openAlbumPanel() {
 }
 
 async function addCurrentToAlbum(albumId) {
-	if (!currentAsset.value || addingToAlbum.value) return
+	const asset = activeAsset.value
+	if (!asset || addingToAlbum.value) return
 	addingToAlbum.value = true
 	showAlbumPanel.value = false
 	try {
-		const response = await addAssetsToAlbum(albumId, [currentAsset.value.id])
+		const response = await addAssetsToAlbum(albumId, [asset.id])
 		const results = response.data ?? []
 		const failed = results.filter(r => !r.success).length
 		if (failed === 0) {
@@ -726,8 +947,8 @@ async function createAndAdd() {
 	try {
 		const res = await createAlbum(name)
 		const albumId = res.data?.id
-		if (albumId && currentAsset.value) {
-			const addRes = await addAssetsToAlbum(albumId, [currentAsset.value.id])
+		if (albumId && activeAsset.value) {
+			const addRes = await addAssetsToAlbum(albumId, [activeAsset.value.id])
 			const failed = (addRes.data ?? []).filter(r => !r.success).length
 			if (failed === 0) {
 				showSuccess(t('integration_immich', 'Album created and photo added'))
@@ -757,13 +978,15 @@ function close() {
 	showAlbumPanel.value = false
 	showShareDialog.value = false
 	resetZoom()
+	resetStackState()
+	loadedForOuterKey = null
 	store.closeLightbox()
 }
 
 // "Find similar": open the search with this photo as the query.
 const router = useRouter()
 function findSimilar() {
-	const id = currentAsset.value?.id
+	const id = activeAsset.value?.id
 	if (!id) return
 	close()
 	router.push({ name: 'search', query: { similar: id } })
@@ -781,12 +1004,22 @@ useHotKey('Escape', () => {
 useHotKey('ArrowLeft', () => {
 	if (!store.lightbox.visible || showShareDialog.value) return
 	navigate(-1)
-}, { prevent: true, allowInModal: true })
+}, { prevent: true, allowInModal: true, shift: false })
 
 useHotKey('ArrowRight', () => {
 	if (!store.lightbox.visible || showShareDialog.value) return
 	navigate(1)
-}, { prevent: true, allowInModal: true })
+}, { prevent: true, allowInModal: true, shift: false })
+
+useHotKey('ArrowLeft', () => {
+	if (!store.lightbox.visible || showShareDialog.value) return
+	navigateStack(-1)
+}, { prevent: true, allowInModal: true, shift: true })
+
+useHotKey('ArrowRight', () => {
+	if (!store.lightbox.visible || showShareDialog.value) return
+	navigateStack(1)
+}, { prevent: true, allowInModal: true, shift: true })
 
 watch(() => store.lightbox.visible, (visible) => {
 	if (visible) {
@@ -794,16 +1027,50 @@ watch(() => store.lightbox.visible, (visible) => {
 		showAlbumPanel.value = false
 		resetZoom()
 		nextTick(() => overlayEl.value?.focus())
+	} else {
+		resetStackState()
+		loadedForOuterKey = null
 	}
 })
 
-// Fetch EXIF when asset changes, reset zoom, refresh album membership
-watch([() => store.lightbox.visible, currentIndex], ([visible]) => {
-	if (visible) {
-		resetZoom()
-		ensureExifInfo()
-		if (showAlbumPanel.value) refreshAssetAlbumIds()
-	}
+// Load stack members on demand whenever the outer lightbox asset changes
+watch(
+	[() => store.lightbox.visible, currentIndex, () => currentAsset.value?.id],
+	([visible, idx, outerId]) => {
+		if (!visible || !outerId) {
+			resetStackState()
+			loadedForOuterKey = null
+			return
+		}
+		const outerKey = `${idx}:${outerId}`
+		if (outerKey === loadedForOuterKey) return
+		loadedForOuterKey = outerKey
+		resetStackState()
+		const stackMeta = currentStackMeta.value
+		if (stackMeta?.id) {
+			loadStack(stackMeta.id)
+		}
+	},
+	{ immediate: true }
+)
+
+// Fetch EXIF, reset zoom, and refresh album membership whenever the active asset changes
+watch(
+	[() => store.lightbox.visible, () => activeAsset.value?.id],
+	([visible, assetId]) => {
+		if (visible && assetId) {
+			resetZoom()
+			ensureExifInfo()
+			if (showAlbumPanel.value) refreshAssetAlbumIds()
+		}
+	},
+	{ immediate: true }
+)
+
+onBeforeUnmount(() => {
+	abortStackLoad()
+	window.removeEventListener('mousemove', onImgMouseMove)
+	window.removeEventListener('mouseup', onImgMouseUp)
 })
 </script>
 
@@ -1164,5 +1431,142 @@ watch([() => store.lightbox.visible, currentIndex], ([visible]) => {
 
 .ic-lb-album-panel__new-form {
 	padding: 4px 20px 14px;
+}
+
+/* ---- Stack thumbnail strip & 403 notice ---- */
+.ic-lb--has-stack-strip .ic-lb-caption {
+	bottom: 76px;
+}
+
+.ic-lb-stack-strip {
+	position: absolute;
+	bottom: 16px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 12;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 8px;
+	max-width: calc(100% - 48px);
+	overflow-x: auto;
+	background: rgba(16, 16, 18, 0.78);
+	backdrop-filter: blur(12px) saturate(140%);
+	-webkit-backdrop-filter: blur(12px) saturate(140%);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 12px;
+	scrollbar-width: none;
+	transition: left 0.28s cubic-bezier(.4,0,.2,1);
+}
+
+.ic-lb-stack-strip::-webkit-scrollbar {
+	display: none;
+}
+
+.ic-lb--info .ic-lb-stack-strip,
+.ic-lb--info .ic-lb-stack-notice {
+	left: calc(50% - 150px);
+	max-width: calc(100% - 348px);
+}
+
+.ic-lb-stack-thumb {
+	all: unset;
+	box-sizing: border-box;
+	position: relative;
+	flex: 0 0 auto;
+	width: 52px;
+	height: 52px;
+	border-radius: 8px;
+	overflow: hidden;
+	cursor: pointer;
+	border: 2px solid transparent;
+	opacity: 0.65;
+	transition: opacity 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.ic-lb-stack-thumb:hover {
+	opacity: 0.92;
+}
+
+.ic-lb-stack-thumb--active {
+	opacity: 1;
+	border-color: #fff;
+}
+
+.ic-lb-stack-thumb__img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+	pointer-events: none;
+}
+
+.ic-lb-stack-thumb__primary {
+	position: absolute;
+	top: 3px;
+	right: 3px;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: rgba(0, 0, 0, 0.72);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.ic-lb-stack-thumb__primary svg {
+	width: 11px;
+	height: 11px;
+	fill: #ffd54f;
+	display: block;
+}
+
+.ic-lb-stack-notice {
+	position: absolute;
+	bottom: 16px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 12;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 12px 8px 14px;
+	max-width: calc(100% - 48px);
+	background: rgba(24, 24, 28, 0.88);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 10px;
+	color: rgba(255, 255, 255, 0.9);
+	font-size: 12px;
+	line-height: 1.4;
+	transition: left 0.28s cubic-bezier(.4,0,.2,1);
+}
+
+.ic-lb-stack-notice__close {
+	all: unset;
+	box-sizing: border-box;
+	cursor: pointer;
+	width: 24px;
+	height: 24px;
+	border-radius: 6px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	opacity: 0.7;
+	transition: opacity 0.15s;
+}
+
+.ic-lb-stack-notice__close:hover {
+	opacity: 1;
+}
+
+.ic-lb-stack-notice__close svg {
+	width: 16px;
+	height: 16px;
+	fill: #fff !important;
+	display: block;
 }
 </style>

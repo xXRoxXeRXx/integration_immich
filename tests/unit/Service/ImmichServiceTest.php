@@ -2275,4 +2275,66 @@ class ImmichServiceTest extends TestCase {
 		$this->expectException(ImmichHttpException::class);
 		$this->serviceWithClient($client)->getExplore();
 	}
+
+	// --- getStack() & stack.read permission ---
+
+	public function testGetStackCallsStacksEndpoint(): void {
+		$stackId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$payload = [
+			'id' => $stackId,
+			'primaryAssetId' => '11111111-2222-3333-4444-555555555555',
+			'assets' => [
+				['id' => '11111111-2222-3333-4444-555555555555', 'type' => 'IMAGE'],
+				['id' => '22222222-3333-4444-5555-666666666666', 'type' => 'IMAGE'],
+			],
+		];
+
+		$requestedUrls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->willReturnCallback(function (string $url) use (&$requestedUrls, $payload) {
+				$requestedUrls[] = $url;
+				return $this->okResponse(json_encode($payload));
+			});
+
+		$result = $this->serviceWithClient($client)->getStack($stackId);
+
+		$this->assertSame(['https://photos.example.com/api/stacks/' . $stackId], $requestedUrls);
+		$this->assertSame($payload, $result);
+	}
+
+	public function testGetStackPropagates403AsImmichHttpException(): void {
+		$stackId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: stack.read"}');
+		$client->expects($this->once())->method('get')->willReturn($forbidden);
+
+		try {
+			$this->serviceWithClient($client)->getStack($stackId);
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
+
+	public function testValidateConnectionChecksStackReadPermission(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturnOnConsecutiveCalls(
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['asset.read']])),
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['asset.read', 'stack.read']])),
+		);
+
+		$service = $this->serviceWithClient($client);
+
+		$withoutStackRead = $service->validateConnection();
+		$this->assertTrue($withoutStackRead['success']);
+		$this->assertContains('stack.read', $withoutStackRead['missing_permissions']);
+
+		$withStackRead = $service->validateConnection();
+		$this->assertTrue($withStackRead['success']);
+		$this->assertNotContains('stack.read', $withStackRead['missing_permissions']);
+	}
 }

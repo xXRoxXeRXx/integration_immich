@@ -506,7 +506,10 @@
     "View all": "Alle anzeigen",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich hat noch keine Personen, Orte, Erinnerungen oder kürzlich hinzugefügten Fotos erkannt.",
     "Could not load explore data": "Erkunden-Daten konnten nicht geladen werden",
-    "Stack of {count} items": "Stapel mit {count} Elementen"
+    "Stack of {count} items": "Stapel mit {count} Elementen",
+    "Stack items": "Stapelelemente",
+    "Primary": "Primär",
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Stapelelemente konnten nicht geladen werden, da dem API-Schlüssel die Berechtigung stack.read fehlt."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

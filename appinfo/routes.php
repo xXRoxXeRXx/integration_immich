@@ -72,6 +72,9 @@ return [
         ['name' => 'shared_links#update',    'url' => '/api/v1/shared-links/{id}',              'verb' => 'PATCH'],
         ['name' => 'shared_links#delete',    'url' => '/api/v1/shared-links/{id}',              'verb' => 'DELETE'],
 
+        // Stacks
+        ['name' => 'stacks#show',            'url' => '/api/v1/stacks/{id}',                    'verb' => 'GET'],
+
         // People / Personen
         ['name' => 'people#index', 'url' => '/api/v1/people', 'verb' => 'GET'],
         ['name' => 'people#assets', 'url' => '/api/v1/people/{id}/assets', 'verb' => 'GET'],

@@ -462,7 +462,10 @@ OC.L10N.register(
     "View all": "Alles weergeven",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich heeft nog geen personen, plaatsen, herinneringen of recente foto’s herkend.",
     "Could not load explore data": "Kan verkenningsgegevens niet laden",
-    "Stack of {count} items": "Stapel van {count} items"
+    "Stack of {count} items": "Stapel van {count} items",
+    "Stack items": "Stapelitems",
+    "Primary": "Primair",
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Stapelitems konden niet worden geladen omdat de API-sleutel de machtiging stack.read mist."
   },
   "nplurals=2; plural=(n != 1);"
 );

@@ -402,6 +402,7 @@ class ImmichService {
         'memory.read',
         'folder.read',
         'tag.read',
+        'stack.read',
     ];
 
     public function validateConnection(): array {
@@ -607,6 +608,15 @@ class ImmichService {
 
     public function getAsset(string $id): array {
         return $this->request('GET', '/assets/' . $id);
+    }
+
+    /**
+     * Fetch a single stack and its member assets by stack UUID.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks stack.read
+     */
+    public function getStack(string $id): array {
+        return $this->request('GET', '/stacks/' . $id, ['throw_forbidden' => true]);
     }
 
     public function getAssetThumbnail(string $id, string $size = 'thumbnail'): array {

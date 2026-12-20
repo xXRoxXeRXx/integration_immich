@@ -80,6 +80,12 @@ export function deleteSharedLink(id) {
 	return axios.delete(`${baseUrl}/shared-links/${id}`)
 }
 
+// ---- Stacks ----
+
+export function getStack(id, signal = null) {
+	return axios.get(`${baseUrl}/stacks/${id}`, signal ? { signal } : {})
+}
+
 export function getUsers() {
 	return axios.get(`${baseUrl}/users`)
 }

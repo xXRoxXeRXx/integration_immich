@@ -462,7 +462,10 @@ OC.L10N.register(
     "View all": "Tout voir",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich n’a encore reconnu aucune personne, aucun lieu, souvenir ni photo récente.",
     "Could not load explore data": "Impossible de charger les données d’exploration",
-    "Stack of {count} items": "Pile de {count} éléments"
+    "Stack of {count} items": "Pile de {count} éléments",
+    "Stack items": "Éléments de la pile",
+    "Primary": "Principal",
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Impossible de charger les éléments de la pile car la clé API ne dispose pas de l’autorisation stack.read."
   },
   "nplurals=2; plural=(n > 1);"
 );

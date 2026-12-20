@@ -46,3 +46,38 @@ export function normalizeStack(stack) {
 export function getAssetStack(asset) {
 	return normalizeStack(asset?.stack)
 }
+
+/**
+ * Orders stack member assets with the primary asset first while preserving the
+ * relative order of remaining members, and normalizes `isImage` for lightbox rendering.
+ *
+ * @param {Array<object>|null|undefined} assets
+ * @param {string|null|undefined} primaryAssetId
+ * @return {Array<object>}
+ */
+export function orderStackAssets(assets, primaryAssetId) {
+	if (!Array.isArray(assets)) {
+		return []
+	}
+	const normalized = assets
+		.filter(asset => asset && typeof asset === 'object' && typeof asset.id === 'string' && asset.id !== '')
+		.map(asset => ({
+			...asset,
+			isImage: asset.isImage !== undefined ? asset.isImage : asset.type !== 'VIDEO',
+		}))
+
+	if (!primaryAssetId) {
+		return normalized
+	}
+
+	const primaryIndex = normalized.findIndex(asset => asset.id === primaryAssetId)
+	if (primaryIndex <= 0) {
+		return normalized
+	}
+
+	return [
+		normalized[primaryIndex],
+		...normalized.slice(0, primaryIndex),
+		...normalized.slice(primaryIndex + 1),
+	]
+}

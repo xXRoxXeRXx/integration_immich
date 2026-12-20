@@ -506,7 +506,10 @@
     "View all": "Ver todo",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich aún no ha reconocido personas, lugares, recuerdos ni fotos recientes.",
     "Could not load explore data": "No se pudieron cargar los datos de exploración",
-    "Stack of {count} items": "Pila de {count} elementos"
+    "Stack of {count} items": "Pila de {count} elementos",
+    "Stack items": "Elementos de la pila",
+    "Primary": "Principal",
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "No se pudieron cargar los elementos de la pila porque la clave API no tiene el permiso stack.read."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

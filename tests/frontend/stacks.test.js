@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { describe, expect, it } from 'vitest'
-import { getAssetStack, normalizeStack } from '../../src/services/stacks.js'
+import { getAssetStack, normalizeStack, orderStackAssets } from '../../src/services/stacks.js'
 
 describe('normalizeStack', () => {
 	it('normalizes a timeline bucket tuple [stackId, count]', () => {
@@ -83,5 +83,25 @@ describe('getAssetStack', () => {
 		expect(getAssetStack(undefined)).toBeNull()
 		expect(getAssetStack({ id: 'asset-1' })).toBeNull()
 		expect(getAssetStack({ id: 'asset-1', stack: null })).toBeNull()
+	})
+})
+
+describe('orderStackAssets', () => {
+	it('places the primary asset first and preserves relative order of remaining assets', () => {
+		const ordered = orderStackAssets([
+			{ id: 'a2', type: 'IMAGE' },
+			{ id: 'a1', type: 'IMAGE' },
+			{ id: 'a3', type: 'VIDEO' },
+		], 'a1')
+
+		expect(ordered.map(a => a.id)).toEqual(['a1', 'a2', 'a3'])
+		expect(ordered[0].isImage).toBe(true)
+		expect(ordered[2].isImage).toBe(false)
+	})
+
+	it('handles missing primaryAssetId or non-array inputs gracefully', () => {
+		expect(orderStackAssets(null, 'a1')).toEqual([])
+		expect(orderStackAssets([{ id: 'a1', type: 'IMAGE' }, { id: 'a2', type: 'IMAGE' }], 'missing').map(a => a.id))
+			.toEqual(['a1', 'a2'])
 	})
 })
