@@ -307,6 +307,10 @@
 							@update:model-value="submit">
 							<template #option="option">
 								<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
+									<span class="search-view__tag-dot"
+										:class="{ 'search-view__tag-dot--neutral': !option.color }"
+										:style="option.color ? { backgroundColor: option.color } : null"
+										aria-hidden="true" />
 									<span class="search-view__option-label">{{ option.label }}</span>
 									<span v-if="option.count" class="search-view__note">{{ option.count }}</span>
 									<span v-else-if="option.absent" class="search-view__note">{{ t('integration_immich', 'not in these photos') }}</span>
@@ -533,7 +537,8 @@ import {
 } from '@nextcloud/vue'
 import { getCanonicalLocale, translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
-import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getSearchFolders, getSearchPlaces, getSearchTags, getThumbnailUrl, searchFacets } from '../services/api.js'
+import { useTagsStore } from '../store/tags.js'
+import { getAlbums, getPeople, getPersonThumbnailUrl, getSearchCameras, getSearchFolders, getSearchPlaces, getThumbnailUrl, searchFacets } from '../services/api.js'
 import { DATE_PRESETS, dateRange, formatDay, parseDay } from '../services/searchDates.js'
 import { UNNAMED_TERMS, filterPeople, parseTerms, rankOptions, rankPeople, rollUpFolderCounts } from '../services/searchPeople.js'
 import { addRecentSearch, loadRecentSearches, matchingRecentSearches, removeRecentSearch, saveRecentSearches } from '../services/searchHistory.js'
@@ -574,6 +579,7 @@ const PEOPLE_MAX_SHOWN = 300
 const FOLDER_LIMIT = 500
 
 const store = useImmichStore()
+const tagsStore = useTagsStore()
 const router = useRouter()
 const input = ref(props.query)
 const scroller = ref(null)
@@ -808,7 +814,10 @@ const unnamedTerms = [...UNNAMED_TERMS, ...parseTerms(t('integration_immich', 'u
 const EMPTY_DRAFT = { date: null, from: null, to: null, album: null, tag: null, place: null, folder: null, ocr: '', camera: null, type: null }
 const draft = reactive({ ...EMPTY_DRAFT })
 const albums = ref([])
-const tags = ref([]) // the user's own tags; the filter is hidden without any
+const tags = computed(() => tagsStore.sortedFlatTags
+	.filter(tag => tag?.id && tag.value)
+	.map(tag => ({ id: tag.id, label: tag.value, color: tag.color || null })))
+const tagsLoading = computed(() => tagsStore.loading)
 const places = ref([])
 const cameras = ref([])
 
@@ -958,12 +967,11 @@ const { loading: albumsLoading, load: loadAlbums } = optionList(getAlbums, data 
 		.map(a => ({ id: a.id, label: a.albumName || '?' }))
 		.sort((a, b) => a.label.localeCompare(b.label))
 })
-const { loading: tagsLoading, load: loadTags } = optionList(getSearchTags, data => {
-	tags.value = data
-		.filter(tag => tag?.id && tag.value)
-		.map(tag => ({ id: tag.id, label: tag.value }))
-		.sort((a, b) => a.label.localeCompare(b.label))
-})
+async function loadTags() {
+	await tagsStore.fetchTags()
+	resolveDraftOptions()
+}
+watch(tags, resolveDraftOptions)
 const { loading: placesLoading, load: loadPlaces } = optionList(getSearchPlaces, data => {
 	// each country, then its regions and towns
 	places.value = data
@@ -1670,6 +1678,20 @@ function onScroll() {
 
 .search-view__more-error {
 	color: var(--color-text-maxcontrast);
+}
+
+.search-view__tag-dot {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	flex: 0 0 10px;
+	border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.search-view__tag-dot--neutral {
+	background-color: var(--color-text-maxcontrast);
+	opacity: 0.45;
+	border-color: transparent;
 }
 
 @media (max-width: 480px) {

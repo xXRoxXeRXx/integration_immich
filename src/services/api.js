@@ -209,6 +209,15 @@ export function getSearchCameras() {
 }
 
 /**
+ * The user's own tags (full metadata + per-user write capabilities).
+ *
+ * @return {Promise} { tags: [{ id, name, value, color, parentId }], capabilities: { canCreate, canUpdate, canDelete, canTagAssets } }
+ */
+export function getTags() {
+	return axios.get(`${baseUrl}/tags`)
+}
+
+/**
  * The user's own tags.
  *
  * @return {Promise} [{ id, value }], value = full name, e.g. "People/Ruut"

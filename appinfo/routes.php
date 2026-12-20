@@ -87,6 +87,9 @@ return [
         // Folders
         ['name' => 'folders#content', 'url' => '/api/v1/folders/content', 'verb' => 'GET'],
 
+        // Tags
+        ['name' => 'tags#index', 'url' => '/api/v1/tags', 'verb' => 'GET'],
+
         // Locked Folder: sign in to Immich, unlock with the PIN, lock again
         ['name' => 'locked#status',        'url' => '/api/v1/locked/status',         'verb' => 'GET'],
         ['name' => 'locked#login',         'url' => '/api/v1/locked/login',          'verb' => 'POST'],

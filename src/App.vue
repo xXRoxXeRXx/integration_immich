@@ -408,6 +408,8 @@ const pageTitles = {
 	'recently-added': t('integration_immich', 'Recently added'),
 	'search': t('integration_immich', 'Search'),
 	'folders': t('integration_immich', 'Folders'),
+	'tags': t('integration_immich', 'Tags'),
+	'tag-detail': t('integration_immich', 'Tags'),
 }
 
 const pageTitle = computed(() => pageTitles[route.name] ?? 'Immich')

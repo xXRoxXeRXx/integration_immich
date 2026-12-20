@@ -80,6 +80,8 @@ class ImmichService {
 
     /** TTL (seconds) for caching /view/folder/unique-paths per user. */
     private const UNIQUE_PATHS_CACHE_TTL = 300;
+    /** TTL (seconds) for caching per-user tag write capabilities. */
+    private const TAG_CAPABILITIES_CACHE_TTL = 300;
 
     public function __construct(
         private IClientService $clientService,
@@ -1753,6 +1755,100 @@ class ImmichService {
             }
         }
         return $tags;
+    }
+
+    /**
+     * Full metadata for all user-owned tags, throwing on 403 when tag.read is missing.
+     *
+     * @return list<array{id: string, name: string, value: string, color: ?string, parentId: ?string}>
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.read
+     */
+    public function listTags(): array {
+        $tags = [];
+        foreach ($this->request('GET', '/tags', ['throw_forbidden' => true]) as $tag) {
+            if (!is_array($tag) || !is_string($tag['id'] ?? null) || !preg_match(self::UUID_PATTERN, $tag['id'])) {
+                continue;
+            }
+            $value = (string)($tag['value'] ?? $tag['name'] ?? '');
+            $rawName = $tag['name'] ?? null;
+            if (is_string($rawName) && $rawName !== '') {
+                $name = $rawName;
+            } else {
+                $parts = explode('/', $value);
+                $name = (string)end($parts);
+            }
+            $rawColor = $tag['color'] ?? null;
+            $color = is_string($rawColor) && trim($rawColor) !== '' ? trim($rawColor) : null;
+            $rawParentId = $tag['parentId'] ?? null;
+            $parentId = is_string($rawParentId) && preg_match(self::UUID_PATTERN, $rawParentId) ? $rawParentId : null;
+            $tags[] = [
+                'id' => $tag['id'],
+                'name' => $name,
+                'value' => $value,
+                'color' => $color,
+                'parentId' => $parentId,
+            ];
+        }
+        return $tags;
+    }
+
+    /**
+     * Detect per-user tag write capabilities from Immich token validation.
+     * Account sign-ins, pre-v1.98 unscoped keys (no `permissions` key), and keys
+     * with the `all` wildcard grant all capabilities. Cached per user and server URL.
+     *
+     * @return array{canCreate: bool, canUpdate: bool, canDelete: bool, canTagAssets: bool}
+     */
+    public function getTagCapabilities(): array {
+        $cache = $this->cacheFactory->createLocal(Application::APP_ID);
+        $authFingerprint = $this->usesAccount() ? 'account' : hash('sha256', $this->getApiKey());
+        $cacheKey = 'tag_capabilities_' . $this->getUserId() . '_' . md5($this->getServerUrl()) . '_' . substr($authFingerprint, 0, 16);
+        $cached = $cache->get($cacheKey);
+        if (is_array($cached)
+            && isset($cached['canCreate'], $cached['canUpdate'], $cached['canDelete'], $cached['canTagAssets'])
+        ) {
+            return [
+                'canCreate' => (bool)$cached['canCreate'],
+                'canUpdate' => (bool)$cached['canUpdate'],
+                'canDelete' => (bool)$cached['canDelete'],
+                'canTagAssets' => (bool)$cached['canTagAssets'],
+            ];
+        }
+
+        try {
+            $tokenResponse = $this->request('POST', '/auth/validateToken');
+        } catch (\Exception $e) {
+            $this->logger->warning('Immich tag capability detection failed: ' . $e->getMessage(), [
+                'app' => Application::APP_ID,
+            ]);
+            return [
+                'canCreate' => false,
+                'canUpdate' => false,
+                'canDelete' => false,
+                'canTagAssets' => false,
+            ];
+        }
+
+        $granted = $tokenResponse['permissions'] ?? null;
+        if ($granted === null || in_array('all', (array)$granted, true)) {
+            $capabilities = [
+                'canCreate' => true,
+                'canUpdate' => true,
+                'canDelete' => true,
+                'canTagAssets' => true,
+            ];
+        } else {
+            $grantedSet = array_flip((array)$granted);
+            $capabilities = [
+                'canCreate' => isset($grantedSet['tag.create']),
+                'canUpdate' => isset($grantedSet['tag.update']),
+                'canDelete' => isset($grantedSet['tag.delete']),
+                'canTagAssets' => isset($grantedSet['tag.asset']),
+            ];
+        }
+
+        $cache->set($cacheKey, $capabilities, self::TAG_CAPABILITIES_CACHE_TTL);
+        return $capabilities;
     }
 
     /** Requests at most when collecting the folders of all photos (1000 photos each). */

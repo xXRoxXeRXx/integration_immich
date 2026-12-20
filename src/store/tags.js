@@ -1,0 +1,109 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Marcel Meyer <gh@grenzallee.eu>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+import { defineStore } from 'pinia'
+import { getTags } from '../services/api.js'
+import { buildTagTree } from '../services/tagTree.js'
+
+const DEFAULT_CAPABILITIES = {
+	canCreate: false,
+	canUpdate: false,
+	canDelete: false,
+	canTagAssets: false,
+}
+
+let inFlightFetch = null
+
+function normalizeCapabilities(raw) {
+	if (!raw || typeof raw !== 'object') {
+		return { ...DEFAULT_CAPABILITIES }
+	}
+	return {
+		canCreate: raw.canCreate === true,
+		canUpdate: raw.canUpdate === true,
+		canDelete: raw.canDelete === true,
+		canTagAssets: raw.canTagAssets === true,
+	}
+}
+
+export const useTagsStore = defineStore('tags', {
+	state: () => ({
+		tags: [],
+		capabilities: { ...DEFAULT_CAPABILITIES },
+		loaded: false,
+		loading: false,
+		error: null,
+		missingPermission: null,
+	}),
+
+	getters: {
+		byId: state => Object.fromEntries(state.tags.map(tag => [tag.id, tag])),
+		tree: state => buildTagTree(state.tags),
+		sortedFlatTags: state => [...state.tags].sort((a, b) => (a.value || a.name || '').localeCompare(b.value || b.name || '', undefined, { sensitivity: 'base' })),
+		hasWriteCapabilities: state => (
+			state.capabilities.canCreate
+			|| state.capabilities.canUpdate
+			|| state.capabilities.canDelete
+			|| state.capabilities.canTagAssets
+		),
+	},
+
+	actions: {
+		async fetchTags({ force = false } = {}) {
+			if (this.loaded && !force) return
+			if (inFlightFetch) return inFlightFetch
+
+			this.loading = true
+			this.error = null
+			this.missingPermission = null
+
+			const request = (async () => {
+				try {
+					const response = await getTags()
+					const data = response?.data ?? {}
+					const rawTags = Array.isArray(data.tags) ? data.tags : []
+					this.tags = rawTags
+						.filter(tag => tag && typeof tag.id === 'string' && tag.id)
+						.map(tag => ({
+							id: tag.id,
+							name: typeof tag.name === 'string' && tag.name ? tag.name : String(tag.value ?? ''),
+							value: typeof tag.value === 'string' && tag.value ? tag.value : String(tag.name ?? ''),
+							color: typeof tag.color === 'string' && tag.color.trim() ? tag.color.trim() : null,
+							parentId: typeof tag.parentId === 'string' && tag.parentId ? tag.parentId : null,
+						}))
+					this.capabilities = normalizeCapabilities(data.capabilities)
+					this.loaded = true
+				} catch (e) {
+					const responseData = e?.response?.data
+					this.missingPermission = typeof responseData?.missingPermission === 'string'
+						? responseData.missingPermission
+						: null
+					this.error = typeof responseData?.error === 'string'
+						? responseData.error
+						: (e?.message || 'Failed to load tags')
+				} finally {
+					this.loading = false
+					inFlightFetch = null
+				}
+			})()
+
+			inFlightFetch = request
+			return request
+		},
+
+		invalidate() {
+			this.loaded = false
+		},
+
+		reset() {
+			this.tags = []
+			this.capabilities = { ...DEFAULT_CAPABILITIES }
+			this.loaded = false
+			this.loading = false
+			this.error = null
+			this.missingPermission = null
+			inFlightFetch = null
+		},
+	},
+})

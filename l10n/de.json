@@ -130,7 +130,7 @@
     "Countries": "Länder",
     "States": "Bundesländer",
     "Objects": "Objekte",
-    "Tags": "Tags",
+    "Tags": "Schlagwörter",
     "No locations": "Keine Orte",
     "No photos with GPS data found.": "Keine Fotos mit GPS-Daten gefunden.",
     "{total} photos with location – showing {shown} places": "{total} Fotos mit Standort – {shown} Orte angezeigt",
@@ -534,7 +534,17 @@
     "No photos found for {year}.": "Keine Fotos für {year} gefunden.",
     "Previous month": "Vorheriger Monat",
     "Next month": "Nächster Monat",
-    "No photos found for {period}.": "Keine Fotos für {period} gefunden."
+    "No photos found for {period}.": "Keine Fotos für {period} gefunden.",
+    "Tags could not be loaded": "Schlagwörter konnten nicht geladen werden",
+    "Your Immich API key lacks the permission “tag.read”. Add it to the key in Immich (Account Settings → API Keys).": "Ihrem Immich-API-Schlüssel fehlt die Berechtigung „tag.read“. Ergänzen Sie sie in Immich beim Schlüssel (Kontoeinstellungen → API-Schlüssel).",
+    "No tags": "Keine Schlagwörter",
+    "Your Immich library does not contain any tags yet.": "In Ihrer Immich-Bibliothek sind noch keine Schlagwörter vorhanden.",
+    "Filter tags": "Schlagwörter filtern",
+    "Filter tags …": "Schlagwörter filtern …",
+    "No matching tags": "Keine passenden Schlagwörter",
+    "Try a different tag name.": "Versuchen Sie einen anderen Schlagwortnamen.",
+    "Expand {name}": "{name} aufklappen",
+    "Collapse {name}": "{name} einklappen"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

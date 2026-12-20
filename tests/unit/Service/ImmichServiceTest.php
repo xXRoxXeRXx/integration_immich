@@ -2584,4 +2584,163 @@ class ImmichServiceTest extends TestCase {
 			$this->assertNotContains($perm, $with['missing_permissions']);
 		}
 	}
+
+	public function testListTagsReturnsFullMetadataAndSkipsInvalidEntries(): void {
+		$parentId = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$childId = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$payload = [
+			[
+				'id' => $parentId,
+				'name' => 'Travel',
+				'value' => 'Travel',
+				'color' => '#3b82f6',
+				'parentId' => null,
+			],
+			[
+				'id' => $childId,
+				'name' => 'Japan',
+				'value' => 'Travel/Japan',
+				'color' => '',
+				'parentId' => $parentId,
+			],
+			[
+				'id' => 'not-a-uuid',
+				'name' => 'Broken',
+				'value' => 'Broken',
+			],
+		];
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('get')
+			->with('https://photos.example.com/api/tags', $this->anything())
+			->willReturn($this->okResponse(json_encode($payload)));
+
+		$tags = $this->serviceWithClient($client)->listTags();
+
+		$this->assertSame([
+			[
+				'id' => $parentId,
+				'name' => 'Travel',
+				'value' => 'Travel',
+				'color' => '#3b82f6',
+				'parentId' => null,
+			],
+			[
+				'id' => $childId,
+				'name' => 'Japan',
+				'value' => 'Travel/Japan',
+				'color' => null,
+				'parentId' => $parentId,
+			],
+		], $tags);
+	}
+
+	public function testListTagsThrowsImmichHttpExceptionOn403(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: tag.read"}');
+		$client->expects($this->once())->method('get')->willReturn($forbidden);
+
+		try {
+			$this->serviceWithClient($client)->listTags();
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
+
+	public function testGetTagCapabilitiesGrantsAllForUnscopedTokenAndAllWildcard(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturnOnConsecutiveCalls(
+			$this->okResponse(json_encode(['authStatus' => true])),
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['all']])),
+		);
+
+		$service = $this->serviceWithClient($client);
+		$expectedAll = [
+			'canCreate' => true,
+			'canUpdate' => true,
+			'canDelete' => true,
+			'canTagAssets' => true,
+		];
+
+		$this->assertSame($expectedAll, $service->getTagCapabilities());
+		$this->assertSame($expectedAll, $service->getTagCapabilities());
+	}
+
+	public function testGetTagCapabilitiesReflectsGranularApiKeyPermissions(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturnOnConsecutiveCalls(
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['tag.read']])),
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['tag.read', 'tag.create', 'tag.asset']])),
+		);
+
+		$service = $this->serviceWithClient($client);
+
+		$this->assertSame([
+			'canCreate' => false,
+			'canUpdate' => false,
+			'canDelete' => false,
+			'canTagAssets' => false,
+		], $service->getTagCapabilities());
+
+		$this->assertSame([
+			'canCreate' => true,
+			'canUpdate' => false,
+			'canDelete' => false,
+			'canTagAssets' => true,
+		], $service->getTagCapabilities());
+	}
+
+	public function testGetTagCapabilitiesCachesPerUserAndServerUrl(): void {
+		$store = [];
+		$cache = $this->createMock(\OCP\ICache::class);
+		$cache->method('get')->willReturnCallback(static function (string $key) use (&$store) {
+			return $store[$key] ?? null;
+		});
+		$cache->method('set')->willReturnCallback(static function (string $key, mixed $value) use (&$store): bool {
+			$store[$key] = $value;
+			return true;
+		});
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->exactly(2))
+			->method('post')
+			->willReturnOnConsecutiveCalls(
+				$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['tag.read', 'tag.create']])),
+				$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['all']])),
+			);
+
+		$serviceA = $this->serviceWithClient($client, ['server_url' => 'https://photos-a.example.com'], $cache);
+		$first = $serviceA->getTagCapabilities();
+		$second = $serviceA->getTagCapabilities();
+		$this->assertSame($first, $second);
+		$this->assertTrue($first['canCreate']);
+		$this->assertFalse($first['canDelete']);
+
+		// Different server URL must not hit the first server's cached capabilities
+		$serviceB = $this->serviceWithClient($client, ['server_url' => 'https://photos-b.example.com'], $cache);
+		$otherServer = $serviceB->getTagCapabilities();
+		$this->assertTrue($otherServer['canDelete']);
+	}
+
+	public function testValidateConnectionDoesNotRequireTagWritePermissions(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('post')
+			->willReturn($this->okResponse(json_encode([
+				'authStatus' => true,
+				'permissions' => ['tag.read'],
+			])));
+
+		$result = $this->serviceWithClient($client)->validateConnection();
+		$this->assertTrue($result['success']);
+		$this->assertNotContains('tag.read', $result['missing_permissions']);
+		$this->assertNotContains('tag.create', $result['missing_permissions']);
+		$this->assertNotContains('tag.update', $result['missing_permissions']);
+		$this->assertNotContains('tag.delete', $result['missing_permissions']);
+		$this->assertNotContains('tag.asset', $result['missing_permissions']);
+	}
 }
