@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-20
+
 ### Added
 
 - Photo stacks support: stack count badges on grid tiles, on-demand lightbox stack thumbnail strip with `Shift+Arrow` member navigation, lightbox stack management menu (**Set as cover**, **Remove from stack**, **Unstack**), multi-select **Create stack** and **Unstack** actions, and API key `stack.*` permission validation (#262)
