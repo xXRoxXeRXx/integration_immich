@@ -132,6 +132,10 @@ describe('TagsView', () => {
 		// Collapse Travel -> hides 2025
 		await afterExpand[1].find('.tags-view__toggle').trigger('click')
 		expect(wrapper.findAll('[role="treeitem"]').map(el => el.attributes('data-tag-id'))).toEqual(['t-family', 't-travel'])
+
+		// Clicking a tag navigates to its detail view
+		await wrapper.findAll('[role="treeitem"]')[1].find('.tags-view__row-button').trigger('click')
+		expect(push).toHaveBeenCalledWith({ name: 'tag-detail', params: { id: 't-travel' } })
 	})
 
 	it('filters matching tags and automatically expands ancestor branches', async () => {

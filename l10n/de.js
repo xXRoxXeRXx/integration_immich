@@ -500,7 +500,13 @@ OC.L10N.register(
     "No matching tags": "Keine passenden Schlagwörter",
     "Try a different tag name.": "Versuchen Sie einen anderen Schlagwortnamen.",
     "Expand {name}": "{name} aufklappen",
-    "Collapse {name}": "{name} einklappen"
+    "Collapse {name}": "{name} einklappen",
+    "Tag not found": "Schlagwort nicht gefunden",
+    "This tag does not exist or was deleted.": "Dieses Schlagwort existiert nicht oder wurde gelöscht.",
+    "Back to Tags": "Zurück zu Schlagwörter",
+    "Open in Search": "In der Suche öffnen",
+    "Sub-tags": "Unterschlagwörter",
+    "No photos or videos have this tag yet.": "Diesem Schlagwort sind noch keine Fotos oder Videos zugeordnet."
   },
   "nplurals=2; plural=(n != 1);"
 );

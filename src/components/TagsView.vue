@@ -141,11 +141,7 @@ function toggleExpand(tagId) {
 }
 
 function openTag(tag) {
-	if (router.hasRoute('tag-detail')) {
-		router.push({ name: 'tag-detail', params: { id: tag.id } })
-	} else {
-		router.push({ name: 'search', query: { tag: tag.id } })
-	}
+	router.push({ name: 'tag-detail', params: { id: tag.id } })
 }
 
 onMounted(() => {
