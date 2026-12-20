@@ -3,17 +3,25 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { getThumbnailUrl } from '../services/api.js'
+import { getThumbnailUrl, getTimeline } from '../services/api.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
 
 export function useTileCovers(store, { datasetId = 'tile-covers', maxConcurrent = 2 } = {}) {
 	const failedBuckets = ref(new Set())
+	// Store only the single newest asset id per bucket (never full asset arrays in store.timelineAssets)
+	const coverAssetIds = ref(new Map())
 
 	function markFailed(timeBucket) {
 		if (!timeBucket || failedBuckets.value.has(timeBucket)) return
 		const next = new Set(failedBuckets.value)
 		next.add(timeBucket)
 		failedBuckets.value = next
+	}
+
+	function setCoverAssetId(timeBucket, assetId) {
+		const next = new Map(coverAssetIds.value)
+		next.set(timeBucket, assetId)
+		coverAssetIds.value = next
 	}
 
 	const scheduler = new BucketRequestScheduler({
@@ -24,26 +32,51 @@ export function useTileCovers(store, { datasetId = 'tile-covers', maxConcurrent 
 	})
 	scheduler.setDataset(datasetId)
 
-	const bucketToEl = new Map()
+	// Keyed by DOM element so re-pointing an existing tile element to a new bucket
+	// updates its mapping cleanly without losing intersection state.
 	const elToBucket = new Map()
-	const visibleBuckets = new Set()
+	const visibleEls = new Set()
+
+	function getVisibleBuckets() {
+		const buckets = new Set()
+		for (const el of visibleEls) {
+			const timeBucket = elToBucket.get(el)
+			if (timeBucket) buckets.add(timeBucket)
+		}
+		return buckets
+	}
+
+	async function fetchCoverAssetId(timeBucket, signal) {
+		if (store.timelineAssets[timeBucket] || coverAssetIds.value.has(timeBucket)) {
+			return true
+		}
+		try {
+			const response = await getTimeline({ timeBucket, withPartners: store.includePartnerAssets }, signal)
+			const assets = Array.isArray(response.data) ? response.data : []
+			const newestId = assets.length > 0 && assets[0]?.id ? assets[0].id : null
+			setCoverAssetId(timeBucket, newestId)
+			return true
+		} catch (e) {
+			if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return false
+			throw e
+		}
+	}
 
 	let observer = null
 	if (typeof IntersectionObserver === 'function') {
 		observer = new IntersectionObserver(entries => {
 			const newlyVisible = []
 			for (const entry of entries) {
-				const timeBucket = elToBucket.get(entry.target)
-				if (!timeBucket) continue
 				if (entry.isIntersecting) {
-					visibleBuckets.add(timeBucket)
-					newlyVisible.push(timeBucket)
+					visibleEls.add(entry.target)
+					const timeBucket = elToBucket.get(entry.target)
+					if (timeBucket) newlyVisible.push(timeBucket)
 				} else {
-					visibleBuckets.delete(timeBucket)
+					visibleEls.delete(entry.target)
 				}
 			}
 
-			scheduler.setVisibleKeys(visibleBuckets)
+			scheduler.setVisibleKeys(getVisibleBuckets())
 			for (const timeBucket of newlyVisible) {
 				requestBucket(timeBucket)
 			}
@@ -54,40 +87,54 @@ export function useTileCovers(store, { datasetId = 'tile-covers', maxConcurrent 
 		if (!timeBucket) return
 		if (failedBuckets.value.has(timeBucket)) return
 		if (store.timelineAssets[timeBucket]) return
-		scheduler.request(timeBucket, signal => store.fetchTimelineBucket(timeBucket, signal, { silent: true }))
+		if (coverAssetIds.value.has(timeBucket)) return
+		scheduler.request(timeBucket, signal => fetchCoverAssetId(timeBucket, signal))
 	}
 
 	function observeTile(timeBucket, elOrComponent) {
 		if (!timeBucket) return
 		const el = elOrComponent?.$el ?? elOrComponent ?? null
 		const validEl = el && el.nodeType === 1 ? el : null
-		const prevEl = bucketToEl.get(timeBucket) || null
-
-		if (prevEl === validEl) return
-
-		if (prevEl) {
-			observer?.unobserve(prevEl)
-			elToBucket.delete(prevEl)
-			bucketToEl.delete(timeBucket)
-			if (!validEl && visibleBuckets.delete(timeBucket)) {
-				scheduler.setVisibleKeys(visibleBuckets)
-			}
-		}
 
 		if (validEl) {
-			bucketToEl.set(timeBucket, validEl)
+			const prevBucket = elToBucket.get(validEl)
+			if (prevBucket === timeBucket) return
+
 			elToBucket.set(validEl, timeBucket)
-			observer?.observe(validEl)
+			if (prevBucket === undefined) {
+				observer?.observe(validEl)
+			} else {
+				scheduler.setVisibleKeys(getVisibleBuckets())
+				if (visibleEls.has(validEl)) {
+					requestBucket(timeBucket)
+				}
+			}
+			return
+		}
+
+		let removed = false
+		for (const [elEntry, mappedBucket] of elToBucket.entries()) {
+			if (mappedBucket === timeBucket) {
+				observer?.unobserve(elEntry)
+				elToBucket.delete(elEntry)
+				visibleEls.delete(elEntry)
+				removed = true
+			}
+		}
+		if (removed) {
+			scheduler.setVisibleKeys(getVisibleBuckets())
 		}
 	}
 
 	function getCoverUrl(timeBucket) {
 		if (!timeBucket || failedBuckets.value.has(timeBucket)) return null
-		const assets = store.timelineAssets[timeBucket]
-		if (!Array.isArray(assets) || assets.length === 0) return null
-		const newest = assets[0]
-		if (!newest?.id) return null
-		return getThumbnailUrl(newest.id)
+		const cachedAssets = store.timelineAssets[timeBucket]
+		if (Array.isArray(cachedAssets) && cachedAssets.length > 0 && cachedAssets[0]?.id) {
+			return getThumbnailUrl(cachedAssets[0].id)
+		}
+		const coverId = coverAssetIds.value.get(timeBucket)
+		if (!coverId) return null
+		return getThumbnailUrl(coverId)
 	}
 
 	function onCoverError(timeBucket) {
@@ -96,7 +143,9 @@ export function useTileCovers(store, { datasetId = 'tile-covers', maxConcurrent 
 
 	watch(() => store.assetsMovedGeneration, () => {
 		failedBuckets.value = new Set()
+		coverAssetIds.value = new Map()
 		scheduler.invalidateDataset()
+		const visibleBuckets = getVisibleBuckets()
 		scheduler.setVisibleKeys(visibleBuckets)
 		for (const timeBucket of visibleBuckets) {
 			requestBucket(timeBucket)
@@ -106,9 +155,9 @@ export function useTileCovers(store, { datasetId = 'tile-covers', maxConcurrent 
 	onBeforeUnmount(() => {
 		observer?.disconnect()
 		observer = null
-		bucketToEl.clear()
 		elToBucket.clear()
-		visibleBuckets.clear()
+		visibleEls.clear()
+		coverAssetIds.value = new Map()
 		failedBuckets.value = new Set()
 		scheduler.destroy()
 	})

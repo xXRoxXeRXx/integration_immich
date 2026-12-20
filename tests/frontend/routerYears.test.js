@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
 
 const storageMocks = vi.hoisted(() => ({
 	getItem: vi.fn(() => null),
@@ -34,10 +35,11 @@ vi.mock('../../src/components/MemoriesView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/TrashView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/SharedLinksView.vue', () => ({ default: {} }))
 
-const { default: router } = await import('../../src/router/index.js')
+const { default: router, createAppRouter } = await import('../../src/router/index.js')
 
 beforeEach(async () => {
 	storageMocks.getItem.mockReset().mockReturnValue(null)
+	storageMocks.setItem.mockReset()
 	await router.push('/albums')
 })
 
@@ -134,21 +136,92 @@ describe('Years routes and browse mode redirect', () => {
 		expect(router.currentRoute.value.path).toBe('/years/2024')
 	})
 
-	it('redirects / to the years overview when the stored browse mode is years', async () => {
+	it('redirects / to the years overview on initial app load when the stored browse mode is years', async () => {
 		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? 'years' : null))
-		await router.push('/')
-		expect(router.currentRoute.value.name).toBe('years')
-		expect(router.currentRoute.value.path).toBe('/years')
+		const freshRouter = createAppRouter(createMemoryHistory())
+		await freshRouter.push('/')
+		await freshRouter.isReady()
+		expect(freshRouter.currentRoute.value.name).toBe('years')
+		expect(freshRouter.currentRoute.value.path).toBe('/years')
+	})
+
+	it('does not redirect / to years on initial load when a bucket query is present', async () => {
+		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? 'years' : null))
+		const freshRouter = createAppRouter(createMemoryHistory())
+		await freshRouter.push('/?bucket=2024-05-01T00:00:00.000Z')
+		await freshRouter.isReady()
+		expect(freshRouter.currentRoute.value.name).toBe('timeline')
+	})
+
+	it('allows browser Back from /years/2024 to / without redirecting back to /years and syncs saved browse mode', async () => {
+		let storedMode = 'timeline'
+		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? storedMode : null))
+		storageMocks.setItem.mockImplementation((key, value) => {
+			if (key === 'browse_mode') storedMode = value
+		})
+
+		const freshRouter = createAppRouter(createMemoryHistory())
+		await freshRouter.push('/')
+		await freshRouter.isReady()
+		expect(freshRouter.currentRoute.value.name).toBe('timeline')
+
+		await freshRouter.push('/years/2024')
+		expect(freshRouter.currentRoute.value.name).toBe('years-months')
+		expect(storedMode).toBe('years')
+
+		const navigatedBack = new Promise(resolve => {
+			const removeAfterEach = freshRouter.afterEach(() => {
+				removeAfterEach()
+				resolve()
+			})
+		})
+		freshRouter.back()
+		await navigatedBack
+
+		expect(freshRouter.currentRoute.value.name).toBe('timeline')
+		expect(freshRouter.currentRoute.value.path).toBe('/')
+		expect(storedMode).toBe('timeline')
+	})
+
+	it('updates saved browse mode to years when going Back from timeline to a Years page', async () => {
+		let storedMode = 'years'
+		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? storedMode : null))
+		storageMocks.setItem.mockImplementation((key, value) => {
+			if (key === 'browse_mode') storedMode = value
+		})
+
+		const freshRouter = createAppRouter(createMemoryHistory())
+		await freshRouter.push('/years/2024')
+		await freshRouter.isReady()
+		expect(freshRouter.currentRoute.value.name).toBe('years-months')
+
+		await freshRouter.push('/')
+		expect(freshRouter.currentRoute.value.name).toBe('timeline')
+		expect(storedMode).toBe('timeline')
+
+		const navigatedBack = new Promise(resolve => {
+			const removeAfterEach = freshRouter.afterEach(() => {
+				removeAfterEach()
+				resolve()
+			})
+		})
+		freshRouter.back()
+		await navigatedBack
+
+		expect(freshRouter.currentRoute.value.name).toBe('years-months')
+		expect(storedMode).toBe('years')
 	})
 
 	it.each([
 		['timeline', 'timeline'],
 		['unset', null],
-	])('opens timeline at / when the stored browse mode is %s', async (_label, stored) => {
+	])('opens timeline at / on initial load when the stored browse mode is %s', async (_label, stored) => {
 		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? stored : null))
-		await router.push('/')
-		expect(router.currentRoute.value.name).toBe('timeline')
-		expect(router.currentRoute.value.path).toBe('/')
+		const freshRouter = createAppRouter(createMemoryHistory())
+		await freshRouter.push('/')
+		await freshRouter.isReady()
+		expect(freshRouter.currentRoute.value.name).toBe('timeline')
+		expect(freshRouter.currentRoute.value.path).toBe('/')
 	})
 
 	it('passes the bucket query parameter to TimelineView as scrollToBucket prop', async () => {

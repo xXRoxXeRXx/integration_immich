@@ -37,7 +37,10 @@
 		<div v-else
 			ref="scrollContainer"
 			class="timeline-view__scroll"
-			@scroll="onScroll">
+			@scroll="onScroll"
+			@wheel.passive="releaseScrollTarget"
+			@touchstart.passive="releaseScrollTarget"
+			@pointerdown="releaseScrollTarget">
 			<!-- Memories of the day, above the buckets: its height is part of contentOffset -->
 			<div v-if="isMainTimeline" ref="memories">
 				<MemoriesStrip />
@@ -360,33 +363,79 @@ const currentBucketCount = computed(() => {
 
 const pendingScrollBucket = ref(props.scrollToBucket)
 const bucketsLoaded = ref(false)
+let lastAppliedScrollOffset = null
+let scrollSettleTimer = null
+const SCROLL_SETTLE_MS = 1000
 
-function consumeScrollTarget() {
+function clearScrollSettleTimer() {
+	if (scrollSettleTimer !== null) {
+		clearTimeout(scrollSettleTimer)
+		scrollSettleTimer = null
+	}
+}
+
+function releaseScrollTarget() {
+	clearScrollSettleTimer()
 	pendingScrollBucket.value = null
+	lastAppliedScrollOffset = null
+}
+
+function clearRouteBucketQuery() {
 	if (props.scrollToBucket) {
 		router?.replace?.({ name: 'timeline' })
 	}
+}
+
+function scheduleScrollSettle() {
+	clearScrollSettleTimer()
+	scrollSettleTimer = setTimeout(() => {
+		scrollSettleTimer = null
+		pendingScrollBucket.value = null
+		lastAppliedScrollOffset = null
+	}, SCROLL_SETTLE_MS)
 }
 
 function tryApplyPendingScroll() {
 	const target = pendingScrollBucket.value
 	if (!target) return
 	if (buckets.value.length === 0) {
-		if (bucketsLoaded.value) consumeScrollTarget()
+		if (bucketsLoaded.value) {
+			clearRouteBucketQuery()
+			releaseScrollTarget()
+		}
 		return
 	}
 	const offset = getBucketScrollOffset(buckets.value, bucketOffsets.value, target, contentOffset.value)
 	if (offset === null) {
-		if (bucketsLoaded.value) consumeScrollTarget()
+		if (bucketsLoaded.value) {
+			clearRouteBucketQuery()
+			releaseScrollTarget()
+		}
 		return
 	}
 	if (!scrollContainer.value || containerWidth.value <= 0) return
-	scrollToOffset?.(offset)
-	consumeScrollTarget()
+
+	// If the user has scrolled away since we last applied the target offset, stop adjusting.
+	if (lastAppliedScrollOffset !== null && Math.abs(scrollContainer.value.scrollTop - lastAppliedScrollOffset) > 1) {
+		releaseScrollTarget()
+		return
+	}
+
+	const isFirstApply = lastAppliedScrollOffset === null
+	if (isFirstApply || Math.abs(offset - lastAppliedScrollOffset) > 1) {
+		scrollToOffset?.(offset)
+		lastAppliedScrollOffset = offset
+		if (isFirstApply) {
+			clearRouteBucketQuery()
+		}
+		scheduleScrollSettle()
+	}
 }
 
 watch(() => props.scrollToBucket, (nextBucket) => {
 	if (nextBucket) {
+		clearScrollSettleTimer()
+		lastAppliedScrollOffset = null
 		pendingScrollBucket.value = nextBucket
 	}
 })
@@ -409,6 +458,7 @@ onMounted(async () => {
 // When navigating between timeline / favorites / partners / archive, Vue Router reuses this
 // component instance — onMounted does NOT fire again. Watch the props instead.
 watch([() => props.isFavorite, () => props.userId, () => props.visibility, () => store.assetsMovedGeneration], async () => {
+	releaseScrollTarget()
 	scheduler.setDataset(getDatasetId())
 	resetScroll()
 	bucketsLoaded.value = false
@@ -425,6 +475,7 @@ watch(() => store.favoriteBuckets.length, (newLen, oldLen) => {
 })
 
 onBeforeUnmount(() => {
+	releaseScrollTarget()
 	scheduler.destroy()
 })
 

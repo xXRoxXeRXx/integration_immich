@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: 2026 Marcel Meyer <gh@grenzallee.eu>
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { createRouter, createWebHashHistory } from 'vue-router'
-import { readBrowseMode } from '../services/browseMode.js'
+import { createRouter, createWebHashHistory, START_LOCATION } from 'vue-router'
+import { readBrowseMode, writeBrowseMode } from '../services/browseMode.js'
 import { isValidYearParam } from '../services/timeBuckets.js'
 import TimelineView from '../components/TimelineView.vue'
 import YearsView from '../components/YearsView.vue'
@@ -50,8 +50,8 @@ const routes = [
 				? route.query.bucket
 				: null,
 		}),
-		beforeEnter: () => {
-			if (readBrowseMode() === 'years') {
+		beforeEnter: (to, from) => {
+			if (from === START_LOCATION && !to.query.bucket && readBrowseMode() === 'years') {
 				return { name: 'years' }
 			}
 		},
@@ -114,19 +114,35 @@ const routes = [
 	{ path: '/partners/:id', name: 'partner-detail', component: TimelineView, props: route => ({ userId: route.params.id }) },
 ]
 
-const router = createRouter({
-	history: createWebHashHistory(),
-	routes,
-})
+const YEARS_ROUTE_NAMES = new Set(['years', 'years-months', 'years-month'])
 
-router.beforeEach(to => {
-	if (to.name === 'years-months' && !isValidYearParam(to.params.year)) {
-		return { name: 'years' }
-	}
-	if (to.name === 'years-month' && (!isValidYearParam(to.params.year) || !isValidMonthParam(to.params.month))) {
-		return { name: 'years' }
-	}
-	return true
-})
+export function createAppRouter(history = createWebHashHistory()) {
+	const instance = createRouter({
+		history,
+		routes,
+	})
+
+	instance.beforeEach(to => {
+		if (to.name === 'years-months' && !isValidYearParam(to.params.year)) {
+			return { name: 'years' }
+		}
+		if (to.name === 'years-month' && (!isValidYearParam(to.params.year) || !isValidMonthParam(to.params.month))) {
+			return { name: 'years' }
+		}
+		return true
+	})
+
+	instance.afterEach(to => {
+		if (to.name === 'timeline') {
+			writeBrowseMode('timeline')
+		} else if (YEARS_ROUTE_NAMES.has(to.name)) {
+			writeBrowseMode('years')
+		}
+	})
+
+	return instance
+}
+
+const router = createAppRouter()
 
 export default router

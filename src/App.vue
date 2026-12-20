@@ -547,6 +547,15 @@ function onConnected() {
 	window.location.reload()
 }
 
+const YEARS_ROUTE_NAMES = new Set(['years', 'years-months', 'years-month'])
+watch(() => route.name, (name) => {
+	if (name === 'timeline') {
+		store.browseMode = 'timeline'
+	} else if (YEARS_ROUTE_NAMES.has(name)) {
+		store.browseMode = 'years'
+	}
+}, { immediate: true })
+
 onMounted(() => {
 	if (configured) store.fetchCurrentUser()
 })

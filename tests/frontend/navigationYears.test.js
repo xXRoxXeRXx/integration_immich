@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@nextcloud/initial-state', () => ({ loadState: () => ({}) }))
 vi.mock('@nextcloud/l10n', () => ({ translate: (_app, text) => text }))
@@ -14,15 +15,24 @@ vi.mock('@nextcloud/vue', () => ({
 	NcAppNavigationSpacer: { template: '<li class="spacer" />' },
 	NcAppNavigationItem: {
 		props: ['name', 'to', 'active', 'href'],
-		template: '<li :data-name="name" :data-active="String(Boolean(active))"><slot name="icon" />{{ name }}</li>',
+		template: '<li :data-name="name" :data-to="to?.name || \'\'" :data-active="String(Boolean(active))"><slot name="icon" />{{ name }}</li>',
 	},
 }))
 
 import Navigation from '../../src/components/Navigation.vue'
+import { useImmichStore } from '../../src/store/immich.js'
+
+let pinia
+
+beforeEach(() => {
+	pinia = createPinia()
+	setActivePinia(pinia)
+})
 
 function mountNavigation(route) {
 	return mount(Navigation, {
 		global: {
+			plugins: [pinia],
 			mocks: {
 				$route: route,
 			},
@@ -51,5 +61,16 @@ describe('Navigation All media active state', () => {
 		const wrapper = mountNavigation(route)
 		const allMediaItem = wrapper.find('[data-name="All media"]')
 		expect(allMediaItem.attributes('data-active')).toBe('false')
+	})
+
+	it('links All media to the remembered browse mode', async () => {
+		const store = useImmichStore()
+		store.browseMode = 'years'
+		const wrapper = mountNavigation({ name: 'albums', path: '/albums' })
+		expect(wrapper.find('[data-name="All media"]').attributes('data-to')).toBe('years')
+
+		store.browseMode = 'timeline'
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-name="All media"]').attributes('data-to')).toBe('timeline')
 	})
 })

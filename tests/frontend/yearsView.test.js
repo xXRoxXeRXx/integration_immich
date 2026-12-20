@@ -298,9 +298,45 @@ describe('YearsView', () => {
 		expect(tiles[0].find('img').attributes('src')).toBe('/thumb/asset-2026-dec-newest')
 		expect(tiles[1].find('img').exists()).toBe(false)
 		expect(tiles[1].find('.cover-tile__placeholder').exists()).toBe(true)
+		// Cover-only fetches must not accumulate full asset lists in store.timelineAssets
+		expect(store.timelineAssets['2026-12-01T00:00:00.000Z']).toBeUndefined()
 
 		wrapper.unmount()
 		expect(observers[0].disconnect).toHaveBeenCalledTimes(1)
+	})
+
+	it('loads the new cover immediately when a visible year tile switches to a different newest month', async () => {
+		const observers = installMockIntersectionObserver()
+		store.timelineBuckets = [
+			{ timeBucket: '2024-12-01T00:00:00.000Z', count: 1 },
+			{ timeBucket: '2024-11-01T00:00:00.000Z', count: 2 },
+		]
+		apiMocks.getTimeline
+			.mockResolvedValueOnce({ data: [{ id: 'asset-2024-dec' }] })
+			.mockResolvedValueOnce({ data: [{ id: 'asset-2024-nov' }] })
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		const tileEl = wrapper.find('.years-view__tile').element
+		observers[0].trigger([{ target: tileEl, isIntersecting: true }])
+		await flushPromises()
+
+		expect(wrapper.find('.years-view__tile img').attributes('src')).toBe('/thumb/asset-2024-dec')
+
+		// Removing 2024-12 makes the existing 2024 tile element point to 2024-11 without a new intersection entry
+		store.timelineBuckets = [
+			{ timeBucket: '2024-11-01T00:00:00.000Z', count: 2 },
+		]
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).toHaveBeenCalledTimes(2)
+		expect(apiMocks.getTimeline).toHaveBeenLastCalledWith(
+			{ timeBucket: '2024-11-01T00:00:00.000Z', withPartners: true },
+			expect.any(AbortSignal),
+		)
+		expect(wrapper.find('.years-view__tile img').attributes('src')).toBe('/thumb/asset-2024-nov')
+		expect(observers[0].unobserve).not.toHaveBeenCalledWith(tileEl)
 	})
 
 	it('does not fetch a bucket when an intersecting tile already has cached assets', async () => {
@@ -570,5 +606,74 @@ describe('TimelineView browse mode toggle', () => {
 		expect(scrollEl.scrollTop).toBe(0)
 		expect(routerReplace).toHaveBeenCalledTimes(1)
 		expect(routerReplace).toHaveBeenCalledWith({ name: 'timeline' })
+	})
+
+	it('re-aligns scroll position when MemoriesStrip renders after the initial scroll', async () => {
+		const resizeObservers = installMockResizeObserver()
+		const buckets = [
+			{ timeBucket: '2026-06-01T00:00:00.000Z', count: 24 },
+			{ timeBucket: '2025-12-01T00:00:00.000Z', count: 24 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 6 },
+		]
+		apiMocks.getTimeline.mockImplementation(params => {
+			if (!params?.timeBucket) return Promise.resolve({ data: buckets })
+			return Promise.resolve({ data: [{ id: `asset-${params.timeBucket}`, type: 'IMAGE' }] })
+		})
+
+		const wrapper = mountTimeline({ scrollToBucket: '2024-05-01T00:00:00.000Z' })
+		await flushPromises()
+
+		const scrollEl = wrapper.find('.timeline-view__scroll').element
+		const memoriesEl = wrapper.find('.memories-strip-stub').element.parentElement
+		resizeObservers[0].resize(scrollEl, 900, 600)
+		await flushPromises()
+
+		const initialScrollTop = scrollEl.scrollTop
+		expect(initialScrollTop).toBeGreaterThan(0)
+		expect(routerReplace).toHaveBeenCalledTimes(1)
+
+		// Simulate MemoriesStrip loading later and growing to 150px
+		Object.defineProperty(memoriesEl, 'offsetHeight', { configurable: true, value: 150 })
+		resizeObservers[0].resize(memoriesEl, 900, 150)
+		await flushPromises()
+
+		expect(scrollEl.scrollTop).toBe(initialScrollTop + 150)
+		expect(wrapper.find('.timeline-view__sticky-label').text()).toContain('2024')
+		// Query is still cleared only once
+		expect(routerReplace).toHaveBeenCalledTimes(1)
+	})
+
+	it('re-aligns scroll position in masonry layout when buckets above change height after loading', async () => {
+		const resizeObservers = installMockResizeObserver()
+		store.gridLayout = 'masonry'
+		const buckets = [
+			{ timeBucket: '2026-06-01T00:00:00.000Z', count: 6 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 6 },
+		]
+		apiMocks.getTimeline.mockImplementation(params => {
+			if (!params?.timeBucket) return Promise.resolve({ data: buckets })
+			return Promise.resolve({ data: [{ id: `asset-${params.timeBucket}`, type: 'IMAGE' }] })
+		})
+
+		const wrapper = mountTimeline({ scrollToBucket: '2024-05-01T00:00:00.000Z' })
+		await flushPromises()
+
+		const scrollEl = wrapper.find('.timeline-view__scroll').element
+		resizeObservers[0].resize(scrollEl, 900, 600)
+		await flushPromises()
+
+		const initialScrollTop = scrollEl.scrollTop
+		expect(initialScrollTop).toBeGreaterThan(0)
+
+		// Newer bucket above loads tall portrait photos, changing its masonry height
+		store.timelineAssets['2026-06-01T00:00:00.000Z'] = Array.from({ length: 6 }, (_, i) => ({
+			id: `tall-${i}`,
+			type: 'IMAGE',
+			exifInfo: { exifImageWidth: 600, exifImageHeight: 1800 },
+		}))
+		await flushPromises()
+
+		expect(scrollEl.scrollTop).not.toBe(initialScrollTop)
+		expect(wrapper.find('.timeline-view__sticky-label').text()).toContain('2024')
 	})
 })

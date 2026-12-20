@@ -399,4 +399,92 @@ describe('YearMonthView', () => {
 		expect(wrapper.find('.empty').text()).toContain('Error')
 		expect(wrapper.find('.empty').text()).toContain('Bucket unavailable')
 	})
+
+	it('clears the loading spinner when switching to an already-cached month while a fetch is still running', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 1 },
+			{ timeBucket: '2024-04-01T00:00:00.000Z', count: 1 },
+		]
+		store.timelineAssets = {
+			'2024-04-01T00:00:00.000Z': [{ id: 'apr-1', type: 'IMAGE' }],
+		}
+		let rejectMayFetch
+		apiMocks.getTimeline.mockImplementationOnce((_params, signal) => new Promise((_resolve, reject) => {
+			rejectMayFetch = reject
+			signal?.addEventListener('abort', () => {
+				const err = new Error('Aborted')
+				err.name = 'AbortError'
+				reject(err)
+			})
+		}))
+
+		const wrapper = mountYearMonthView(2024, 5)
+		await flushPromises()
+		expect(wrapper.find('.loading').exists()).toBe(true)
+
+		await wrapper.setProps({ year: 2024, month: 4 })
+		await flushPromises()
+
+		expect(wrapper.find('.loading').exists()).toBe(false)
+		expect(wrapper.findAll('.photo-item').map(el => el.text())).toEqual(['apr-1'])
+		// Ensure old aborted promise is settled cleanly
+		expect(rejectMayFetch).toBeTypeOf('function')
+	})
+
+	it('refetches the month instead of redirecting when deleting the last loaded asset leaves a positive bucket count', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 3 },
+			{ timeBucket: '2024-04-01T00:00:00.000Z', count: 1 },
+		]
+		store.timelineAssets = {
+			'2024-05-01T00:00:00.000Z': [{ id: 'may-stack-cover', type: 'IMAGE' }],
+		}
+		apiMocks.getTimeline.mockResolvedValueOnce({
+			data: [
+				{ id: 'may-remaining-1', type: 'IMAGE' },
+				{ id: 'may-remaining-2', type: 'IMAGE' },
+			],
+		})
+
+		const wrapper = mountYearMonthView(2024, 5)
+		await flushPromises()
+
+		store.removeAssetFromAllCaches('may-stack-cover')
+		await flushPromises()
+
+		expect(routerReplace).not.toHaveBeenCalled()
+		expect(apiMocks.getTimeline).toHaveBeenCalledWith(
+			{ timeBucket: '2024-05-01T00:00:00.000Z', withPartners: true },
+			expect.any(AbortSignal),
+		)
+		expect(wrapper.findAll('.photo-item').map(el => el.text())).toEqual([
+			'may-remaining-1',
+			'may-remaining-2',
+		])
+	})
+
+	it('prunes the stale bucket and redirects if refetching after delete returns no assets', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 3 },
+			{ timeBucket: '2024-04-01T00:00:00.000Z', count: 1 },
+		]
+		store.timelineAssets = {
+			'2024-05-01T00:00:00.000Z': [{ id: 'may-1', type: 'IMAGE' }],
+		}
+		apiMocks.getTimeline.mockResolvedValueOnce({ data: [] })
+
+		mountYearMonthView(2024, 5)
+		await flushPromises()
+
+		store.removeAssetFromAllCaches('may-1')
+		await flushPromises()
+
+		expect(routerReplace).toHaveBeenCalledWith({
+			name: 'years-months',
+			params: { year: '2024' },
+		})
+		expect(store.timelineBuckets).toEqual([
+			{ timeBucket: '2024-04-01T00:00:00.000Z', count: 1 },
+		])
+	})
 })

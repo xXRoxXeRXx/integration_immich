@@ -181,6 +181,7 @@ async function loadMonth({ redirectIfEmpty = false } = {}) {
 	if (activeController) {
 		activeController.abort()
 	}
+	loadingBucket.value = false
 	const controller = new AbortController()
 	activeController = controller
 
@@ -214,6 +215,9 @@ async function loadMonth({ redirectIfEmpty = false } = {}) {
 	if (monthAssets.value.length > 0) {
 		hadAssets.value = true
 	} else if (redirectIfEmpty && !store.error) {
+		// Fresh fetch confirmed the bucket is empty; prune any stale bucket entry before leaving
+		store.timelineBuckets = store.timelineBuckets.filter(b => b.timeBucket !== bucket.timeBucket)
+		delete store.timelineAssets[bucket.timeBucket]
 		redirectToYearMonths()
 	}
 }
@@ -235,9 +239,14 @@ watch(() => monthAssets.value.length, (length) => {
 	// When assetsMoved() triggers a reload, let the assetsMovedGeneration watcher
 	// refetch buckets before deciding whether the month is now empty.
 	if (store.assetsMovedGeneration !== seenAssetsMovedGeneration) return
-	if (hadAssets.value && !isLoading.value && !store.error) {
-		redirectToYearMonths()
+	if (!hadAssets.value || isLoading.value || store.error) return
+	if (currentBucket.value) {
+		// The bucket still exists (e.g. stacked assets or stale bucket count): refetch
+		// instead of redirecting to an overview that still shows this month.
+		loadMonth({ redirectIfEmpty: true })
+		return
 	}
+	redirectToYearMonths()
 })
 
 watch(() => store.assetsMovedGeneration, (generation) => {
