@@ -37,8 +37,22 @@
 			<div class="years-view__grid">
 				<router-link v-for="yearGroup in years"
 					:key="yearGroup.year"
+					:ref="el => observeTile(yearGroup.months[0]?.timeBucket, el)"
 					:to="{ name: 'years-months', params: { year: String(yearGroup.year) } }"
-					class="years-view__tile">
+					class="years-view__tile"
+					:class="{ 'years-view__tile--has-cover': Boolean(getCoverUrl(yearGroup.months[0]?.timeBucket)) }">
+					<img v-if="getCoverUrl(yearGroup.months[0]?.timeBucket)"
+						:src="getCoverUrl(yearGroup.months[0]?.timeBucket)"
+						alt=""
+						loading="lazy"
+						class="years-view__tile-cover"
+						@error="onCoverError(yearGroup.months[0]?.timeBucket)">
+					<div v-else class="years-view__tile-placeholder" aria-hidden="true">
+						<ImageIcon :size="40" class="years-view__tile-placeholder-icon" />
+					</div>
+					<span v-if="getCoverUrl(yearGroup.months[0]?.timeBucket)"
+						class="years-view__tile-overlay"
+						aria-hidden="true" />
 					<div class="years-view__tile-info">
 						<span class="years-view__tile-year">{{ yearGroup.year }}</span>
 						<span class="years-view__tile-count">
@@ -60,11 +74,13 @@ import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
 import { useImmichStore } from '../store/immich.js'
 import { groupBucketsByYear } from '../services/timeBuckets.js'
+import { useTileCovers } from '../composables/useTileCovers.js'
 import BrowseModeToggle from './BrowseModeToggle.vue'
 import MemoriesStrip from './MemoriesStrip.vue'
 
 const store = useImmichStore()
 const router = useRouter()
+const { observeTile, getCoverUrl, onCoverError } = useTileCovers(store, { datasetId: 'years-covers' })
 
 const years = computed(() => groupBucketsByYear(store.timelineBuckets))
 
@@ -161,7 +177,40 @@ watch(() => store.assetsMovedGeneration, () => {
 	outline-offset: 2px;
 }
 
+.years-view__tile-cover {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.years-view__tile-placeholder {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.years-view__tile-placeholder-icon {
+	color: var(--color-text-maxcontrast);
+	opacity: 0.25;
+}
+
+.years-view__tile-overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	background: linear-gradient(to top, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.22) 55%, rgba(0, 0, 0, 0.05) 100%);
+	pointer-events: none;
+}
+
 .years-view__tile-info {
+	position: relative;
+	z-index: 2;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -178,6 +227,16 @@ watch(() => store.assetsMovedGeneration, () => {
 .years-view__tile-count {
 	font-size: 13px;
 	color: var(--color-text-maxcontrast);
+}
+
+.years-view__tile--has-cover .years-view__tile-year {
+	color: #fff;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.years-view__tile--has-cover .years-view__tile-count {
+	color: rgba(255, 255, 255, 0.88);
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
 @media (max-width: 480px) {
