@@ -191,6 +191,7 @@ async function load() {
 
 onMounted(() => load())
 watch(currentPath, load)
+watch(() => store.stacksGeneration, () => load())
 </script>
 
 <style scoped>

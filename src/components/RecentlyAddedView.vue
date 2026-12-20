@@ -91,7 +91,7 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NcButton, NcEmptyContent, NcLoadingIcon, NcBreadcrumbs, NcBreadcrumb } from '@nextcloud/vue'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
@@ -107,6 +107,10 @@ const store = useImmichStore()
 const router = useRouter()
 
 onMounted(() => {
+	store.fetchRecentlyAdded()
+})
+
+watch(() => store.stacksGeneration, () => {
 	store.fetchRecentlyAdded()
 })
 

@@ -461,7 +461,27 @@ OC.L10N.register(
     "Load more": "Mehr laden",
     "View all": "Alle anzeigen",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich hat noch keine Personen, Orte, Erinnerungen oder kürzlich hinzugefügten Fotos erkannt.",
-    "Could not load explore data": "Erkunden-Daten konnten nicht geladen werden"
+    "Could not load explore data": "Erkunden-Daten konnten nicht geladen werden",
+    "Stack of {count} items": "Stapel mit {count} Elementen",
+    "Stack items": "Stapelelemente",
+    "Primary": "Primär",
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Stapelelemente konnten nicht geladen werden, da dem API-Schlüssel die Berechtigung stack.read fehlt.",
+    "Stack actions": "Stapelaktionen",
+    "Set as cover": "Als Titelbild festlegen",
+    "Remove from stack": "Aus Stapel entfernen",
+    "Unstack": "Stapel auflösen",
+    "Are you sure you want to dissolve this stack? All photos and videos will remain in your library as individual items.": "Möchten Sie diesen Stapel wirklich auflösen? Alle Fotos und Videos bleiben als einzelne Elemente in Ihrer Mediathek erhalten.",
+    "Cover photo updated": "Titelbild aktualisiert",
+    "Error updating stack: {msg}": "Fehler beim Aktualisieren des Stapels: {msg}",
+    "Removed from stack": "Aus Stapel entfernt",
+    "Error removing from stack: {msg}": "Fehler beim Entfernen aus dem Stapel: {msg}",
+    "Stack dissolved": "Stapel aufgelöst",
+    "Error unstacking: {msg}": "Fehler beim Auflösen des Stapels: {msg}",
+    "Create stack": "Stapel erstellen",
+    "Stack created": "Stapel erstellt",
+    "Error creating stack: {msg}": "Fehler beim Erstellen des Stapels: {msg}",
+    "{count} stacks dissolved": "{count} Stapel aufgelöst",
+    "Error dissolving stack: {msg}": "Fehler beim Auflösen des Stapels: {msg}"
   },
   "nplurals=2; plural=(n != 1);"
 );

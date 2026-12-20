@@ -461,7 +461,27 @@ OC.L10N.register(
     "Load more": "Załaduj więcej",
     "View all": "Zobacz wszystko",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich nie rozpoznał jeszcze żadnych osób, miejsc, wspomnień ani ostatnich zdjęć.",
-    "Could not load explore data": "Nie udało się załadować danych odkrywania"
+    "Could not load explore data": "Nie udało się załadować danych odkrywania",
+    "Stack of {count} items": "Stos {count} elementów",
+    "Stack items": "Elementy stosu",
+    "Primary": "Główny",
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Nie udało się załadować elementów stosu, ponieważ klucz API nie ma uprawnienia stack.read.",
+    "Stack actions": "Akcje stosu",
+    "Set as cover": "Ustaw jako okładkę",
+    "Remove from stack": "Usuń ze stosu",
+    "Unstack": "Rozdziel stos",
+    "Are you sure you want to dissolve this stack? All photos and videos will remain in your library as individual items.": "Czy na pewno chcesz rozdzielić ten stos? Wszystkie zdjęcia i filmy pozostaną w bibliotece jako osobne elementy.",
+    "Cover photo updated": "Zaktualizowano zdjęcie okładki",
+    "Error updating stack: {msg}": "Błąd aktualizacji stosu: {msg}",
+    "Removed from stack": "Usunięto ze stosu",
+    "Error removing from stack: {msg}": "Błąd usuwania ze stosu: {msg}",
+    "Stack dissolved": "Stos rozdzielony",
+    "Error unstacking: {msg}": "Błąd rozdzielania stosu: {msg}",
+    "Create stack": "Utwórz stos",
+    "Stack created": "Stos utworzony",
+    "Error creating stack: {msg}": "Błąd tworzenia stosu: {msg}",
+    "{count} stacks dissolved": "Rozdzielono stosy: {count}",
+    "Error dissolving stack: {msg}": "Błąd rozdzielania stosu: {msg}"
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );

@@ -8,6 +8,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchSmart, getExplore, getRecentlyAdded, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
 import { preloadImages } from '../services/preloadImages.js'
 import { appStorage } from '../services/storage.js'
+import { getAssetStack } from '../services/stacks.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
 const BUCKET_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
@@ -57,6 +58,8 @@ export const useImmichStore = defineStore('immich', {
 		lockedFolderNeedsUnlock: false,
 		// Counts moves between the timeline, the archive and the Locked Folder: the open view reloads
 		assetsMovedGeneration: 0,
+		// Counts stack mutations (create, set cover, remove asset, unstack, delete member): active views reload
+		stacksGeneration: 0,
 		// Albums
 		albums: [],
 		currentAlbum: null,
@@ -379,6 +382,19 @@ export const useImmichStore = defineStore('immich', {
 		// After files came back from the trash, which may be to the timeline or the archive.
 		trashRestored() {
 			this.reloadTimelines()
+		},
+
+		// After any stack mutation (set cover, remove asset, unstack, create stack, or deleting a stack member):
+		// invalidates cached buckets across views so badges, covers, and standalone items update immediately.
+		notifyStacksChanged() {
+			this.albumBuckets = []
+			this.albumBucketAssets = {}
+			this.albumBucketsGeneration++
+			this.personBuckets = []
+			this.personBucketAssets = {}
+			this.personBucketsGeneration++
+			this.reloadTimelines()
+			this.stacksGeneration++
 		},
 
 		// Drops the loaded timelines, so that each loads afresh, the open one at once.
@@ -805,6 +821,13 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
+		replaceLightboxAssetWithList(index, replacementAssets, nextIndex = index) {
+			if (!this.lightbox.assets || index < 0 || index >= this.lightbox.assets.length) return
+			if (!Array.isArray(replacementAssets) || replacementAssets.length === 0) return
+			this.lightbox.assets.splice(index, 1, ...replacementAssets)
+			this.lightbox.currentIndex = Math.max(0, Math.min(nextIndex, this.lightbox.assets.length - 1))
+		},
+
 		removeAssetFromLightbox(assetId) {
 			const index = this.lightbox.assets.findIndex(a => a.id === assetId)
 			if (index === -1) return
@@ -1027,6 +1050,51 @@ export const useImmichStore = defineStore('immich', {
 			if (this.selectedAssetIds.size === 0) return false
 			const assets = this.allLoadedAssetsMap
 			return [...this.selectedAssetIds].every(id => assets[id]?.visibility === 'archive')
+		},
+
+		// Editable selected asset IDs in insertion (selection) order:
+		// excludes partner-owned, trashed, locked, and uncached assets.
+		selectedEditableAssetIds() {
+			if (this.selectedAssetIds.size === 0) return []
+			const assets = this.allLoadedAssetsMap
+			const ids = []
+			for (const id of this.selectedAssetIds) {
+				const asset = assets[id]
+				if (
+					asset
+					&& (!asset.ownerId || asset.ownerId === this.currentUserId)
+					&& asset.isTrashed !== true
+					&& asset.visibility !== 'locked'
+				) {
+					ids.push(id)
+				}
+			}
+			return ids
+		},
+
+		// True only when at least 2 assets are selected and EVERY selected ID
+		// resolves to an editable asset (no partner, trashed, locked, or evicted IDs),
+		// so Create stack never silently drops part of the user's selection.
+		canCreateStackFromSelection() {
+			return this.selectedAssetIds.size >= 2
+				&& this.selectedEditableAssetIds.length === this.selectedAssetIds.size
+		},
+
+		// Unique stack IDs across selected editable assets (in selection order).
+		selectedEditableStackIds() {
+			const editableIds = this.selectedEditableAssetIds
+			if (editableIds.length === 0) return []
+			const assets = this.allLoadedAssetsMap
+			const seen = new Set()
+			const stackIds = []
+			for (const id of editableIds) {
+				const stack = getAssetStack(assets[id])
+				if (stack && !seen.has(stack.id)) {
+					seen.add(stack.id)
+					stackIds.push(stack.id)
+				}
+			}
+			return stackIds
 		},
 
 		// Flat map of all currently loaded assets (id → asset object) across all caches.

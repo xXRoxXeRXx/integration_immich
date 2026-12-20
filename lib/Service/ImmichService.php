@@ -402,6 +402,10 @@ class ImmichService {
         'memory.read',
         'folder.read',
         'tag.read',
+        'stack.read',
+        'stack.create',
+        'stack.update',
+        'stack.delete',
     ];
 
     public function validateConnection(): array {
@@ -607,6 +611,63 @@ class ImmichService {
 
     public function getAsset(string $id): array {
         return $this->request('GET', '/assets/' . $id);
+    }
+
+    /**
+     * Fetch a single stack and its member assets by stack UUID.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks stack.read
+     */
+    public function getStack(string $id): array {
+        return $this->request('GET', '/stacks/' . $id, ['throw_forbidden' => true]);
+    }
+
+    /**
+     * Create a stack from at least two asset UUIDs. The first asset becomes primary.
+     *
+     * @param list<string> $assetIds
+     * @throws ImmichHttpException with status 403 when the API key lacks stack.create
+     */
+    public function createStack(array $assetIds): array {
+        return $this->request('POST', '/stacks', [
+            'body' => ['assetIds' => array_values($assetIds)],
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Update a stack's primary (cover) asset.
+     * Immich requires PUT /stacks/{id} (not PATCH).
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks stack.update
+     */
+    public function updateStack(string $id, string $primaryAssetId): array {
+        return $this->request('PUT', '/stacks/' . $id, [
+            'body' => ['primaryAssetId' => $primaryAssetId],
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Detach a single asset from a stack without dissolving the remaining stack.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks stack.update
+     */
+    public function removeStackAsset(string $id, string $assetId): array {
+        return $this->request('DELETE', '/stacks/' . $id . '/assets/' . $assetId, [
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Dissolve a stack while keeping all member assets intact.
+     *
+     * @throws ImmichHttpException with status 403 when the API key lacks stack.delete
+     */
+    public function deleteStack(string $id): array {
+        return $this->request('DELETE', '/stacks/' . $id, [
+            'throw_forbidden' => true,
+        ]);
     }
 
     public function getAssetThumbnail(string $id, string $size = 'thumbnail'): array {

@@ -67,6 +67,7 @@ vi.mock('@nextcloud/vue', () => {
 })
 
 import SearchView from '../../src/components/SearchView.vue'
+import { useImmichStore } from '../../src/store/immich.js'
 
 let wrapper
 
@@ -229,5 +230,24 @@ describe('Search view', () => {
 
 		await chip.find('.chip-close').trigger('click')
 		expect(push).toHaveBeenCalledWith({ name: 'search' })
+	})
+
+	it('refreshes search results on stacksGeneration without resetting unsaved input', async () => {
+		await mountView({ query: 'beach' })
+		const store = useImmichStore()
+		store.searchAssets = [{ id: 'a1', isImage: true, stack: ['s1', 2] }]
+		apiMocks.searchSmart.mockClear()
+
+		// User starts typing a new query without submitting
+		await searchField().setValue('mountains')
+		expect(searchField().element.value).toBe('mountains')
+
+		// Stack mutation triggers stacksGeneration
+		store.notifyStacksChanged()
+		await flushPromises()
+
+		// Unsubmitted input is preserved AND search results are re-fetched for the active search
+		expect(searchField().element.value).toBe('mountains')
+		expect(apiMocks.searchSmart).toHaveBeenCalledWith('beach', 1, expect.any(Object))
 	})
 })

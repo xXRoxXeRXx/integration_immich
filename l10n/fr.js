@@ -461,7 +461,27 @@ OC.L10N.register(
     "Load more": "Charger plus",
     "View all": "Tout voir",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich n’a encore reconnu aucune personne, aucun lieu, souvenir ni photo récente.",
-    "Could not load explore data": "Impossible de charger les données d’exploration"
+    "Could not load explore data": "Impossible de charger les données d’exploration",
+    "Stack of {count} items": "Pile de {count} éléments",
+    "Stack items": "Éléments de la pile",
+    "Primary": "Principal",
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Impossible de charger les éléments de la pile car la clé API ne dispose pas de l’autorisation stack.read.",
+    "Stack actions": "Actions de pile",
+    "Set as cover": "Définir comme couverture",
+    "Remove from stack": "Retirer de la pile",
+    "Unstack": "Dépiler",
+    "Are you sure you want to dissolve this stack? All photos and videos will remain in your library as individual items.": "Voulez-vous vraiment dissoudre cette pile ? Toutes les photos et vidéos resteront dans votre bibliothèque en tant qu’éléments individuels.",
+    "Cover photo updated": "Photo de couverture mise à jour",
+    "Error updating stack: {msg}": "Erreur lors de la mise à jour de la pile : {msg}",
+    "Removed from stack": "Retiré de la pile",
+    "Error removing from stack: {msg}": "Erreur lors du retrait de la pile : {msg}",
+    "Stack dissolved": "Pile dissoute",
+    "Error unstacking: {msg}": "Erreur lors du dépilage : {msg}",
+    "Create stack": "Créer une pile",
+    "Stack created": "Pile créée",
+    "Error creating stack: {msg}": "Erreur lors de la création de la pile : {msg}",
+    "{count} stacks dissolved": "{count} piles dissoutes",
+    "Error dissolving stack: {msg}": "Erreur lors de la dissolution de la pile : {msg}"
   },
   "nplurals=2; plural=(n > 1);"
 );

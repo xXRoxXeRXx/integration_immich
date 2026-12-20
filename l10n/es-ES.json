@@ -505,7 +505,27 @@
     "Load more": "Cargar más",
     "View all": "Ver todo",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich aún no ha reconocido personas, lugares, recuerdos ni fotos recientes.",
-    "Could not load explore data": "No se pudieron cargar los datos de exploración"
+    "Could not load explore data": "No se pudieron cargar los datos de exploración",
+    "Stack of {count} items": "Pila de {count} elementos",
+    "Stack items": "Elementos de la pila",
+    "Primary": "Principal",
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "No se pudieron cargar los elementos de la pila porque la clave API no tiene el permiso stack.read.",
+    "Stack actions": "Acciones de pila",
+    "Set as cover": "Establecer como portada",
+    "Remove from stack": "Quitar de la pila",
+    "Unstack": "Desapilar",
+    "Are you sure you want to dissolve this stack? All photos and videos will remain in your library as individual items.": "¿Seguro que desea disolver esta pila? Todas las fotos y vídeos permanecerán en su biblioteca como elementos individuales.",
+    "Cover photo updated": "Foto de portada actualizada",
+    "Error updating stack: {msg}": "Error al actualizar la pila: {msg}",
+    "Removed from stack": "Quitado de la pila",
+    "Error removing from stack: {msg}": "Error al quitar de la pila: {msg}",
+    "Stack dissolved": "Pila disuelta",
+    "Error unstacking: {msg}": "Error al desapilar: {msg}",
+    "Create stack": "Crear pila",
+    "Stack created": "Pila creada",
+    "Error creating stack: {msg}": "Error al crear la pila: {msg}",
+    "{count} stacks dissolved": "{count} pilas disueltas",
+    "Error dissolving stack: {msg}": "Error al disolver la pila: {msg}"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

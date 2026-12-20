@@ -43,12 +43,22 @@
 				<HeartIcon :size="13" />
 			</div>
 
-			<!-- Archive badge — top-right, where archived assets mix with others -->
-			<div v-if="showArchived && asset.visibility === 'archive'"
-				class="photo-grid__archive-badge"
-				role="img"
-				:aria-label="t('integration_immich', 'Archived')">
-				<ArchiveIcon :size="18" />
+			<!-- Top-right badges (archive + stack) -->
+			<div v-if="(showArchived && asset.visibility === 'archive') || getAssetStack(asset)"
+				class="photo-grid__top-right-badges">
+				<div v-if="showArchived && asset.visibility === 'archive'"
+					class="photo-grid__archive-badge"
+					role="img"
+					:aria-label="t('integration_immich', 'Archived')">
+					<ArchiveIcon :size="18" />
+				</div>
+				<div v-if="getAssetStack(asset)"
+					class="photo-grid__stack-badge"
+					role="img"
+					:aria-label="t('integration_immich', 'Stack of {count} items', { count: getAssetStack(asset).count })">
+					<LayersIcon :size="14" />
+					<span>{{ getAssetStack(asset).count }}</span>
+				</div>
 			</div>
 
 			<!-- Checkbox: always rendered when selectable, hint on hover, full in selection-mode -->
@@ -65,12 +75,14 @@
 
 <script setup>
 import { getThumbnailUrl, isLockedAsset } from '../services/api.js'
+import { getAssetStack } from '../services/stacks.js'
 import { useImmichStore } from '../store/immich.js'
 import { getCanonicalLocale, translate as t } from '@nextcloud/l10n'
 import { NcCheckboxRadioSwitch } from '@nextcloud/vue'
 import VideoIcon from 'vue-material-design-icons/Play.vue'
 import HeartIcon from 'vue-material-design-icons/Heart.vue'
 import ArchiveIcon from 'vue-material-design-icons/ArchiveArrowDownOutline.vue'
+import LayersIcon from 'vue-material-design-icons/Layers.vue'
 
 const props = defineProps({
 	assets: {
@@ -316,15 +328,35 @@ function canSelect() {
 	transform: scale(1.15);
 }
 
-/* ---- Archive badge ---- */
-.photo-grid__archive-badge {
+/* ---- Top-right badges (archive + stack) ---- */
+.photo-grid__top-right-badges {
 	position: absolute;
 	top: 8px;
 	right: 8px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	pointer-events: none;
+}
+
+.photo-grid__archive-badge {
 	color: #fff;
 	filter: drop-shadow(0 1px 3px rgba(0,0,0,0.8));
-	pointer-events: none;
 	line-height: 0;
+}
+
+.photo-grid__stack-badge {
+	background: rgba(0,0,0,0.62);
+	backdrop-filter: blur(4px);
+	color: #fff;
+	border-radius: 20px;
+	padding: 3px 7px 3px 6px;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1;
 }
 
 /* ---- Checkbox ---- */
