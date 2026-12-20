@@ -7,6 +7,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 // The views are not needed to resolve routes
 vi.mock('../../src/components/TimelineView.vue', () => ({ default: {} }))
+vi.mock('../../src/components/YearsView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/AlbumsView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/AlbumDetailView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/PeopleView.vue', () => ({ default: {} }))

@@ -4,6 +4,7 @@
  */
 import { createRouter, createWebHashHistory } from 'vue-router'
 import TimelineView from '../components/TimelineView.vue'
+import YearsView from '../components/YearsView.vue'
 import AlbumsView from '../components/AlbumsView.vue'
 import AlbumDetailView from '../components/AlbumDetailView.vue'
 import PeopleView from '../components/PeopleView.vue'
@@ -31,6 +32,7 @@ const LEGACY_PLACE_FIELDS = {
 
 const routes = [
 	{ path: '/', name: 'timeline', component: TimelineView },
+	{ path: '/years', name: 'years', component: YearsView },
 	// The former Photos and Videos pages: the search filters by media type now
 	{ path: '/photos', redirect: { name: 'search', query: { type: 'IMAGE' } } },
 	{ path: '/videos', redirect: { name: 'search', query: { type: 'VIDEO' } } },

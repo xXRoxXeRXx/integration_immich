@@ -481,7 +481,11 @@ OC.L10N.register(
     "Stack created": "Pila creada",
     "Error creating stack: {msg}": "Error al crear la pila: {msg}",
     "{count} stacks dissolved": "{count} pilas disueltas",
-    "Error dissolving stack: {msg}": "Error al disolver la pila: {msg}"
+    "Error dissolving stack: {msg}": "Error al disolver la pila: {msg}",
+    "Browse mode": "Modo de navegación",
+    "Timeline": "Línea temporal",
+    "Years": "Años",
+    "All years": "Todos los años"
   },
   "nplurals=2; plural=(n != 1);"
 );
