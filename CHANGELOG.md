@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Tags** browsing, photo tagging, and tag management in native Nextcloud look & feel with automatic API key capability detection (`tag.*`) and read-only fallback (#267, #268, #269, #270, #271, #272):
+  - **Tags overview** (`/#/tags`) in the navigation sidebar between Folders and Archive with a collapsible hierarchical tag tree, search/filter with automatic ancestor expansion, subtle color dots, and create/edit/delete tag management dialogs (#268, #270)
+  - **Tag detail view** (`/#/tags/:id`) with full tag hierarchy breadcrumbs, clickable direct sub-tag chips, paginated photo grid across Immich v2–v4, **Open in Search** action, and selection support (#269)
+  - **Lightbox tagging** with automatic tag hydration, clickable tag chips with removal in the info panel, and a slide-out hierarchical tag picker with search and inline tag creation (#271)
+  - **Batch tagging** via **Edit tags…** in the multi-select overflow menu (Add/Remove modes, searchable collapsible tree, inline tag creation) and direct **Remove from this tag** in `/#/tags/:id` (#272)
 - **Years** browsing mode in **All media** with a **Timeline | Years** mode toggle in the header, persisted across sessions (redirecting `/` to `/#/years` when Years mode was last active) while keeping the **All media** navigation entry highlighted on all levels (#277, #279, #283):
   - **Years overview** (`/#/years`) grouping cached monthly buckets by year with photo counts newest first, lazy-loaded cover photos, and the Memories strip (#277, #279, #282)
   - **Months overview** (`/#/years/:year`) showing localized month tiles with photo counts newest first, lazy-loaded cover photos, **All years › &lt;year&gt;** breadcrumb navigation, and redirect to `/#/years` for invalid year URLs (#277, #280, #282)

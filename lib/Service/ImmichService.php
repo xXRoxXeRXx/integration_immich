@@ -48,6 +48,18 @@ class ImmichService {
     /** Allowed member roles when sharing an album with another Immich user. */
     public const ALBUM_USER_ROLES = ['viewer', 'editor'];
 
+    /** Strict 6-digit hex color for Immich tags (e.g. #3b82f6). */
+    public const TAG_HEX_COLOR_PATTERN = '/^#[0-9a-fA-F]{6}$/';
+
+    /** Maximum length of a hierarchical tag path (e.g. Travel/2025/Japan). */
+    public const MAX_TAG_PATH_LENGTH = 255;
+
+    /** Maximum length of a single tag segment name. */
+    public const MAX_TAG_NAME_LENGTH = 100;
+
+    /** Maximum number of tag paths in a single upsert request. */
+    public const MAX_UPSERT_TAGS = 100;
+
     /** TTL (seconds) for caching Immich's externalDomain per server URL. */
     private const EXTERNAL_DOMAIN_CACHE_TTL = 300;
 
@@ -80,6 +92,8 @@ class ImmichService {
 
     /** TTL (seconds) for caching /view/folder/unique-paths per user. */
     private const UNIQUE_PATHS_CACHE_TTL = 300;
+    /** TTL (seconds) for caching per-user tag write capabilities. */
+    private const TAG_CAPABILITIES_CACHE_TTL = 300;
 
     public function __construct(
         private IClientService $clientService,
@@ -1753,6 +1767,360 @@ class ImmichService {
             }
         }
         return $tags;
+    }
+
+    /**
+     * Normalize and validate a hierarchical tag path (e.g. "Travel/2025/Japan").
+     * Returns null if empty, too long, contains control characters, or has empty segments.
+     */
+    public static function normalizeTagPath(string $raw): ?string {
+        $trimmed = trim($raw);
+        if ($trimmed === '' || mb_strlen($trimmed) > self::MAX_TAG_PATH_LENGTH) {
+            return null;
+        }
+        if (preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
+            return null;
+        }
+        $segments = explode('/', $trimmed);
+        $cleanSegments = [];
+        foreach ($segments as $segment) {
+            $clean = trim($segment);
+            if ($clean === '' || mb_strlen($clean) > self::MAX_TAG_NAME_LENGTH) {
+                return null;
+            }
+            $cleanSegments[] = $clean;
+        }
+        $normalized = implode('/', $cleanSegments);
+        if (mb_strlen($normalized) > self::MAX_TAG_PATH_LENGTH) {
+            return null;
+        }
+        return $normalized;
+    }
+
+    /**
+     * Validate a tag color: null/empty clears color; otherwise must be a 6-digit hex color (#rrggbb).
+     *
+     * @return array{valid: bool, value: ?string}
+     */
+    public static function normalizeTagColor(mixed $raw): array {
+        if ($raw === null) {
+            return ['valid' => true, 'value' => null];
+        }
+        if (!is_string($raw)) {
+            return ['valid' => false, 'value' => null];
+        }
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return ['valid' => true, 'value' => null];
+        }
+        if (preg_match(self::TAG_HEX_COLOR_PATTERN, $trimmed) !== 1) {
+            return ['valid' => false, 'value' => null];
+        }
+        return ['valid' => true, 'value' => strtolower($trimmed)];
+    }
+
+    /**
+     * @return ?array{id: string, name: string, value: string, color: ?string, parentId: ?string}
+     */
+    private static function normalizeTag(mixed $tag): ?array {
+        if (!is_array($tag) || !is_string($tag['id'] ?? null) || !preg_match(self::UUID_PATTERN, $tag['id'])) {
+            return null;
+        }
+        $value = (string)($tag['value'] ?? $tag['name'] ?? '');
+        $rawName = $tag['name'] ?? null;
+        if (is_string($rawName) && $rawName !== '') {
+            $name = $rawName;
+        } else {
+            $parts = explode('/', $value);
+            $name = (string)end($parts);
+        }
+        $rawColor = $tag['color'] ?? null;
+        $color = is_string($rawColor) && trim($rawColor) !== '' ? trim($rawColor) : null;
+        $rawParentId = $tag['parentId'] ?? null;
+        $parentId = is_string($rawParentId) && preg_match(self::UUID_PATTERN, $rawParentId) ? $rawParentId : null;
+        return [
+            'id' => $tag['id'],
+            'name' => $name,
+            'value' => $value,
+            'color' => $color,
+            'parentId' => $parentId,
+        ];
+    }
+
+    /**
+     * Full metadata for all user-owned tags, throwing on 403 when tag.read is missing.
+     *
+     * @return list<array{id: string, name: string, value: string, color: ?string, parentId: ?string}>
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.read
+     */
+    public function listTags(): array {
+        $tags = [];
+        foreach ($this->request('GET', '/tags', ['throw_forbidden' => true]) as $tag) {
+            $normalized = self::normalizeTag($tag);
+            if ($normalized !== null) {
+                $tags[] = $normalized;
+            }
+        }
+        return $tags;
+    }
+
+    /**
+     * Upsert one or more tags by hierarchical path (PUT /tags).
+     * Immich automatically creates any missing intermediate parent tags.
+     *
+     * @param list<string> $paths
+     * @return list<array{id: string, name: string, value: string, color: ?string, parentId: ?string}>
+     * @throws \InvalidArgumentException on invalid/empty paths
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.create
+     */
+    public function upsertTags(array $paths): array {
+        if ($paths === [] || count($paths) > self::MAX_UPSERT_TAGS) {
+            throw new \InvalidArgumentException('Invalid tags list');
+        }
+        $validated = [];
+        $seen = [];
+        foreach ($paths as $rawPath) {
+            if (!is_string($rawPath)) {
+                throw new \InvalidArgumentException('Each tag path must be a string');
+            }
+            $normalized = self::normalizeTagPath($rawPath);
+            if ($normalized === null) {
+                throw new \InvalidArgumentException('Invalid tag path');
+            }
+            if (!isset($seen[$normalized])) {
+                $seen[$normalized] = true;
+                $validated[] = $normalized;
+            }
+        }
+
+        $result = $this->request('PUT', '/tags', [
+            'body' => ['tags' => $validated],
+            'throw_forbidden' => true,
+        ]);
+
+        $tags = [];
+        foreach ($result as $tag) {
+            $normalized = self::normalizeTag($tag);
+            if ($normalized !== null) {
+                $tags[] = $normalized;
+            }
+        }
+        return $tags;
+    }
+
+    /**
+     * Update a tag's color (PUT /tags/{id}).
+     * Immich's TagUpdateDto only accepts `color` (hex string or null); renaming is not supported.
+     *
+     * @param array<string, mixed> $data Allowed keys: color
+     * @return array{id: string, name: string, value: string, color: ?string, parentId: ?string}
+     * @throws \InvalidArgumentException on invalid input
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.update
+     */
+    public function updateTag(string $id, array $data): array {
+        if (!preg_match(self::UUID_PATTERN, $id)) {
+            throw new \InvalidArgumentException('Invalid tag ID format');
+        }
+
+        $allowedKeys = ['color'];
+        foreach (array_keys($data) as $key) {
+            if (!in_array($key, $allowedKeys, true)) {
+                throw new \InvalidArgumentException('Unknown tag update field');
+            }
+        }
+
+        if (!array_key_exists('color', $data)) {
+            throw new \InvalidArgumentException('Tag color must be provided');
+        }
+
+        $colorResult = self::normalizeTagColor($data['color']);
+        if (!$colorResult['valid']) {
+            throw new \InvalidArgumentException('Invalid tag color');
+        }
+
+        $payload = ['color' => $colorResult['value']];
+
+        $result = $this->request('PUT', '/tags/' . $id, [
+            'body' => $payload,
+            'throw_forbidden' => true,
+        ]);
+
+        $normalized = self::normalizeTag($result);
+        if ($normalized !== null) {
+            return $normalized;
+        }
+        return [
+            'id' => $id,
+            'name' => '',
+            'value' => '',
+            'color' => $payload['color'],
+            'parentId' => null,
+        ];
+    }
+
+    /**
+     * Delete a tag (and any descendant sub-tags in Immich) without deleting photos (DELETE /tags/{id}).
+     *
+     * @throws \InvalidArgumentException on invalid UUID
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.delete
+     */
+    public function deleteTag(string $id): void {
+        if (!preg_match(self::UUID_PATTERN, $id)) {
+            throw new \InvalidArgumentException('Invalid tag ID format');
+        }
+        $this->request('DELETE', '/tags/' . $id, [
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Validate and deduplicate a non-empty list of UUIDs up to $maxCount.
+     *
+     * @param array<mixed> $ids
+     * @return list<string>
+     * @throws \InvalidArgumentException
+     */
+    private static function validateUuidList(array $ids, int $maxCount, string $label): array {
+        if ($ids === [] || count($ids) > $maxCount) {
+            throw new \InvalidArgumentException('Invalid ' . $label . ' list');
+        }
+        $validated = [];
+        $seen = [];
+        foreach ($ids as $id) {
+            if (!is_string($id) || !preg_match(self::UUID_PATTERN, $id)) {
+                throw new \InvalidArgumentException('Invalid ' . $label . ' ID format');
+            }
+            if (!isset($seen[$id])) {
+                $seen[$id] = true;
+                $validated[] = $id;
+            }
+        }
+        return $validated;
+    }
+
+    /**
+     * Assign one or more tags to one or more assets (PUT /tags/assets).
+     *
+     * @param list<string> $tagIds
+     * @param list<string> $assetIds
+     * @return array<mixed>
+     * @throws \InvalidArgumentException on invalid UUIDs or batch limits
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.asset
+     */
+    public function tagAssets(array $tagIds, array $assetIds): array {
+        $validatedTagIds = self::validateUuidList($tagIds, self::MAX_BATCH_ASSETS, 'tagIds');
+        $validatedAssetIds = self::validateUuidList($assetIds, self::MAX_BATCH_ASSETS, 'assetIds');
+
+        return $this->request('PUT', '/tags/assets', [
+            'body' => [
+                'tagIds' => $validatedTagIds,
+                'assetIds' => $validatedAssetIds,
+            ],
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Remove one or more assets from a tag (DELETE /tags/{id}/assets).
+     *
+     * @param list<string> $assetIds
+     * @return array<mixed>
+     * @throws \InvalidArgumentException on invalid UUIDs or batch limits
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.asset
+     */
+    public function untagAssets(string $tagId, array $assetIds): array {
+        if (!preg_match(self::UUID_PATTERN, $tagId)) {
+            throw new \InvalidArgumentException('Invalid tag ID format');
+        }
+        $validatedAssetIds = self::validateUuidList($assetIds, self::MAX_BATCH_ASSETS, 'assetIds');
+
+        return $this->request('DELETE', '/tags/' . $tagId . '/assets', [
+            'body' => [
+                'ids' => $validatedAssetIds,
+            ],
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Detect per-user tag write capabilities.
+     * Account sessions have full user permissions. API keys are inspected via
+     * GET /api-keys/me (`permissions` array); wildcard `all` grants everything,
+     * and missing/invalid responses fail closed. Cached per user, server URL, and credential.
+     *
+     * @return array{canCreate: bool, canUpdate: bool, canDelete: bool, canTagAssets: bool}
+     */
+    public function getTagCapabilities(): array {
+        $cache = $this->cacheFactory->createLocal(Application::APP_ID);
+        $isAccount = $this->usesAccount();
+        $authFingerprint = $isAccount ? 'account' : hash('sha256', $this->getApiKey());
+        $cacheKey = 'tag_capabilities_' . $this->getUserId() . '_' . md5($this->getServerUrl()) . '_' . substr($authFingerprint, 0, 16);
+        $cached = $cache->get($cacheKey);
+        if (is_array($cached)
+            && isset($cached['canCreate'], $cached['canUpdate'], $cached['canDelete'], $cached['canTagAssets'])
+        ) {
+            return [
+                'canCreate' => (bool)$cached['canCreate'],
+                'canUpdate' => (bool)$cached['canUpdate'],
+                'canDelete' => (bool)$cached['canDelete'],
+                'canTagAssets' => (bool)$cached['canTagAssets'],
+            ];
+        }
+
+        if ($isAccount) {
+            $capabilities = [
+                'canCreate' => true,
+                'canUpdate' => true,
+                'canDelete' => true,
+                'canTagAssets' => true,
+            ];
+            $cache->set($cacheKey, $capabilities, self::TAG_CAPABILITIES_CACHE_TTL);
+            return $capabilities;
+        }
+
+        try {
+            $keyInfo = $this->request('GET', '/api-keys/me', ['throw_forbidden' => true]);
+        } catch (\Exception $e) {
+            $this->logger->warning('Immich tag capability detection failed: ' . $e->getMessage(), [
+                'app' => Application::APP_ID,
+            ]);
+            return [
+                'canCreate' => false,
+                'canUpdate' => false,
+                'canDelete' => false,
+                'canTagAssets' => false,
+            ];
+        }
+
+        $granted = $keyInfo['permissions'] ?? null;
+        if (!is_array($granted)) {
+            return [
+                'canCreate' => false,
+                'canUpdate' => false,
+                'canDelete' => false,
+                'canTagAssets' => false,
+            ];
+        }
+
+        if (in_array('all', $granted, true)) {
+            $capabilities = [
+                'canCreate' => true,
+                'canUpdate' => true,
+                'canDelete' => true,
+                'canTagAssets' => true,
+            ];
+        } else {
+            $grantedSet = array_flip(array_filter($granted, 'is_string'));
+            $capabilities = [
+                'canCreate' => isset($grantedSet['tag.create']),
+                'canUpdate' => isset($grantedSet['tag.update']),
+                'canDelete' => isset($grantedSet['tag.delete']),
+                'canTagAssets' => isset($grantedSet['tag.asset']),
+            ];
+        }
+
+        $cache->set($cacheKey, $capabilities, self::TAG_CAPABILITIES_CACHE_TTL);
+        return $capabilities;
     }
 
     /** Requests at most when collecting the folders of all photos (1000 photos each). */

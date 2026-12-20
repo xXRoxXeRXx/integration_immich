@@ -11,6 +11,10 @@ const apiMocks = vi.hoisted(() => ({
 	getSearchFolders: vi.fn(),
 	getSearchPlaces: vi.fn(),
 	getSearchTags: vi.fn(),
+	getTags: vi.fn(),
+	upsertTags: vi.fn(),
+	updateTag: vi.fn(),
+	deleteTag: vi.fn(),
 	getThumbnailUrl: id => `/thumb/${id}`,
 	searchFacets: vi.fn(),
 	searchSmart: vi.fn(),
@@ -57,7 +61,10 @@ vi.mock('@nextcloud/vue', () => {
 		NcLoadingIcon: Stub,
 		// Popovers show their content right away, so it can be found.
 		NcPopover: { template: '<div class="popover"><slot name="trigger" /><slot /></div>' },
-		NcSelect: Stub,
+		NcSelect: {
+			props: ['options', 'inputLabel'],
+			template: '<div class="nc-select" :data-label="inputLabel"><div v-for="opt in (options || [])" :key="opt.id" class="nc-select-option"><slot name="option" v-bind="opt" /></div></div>',
+		},
 		NcTextField: {
 			props: ['modelValue', 'label'],
 			emits: ['update:modelValue'],
@@ -68,6 +75,7 @@ vi.mock('@nextcloud/vue', () => {
 
 import SearchView from '../../src/components/SearchView.vue'
 import { useImmichStore } from '../../src/store/immich.js'
+import { useTagsStore } from '../../src/store/tags.js'
 
 let wrapper
 
@@ -86,6 +94,7 @@ beforeEach(() => {
 	apiMocks.getPeople.mockResolvedValue({ data: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }] })
 	apiMocks.getAlbums.mockResolvedValue({ data: [{ id: 'album-1', albumName: 'Holidays' }] })
 	apiMocks.getSearchTags.mockResolvedValue({ data: [] })
+	apiMocks.getTags.mockResolvedValue({ data: { tags: [], capabilities: {} } })
 	apiMocks.getSearchFolders.mockResolvedValue({ data: { folders: [] } })
 	apiMocks.searchFacets.mockResolvedValue({ data: {} })
 	apiMocks.searchSmart.mockResolvedValue({ data: { items: [], nextPage: null } })
@@ -249,5 +258,95 @@ describe('Search view', () => {
 		// Unsubmitted input is preserved AND search results are re-fetched for the active search
 		expect(searchField().element.value).toBe('mountains')
 		expect(apiMocks.searchSmart).toHaveBeenCalledWith('beach', 1, expect.any(Object))
+	})
+
+	it('loads tags from the shared tag store and renders tag color dots in the tag filter', async () => {
+		apiMocks.getTags.mockResolvedValue({
+			data: {
+				tags: [
+					{ id: 't-travel', name: 'Travel', value: 'Travel', color: '#3b82f6', parentId: null },
+					{ id: 't-family', name: 'Family', value: 'Family', color: null, parentId: null },
+				],
+				capabilities: { canCreate: true, canUpdate: true, canDelete: true, canTagAssets: true },
+			},
+		})
+
+		await mountView()
+
+		expect(apiMocks.getTags).toHaveBeenCalledTimes(1)
+		expect(apiMocks.getSearchTags).not.toHaveBeenCalled()
+
+		const tagSelect = wrapper.find('.nc-select[data-label="Tag"]')
+		expect(tagSelect.exists()).toBe(true)
+
+		const dots = tagSelect.findAll('.search-view__tag-dot')
+		expect(dots).toHaveLength(2)
+		// Alphabetical order: Family (neutral), Travel (#3b82f6)
+		expect(dots[0].classes()).toContain('search-view__tag-dot--neutral')
+		expect(dots[1].classes()).not.toContain('search-view__tag-dot--neutral')
+		expect(dots[1].attributes('style')).toContain('background-color')
+	})
+
+	it('updates Search tag filter options and color dots immediately after store mutations', async () => {
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: [
+					{ id: 't-travel', name: 'Travel', value: 'Travel', color: null, parentId: null },
+				],
+				capabilities: { canCreate: true, canUpdate: true, canDelete: true, canTagAssets: true },
+			},
+		})
+
+		await mountView()
+		const tagsStore = useTagsStore()
+
+		// Create a new tag -> appears immediately in Search tag filter
+		apiMocks.upsertTags.mockResolvedValueOnce({ data: { tags: [] } })
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: [
+					{ id: 't-travel', name: 'Travel', value: 'Travel', color: null, parentId: null },
+					{ id: 't-japan', name: 'Japan', value: 'Travel/Japan', color: '#ef4444', parentId: 't-travel' },
+				],
+				capabilities: { canCreate: true, canUpdate: true, canDelete: true, canTagAssets: true },
+			},
+		})
+		await tagsStore.createTag('Travel/Japan')
+		await flushPromises()
+
+		let options = wrapper.find('.nc-select[data-label="Tag"]').findAll('.nc-select-option')
+		expect(options.map(o => o.text())).toEqual(['Travel', 'Travel/Japan'])
+		expect(options[1].find('.search-view__tag-dot').attributes('style')).toContain('background-color')
+
+		// Update Travel color & name -> updates immediately in Search
+		apiMocks.updateTag.mockResolvedValueOnce({ data: {} })
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: [
+					{ id: 't-travel', name: 'Trips', value: 'Trips', color: '#10b981', parentId: null },
+					{ id: 't-japan', name: 'Japan', value: 'Trips/Japan', color: '#ef4444', parentId: 't-travel' },
+				],
+				capabilities: { canCreate: true, canUpdate: true, canDelete: true, canTagAssets: true },
+			},
+		})
+		await tagsStore.updateTag('t-travel', { name: 'Trips', color: '#10b981' })
+		await flushPromises()
+
+		options = wrapper.find('.nc-select[data-label="Tag"]').findAll('.nc-select-option')
+		expect(options.map(o => o.text())).toEqual(['Trips', 'Trips/Japan'])
+		expect(options[0].find('.search-view__tag-dot').classes()).not.toContain('search-view__tag-dot--neutral')
+
+		// Delete Trips -> disappears immediately from Search
+		apiMocks.deleteTag.mockResolvedValueOnce({ data: { deleted: true, id: 't-travel' } })
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: [],
+				capabilities: { canCreate: true, canUpdate: true, canDelete: true, canTagAssets: true },
+			},
+		})
+		await tagsStore.deleteTag('t-travel')
+		await flushPromises()
+
+		expect(wrapper.find('.nc-select[data-label="Tag"]').exists()).toBe(false)
 	})
 })

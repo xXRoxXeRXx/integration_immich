@@ -37,6 +37,23 @@ const withIsImage = asset => (asset && typeof asset.isImage !== 'boolean' && ass
 	? { ...asset, isImage: asset.type !== 'VIDEO' }
 	: asset
 
+function forEachAssetCacheList(state, callback) {
+	for (const key of Object.keys(state.timelineAssets)) callback(state.timelineAssets[key])
+	for (const key of Object.keys(state.favoriteAssets)) callback(state.favoriteAssets[key])
+	for (const cache of Object.values(state.visibilityAssets)) {
+		for (const key of Object.keys(cache)) callback(cache[key])
+	}
+	for (const key of Object.keys(state.personBucketAssets)) callback(state.personBucketAssets[key])
+	for (const key of Object.keys(state.albumBucketAssets)) callback(state.albumBucketAssets[key])
+	if (state.currentAlbum?.assets) callback(state.currentAlbum.assets)
+	state.memories.forEach(memory => callback(memory.assets))
+	callback(state.searchAssets)
+	callback(state.recentlyAddedAssets)
+	callback(state.tagAssets)
+	callback(state.folderAssets)
+	callback(state.lightbox.assets)
+}
+
 export const useImmichStore = defineStore('immich', {
 	state: () => ({
 		// Timeline
@@ -108,6 +125,15 @@ export const useImmichStore = defineStore('immich', {
 		recentlyAddedRequestGeneration: 0,
 		recentlyAddedError: null,
 		recentlyAddedMoreError: null,
+		// Tag detail — paginated metadata search for a tag (includes sub-tag media)
+		currentTagId: null,
+		tagAssets: [],
+		tagNextPage: null,
+		tagLoading: false,
+		tagLoadingMore: false,
+		tagRequestGeneration: 0,
+		tagError: null,
+		tagMoreError: null,
 		// Folders
 		currentFolderPath: '/',
 		folderBasePath: '/',
@@ -774,6 +800,57 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
+		// ---- Tag detail ----
+
+		async fetchTagAssets(tagId) {
+			const generation = ++this.tagRequestGeneration
+			this.currentTagId = tagId || null
+			this.tagAssets = []
+			this.tagNextPage = null
+			this.tagLoading = true
+			this.tagLoadingMore = false
+			this.tagError = null
+			this.tagMoreError = null
+			if (!tagId) {
+				this.tagLoading = false
+				return
+			}
+			try {
+				const response = await searchSmart('', 1, { tagId })
+				if (generation !== this.tagRequestGeneration) return
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				this.tagAssets = items
+				this.tagNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.tagRequestGeneration) return
+				this.tagAssets = []
+				this.tagError = e.response?.data?.error || e.message
+			} finally {
+				if (generation === this.tagRequestGeneration) this.tagLoading = false
+			}
+		},
+
+		async fetchMoreTagAssets() {
+			if (!this.currentTagId || !this.tagNextPage || this.tagLoadingMore) return
+			const generation = this.tagRequestGeneration
+			const tagId = this.currentTagId
+			this.tagLoadingMore = true
+			this.tagMoreError = null
+			try {
+				const response = await searchSmart('', this.tagNextPage, { tagId })
+				if (generation !== this.tagRequestGeneration) return
+				const known = new Set(this.tagAssets.map(a => a.id))
+				const items = Array.isArray(response.data?.items) ? response.data.items.map(withIsImage) : []
+				this.tagAssets = this.tagAssets.concat(items.filter(a => !known.has(a.id)))
+				this.tagNextPage = response.data?.nextPage ?? null
+			} catch (e) {
+				if (generation !== this.tagRequestGeneration) return
+				this.tagMoreError = e.response?.data?.error || e.message
+			} finally {
+				if (generation === this.tagRequestGeneration) this.tagLoadingMore = false
+			}
+		},
+
 		// ---- Folders ----
 
 		async fetchFolderContent(path = '/') {
@@ -919,6 +996,9 @@ export const useImmichStore = defineStore('immich', {
 			// Remove from recently added
 			this.recentlyAddedAssets = this.recentlyAddedAssets.filter(a => a.id !== assetId)
 
+			// Remove from tag detail
+			this.tagAssets = this.tagAssets.filter(a => a.id !== assetId)
+
 			// Remove from open folder files
 			this.folderAssets = this.folderAssets.filter(a => a.id !== assetId)
 
@@ -1017,6 +1097,7 @@ export const useImmichStore = defineStore('immich', {
 			const idSet = new Set(ids)
 
 			const patchList = (list) => {
+				if (!Array.isArray(list)) return
 				for (let i = 0; i < list.length; i++) {
 					if (idSet.has(list[i].id)) {
 						list[i] = { ...list[i], isFavorite }
@@ -1024,42 +1105,62 @@ export const useImmichStore = defineStore('immich', {
 				}
 			}
 
-			// Timeline
-			for (const key of Object.keys(this.timelineAssets)) {
-				patchList(this.timelineAssets[key])
-			}
-			// Favorites
-			for (const key of Object.keys(this.favoriteAssets)) {
-				patchList(this.favoriteAssets[key])
-			}
-			// Archive
-			for (const cache of Object.values(this.visibilityAssets)) {
-				for (const key of Object.keys(cache)) {
-					patchList(cache[key])
+			forEachAssetCacheList(this, patchList)
+		},
+
+		removeAssetsFromTagView(tagId, assetIds) {
+			if (!tagId || this.currentTagId !== tagId || !Array.isArray(assetIds) || assetIds.length === 0) return
+			const idSet = new Set(assetIds)
+			this.tagAssets = this.tagAssets.filter(asset => !idSet.has(asset.id))
+		},
+
+		// Update hydrated asset.tags arrays in-place across loaded caches; leave
+		// unhydrated assets (tags === undefined) untouched so LightboxView still
+		// fetches their full tag list on demand.
+		patchAssetsTags(assetIds, tagsOrTagIds, mode = 'add') {
+			if (!Array.isArray(assetIds) || assetIds.length === 0) return
+			if (!Array.isArray(tagsOrTagIds) || tagsOrTagIds.length === 0) return
+			const assetIdSet = new Set(assetIds)
+			const removeIdSet = mode === 'remove'
+				? new Set(tagsOrTagIds.map(t => typeof t === 'string' ? t : t?.id).filter(Boolean))
+				: null
+			const tagsToAdd = mode === 'add'
+				? tagsOrTagIds
+					.filter(t => t && typeof t.id === 'string' && t.id)
+					.map(t => ({
+						id: t.id,
+						name: t.name || t.value || '',
+						value: t.value || t.name || '',
+						color: t.color || null,
+						parentId: t.parentId || null,
+					}))
+				: null
+
+			const patchList = (list) => {
+				if (!Array.isArray(list)) return
+				for (let i = 0; i < list.length; i++) {
+					const asset = list[i]
+					if (!asset || !assetIdSet.has(asset.id) || !Array.isArray(asset.tags)) continue
+					if (mode === 'remove') {
+						list[i] = {
+							...asset,
+							tags: asset.tags.filter(t => !removeIdSet.has(t.id)),
+						}
+					} else if (tagsToAdd.length > 0) {
+						const existingIds = new Set(asset.tags.map(t => t.id))
+						const merged = [...asset.tags]
+						for (const tag of tagsToAdd) {
+							if (!existingIds.has(tag.id)) {
+								existingIds.add(tag.id)
+								merged.push(tag)
+							}
+						}
+						list[i] = { ...asset, tags: merged }
+					}
 				}
 			}
-			// Person detail
-			for (const key of Object.keys(this.personBucketAssets)) {
-				patchList(this.personBucketAssets[key])
-			}
-			// Album bucket detail
-			for (const key of Object.keys(this.albumBucketAssets)) {
-				patchList(this.albumBucketAssets[key])
-			}
-			// Album flat assets (used by AssetPicker)
-			if (this.currentAlbum?.assets) {
-				patchList(this.currentAlbum.assets)
-			}
-			// Memories
-			this.memories.forEach(memory => patchList(memory.assets))
-			// Search results
-			patchList(this.searchAssets)
-			// Recently added
-			patchList(this.recentlyAddedAssets)
-			// Open folder files
-			patchList(this.folderAssets)
-			// Lightbox assets
-			patchList(this.lightbox.assets)
+
+			forEachAssetCacheList(this, patchList)
 		},
 	},
 
@@ -1164,6 +1265,8 @@ export const useImmichStore = defineStore('immich', {
 			for (const a of state.searchAssets) map[a.id] = a
 			// Recently added
 			for (const a of state.recentlyAddedAssets) map[a.id] = a
+			// Tag detail
+			for (const a of state.tagAssets) map[a.id] = a
 			// Open folder files
 			for (const a of state.folderAssets) map[a.id] = a
 			// Partner buckets may omit ownerId; retain their known ownership even

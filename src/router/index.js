@@ -19,6 +19,8 @@ import PlacesView from '../components/PlacesView.vue'
 import RecentlyAddedView from '../components/RecentlyAddedView.vue'
 import SearchView from '../components/SearchView.vue'
 import FoldersView from '../components/FoldersView.vue'
+import TagsView from '../components/TagsView.vue'
+import TagDetailView from '../components/TagDetailView.vue'
 import PartnersView from '../components/PartnersView.vue'
 import LockedFolderView from '../components/LockedFolderView.vue'
 import MemoriesView from '../components/MemoriesView.vue'
@@ -108,6 +110,8 @@ const routes = [
 		},
 	},
 	{ path: '/folders', name: 'folders', component: FoldersView },
+	{ path: '/tags', name: 'tags', component: TagsView },
+	{ path: '/tags/:id', name: 'tag-detail', component: TagDetailView, props: true },
 	{ path: '/partners', name: 'partners', component: PartnersView },
 	{ path: '/shared-links', name: 'shared-links', component: SharedLinksView },
 	{ path: '/trash', name: 'trash', component: TrashView },

@@ -122,6 +122,23 @@
 										</template>
 										{{ t('integration_immich', 'Add to album') }}
 									</NcActionButton>
+									<NcActionButton v-if="canRemoveFromCurrentTag"
+										type="error"
+										:disabled="removingFromCurrentTag"
+										@click="removeFromCurrentTag">
+										<template #icon>
+											<TagRemoveOutlineIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Remove from this tag') }}
+									</NcActionButton>
+									<NcActionButton v-if="canEditTagsOnSelection"
+										:disabled="removingFromCurrentTag"
+										@click="openBatchTagDialog">
+										<template #icon>
+											<TagMultipleOutlineIcon :size="20" />
+										</template>
+										{{ t('integration_immich', 'Edit tags…') }}
+									</NcActionButton>
 									<NcActionButton v-if="!isLockedView"
 										:disabled="!store.canCreateStackFromSelection || stacking"
 										@click="createStackFromSelection">
@@ -265,6 +282,12 @@
 		type="INDIVIDUAL"
 		:asset-ids="shareSelectionAssetIds"
 		@close="showShareSelection = false" />
+
+	<BatchTagDialog v-if="showBatchTagDialog"
+		:asset-ids="batchTagAssetIds"
+		:current-tag-id="isTagDetailView ? (String(route.params.id || '') || null) : null"
+		@applied="onBatchTagsApplied"
+		@close="showBatchTagDialog = false" />
 </template>
 
 <script setup>
@@ -275,13 +298,15 @@ import { translate as t } from '@nextcloud/l10n'
 import { loadState } from '@nextcloud/initial-state'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
+import { useTagsStore } from './store/tags.js'
 import { canShowSelectButton, isCurrentViewFullySelected, resolveCurrentViewSelection } from './services/viewSelection.js'
-import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility, createStack, deleteStack } from './services/api.js'
+import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility, createStack, deleteStack, untagAssets } from './services/api.js'
 import { DOWNLOAD_MAX_ASSETS, FAVORITE_CONCURRENCY, BULK_MUTATION_CHUNK_SIZE, SELECT_ALL_BUCKET_CONCURRENCY, chunkIds, runWithConcurrency } from './services/bulkGuardrails.js'
 import Navigation from './components/Navigation.vue'
 import SetupView from './components/SetupView.vue'
 import LightboxView from './components/LightboxView.vue'
 import BatchProgressOverlay from './components/BatchProgressOverlay.vue'
+import BatchTagDialog from './components/BatchTagDialog.vue'
 import SharedLinkDialog from './components/SharedLinkDialog.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 import CheckboxMultipleBlankOutlineIcon from 'vue-material-design-icons/CheckboxMultipleBlankOutline.vue'
@@ -300,8 +325,11 @@ import LockOpenIcon from 'vue-material-design-icons/LockOpenVariantOutline.vue'
 import ShareVariantOutlineIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 import LayersPlusIcon from 'vue-material-design-icons/LayersPlus.vue'
 import LayersOffOutlineIcon from 'vue-material-design-icons/LayersOffOutline.vue'
+import TagMultipleOutlineIcon from 'vue-material-design-icons/TagMultipleOutline.vue'
+import TagRemoveOutlineIcon from 'vue-material-design-icons/TagRemoveOutline.vue'
 
 const store = useImmichStore()
+const tagsStore = useTagsStore()
 const route = useRoute()
 const saving = ref(false)
 const loadingBuckets = ref(false)
@@ -318,6 +346,7 @@ function onBeforeUnload(event) {
 const downloading = ref(false)
 const addingToAlbum = ref(false)
 const removingFromAlbum = ref(false)
+const removingFromCurrentTag = ref(false)
 const togglingFavorite = ref(false)
 const stacking = ref(false)
 const deleting = ref(false)
@@ -334,11 +363,23 @@ const albums = ref([])
 const loadingAlbums = ref(false)
 const showShareSelection = ref(false)
 const shareSelectionAssetIds = ref([])
+const showBatchTagDialog = ref(false)
+const batchTagAssetIds = ref([])
 
 function openShareSelectionDialog() {
 	if (!store.selectedAssetsCanEdit || isTrashView.value || isLockedView.value) return
 	shareSelectionAssetIds.value = [...store.selectedAssetIds]
 	showShareSelection.value = true
+}
+
+function openBatchTagDialog() {
+	if (!canEditTagsOnSelection.value) return
+	batchTagAssetIds.value = [...store.selectedAssetIds]
+	showBatchTagDialog.value = true
+}
+
+function onBatchTagsApplied() {
+	store.clearSelection()
 }
 
 const downloadLimitExceeded = computed(() => store.selectedAssetIds.size > DOWNLOAD_MAX_ASSETS)
@@ -361,11 +402,25 @@ const selectedAllFavorited = computed(() => {
 
 // True when we are inside an album detail view → album button becomes "remove"
 const isAlbumDetailView = computed(() => route.name === 'album-detail')
+const isTagDetailView = computed(() => route.name === 'tag-detail')
 // Archived assets are in the archive, and among others in albums → archive button becomes "unarchive"
 const selectedAllArchived = computed(() => route.name === 'archive' || store.selectedAllArchived)
 // The Locked Folder's assets go through its unlocked session; they have no albums or favorites.
 const isLockedView = computed(() => route.name === 'locked')
 const isTrashView = computed(() => route.name === 'trash')
+
+const canEditTagsOnSelection = computed(() => (
+	!isTrashView.value
+	&& !isLockedView.value
+	&& tagsStore.capabilities.canTagAssets
+	&& store.selectedAssetsCanEdit
+	&& store.selectedEditableAssetIds.length === store.selectedAssetIds.size
+))
+const canRemoveFromCurrentTag = computed(() => (
+	isTagDetailView.value
+	&& Boolean(route.params.id)
+	&& canEditTagsOnSelection.value
+))
 
 // Role of the current user in the currently open album (for album-detail view).
 // v2: owner is identified via ownerId / owner.id (never in albumUsers).
@@ -408,6 +463,8 @@ const pageTitles = {
 	'recently-added': t('integration_immich', 'Recently added'),
 	'search': t('integration_immich', 'Search'),
 	'folders': t('integration_immich', 'Folders'),
+	'tags': t('integration_immich', 'Tags'),
+	'tag-detail': t('integration_immich', 'Tags'),
 }
 
 const pageTitle = computed(() => pageTitles[route.name] ?? 'Immich')
@@ -531,16 +588,19 @@ watch(() => route.fullPath, () => {
 	}
 })
 
-watch(() => store.isSelectionMode, (active) => {
-	if (!active) {
-		fullyLoadedViewAssetIds.value = null
-	}
-})
-
 // Fetch the current Immich user once on startup so album ownership checks work
 const userConfig = loadState('integration_immich', 'user-config', {})
 // Unknown (no initial state): the views load, and tell what is wrong themselves.
 const configured = userConfig.configured !== false
+
+watch(() => store.isSelectionMode, (active) => {
+	if (!active) {
+		fullyLoadedViewAssetIds.value = null
+		showBatchTagDialog.value = false
+	} else if (configured && !tagsStore.loaded && !tagsStore.loading) {
+		tagsStore.fetchTags()
+	}
+}, { immediate: true })
 
 // Signed in from the setup screen: the page starts again with the person's library.
 function onConnected() {
@@ -805,6 +865,63 @@ async function removeFromCurrentAlbum() {
 		showError(t('integration_immich', 'Error removing: {msg}', { msg: e.message }))
 	} finally {
 		removingFromAlbum.value = false
+	}
+}
+
+async function removeFromCurrentTag() {
+	if (!canRemoveFromCurrentTag.value || removingFromCurrentTag.value) return
+	const tagId = String(route.params.id || '')
+	if (!tagId) return
+	removingFromCurrentTag.value = true
+	let succeeded = 0
+	let failed = 0
+	try {
+		const assetIds = [...store.selectedAssetIds]
+		for (const chunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
+			const response = await untagAssets(tagId, chunk)
+			const results = Array.isArray(response?.data) ? response.data : null
+			const chunkRemovedIds = []
+			if (results && results.length > 0) {
+				for (const item of results) {
+					if (item?.success !== false) {
+						succeeded += 1
+						if (typeof item?.id === 'string' && item.id) chunkRemovedIds.push(item.id)
+					} else if (item?.error === 'not_found') {
+						// Assets in a parent tag view that only carry a descendant tag return not_found;
+						// treat as a no-op rather than an error, and keep them in the grid since the child tag remains.
+						succeeded += 1
+					} else {
+						failed += 1
+					}
+				}
+			} else {
+				succeeded += chunk.length
+				chunkRemovedIds.push(...chunk)
+			}
+			if (chunkRemovedIds.length > 0) {
+				store.removeAssetsFromTagView(tagId, chunkRemovedIds)
+				store.patchAssetsTags(chunkRemovedIds, [tagId], 'remove')
+			}
+		}
+
+		if (failed === 0) {
+			showSuccess(t('integration_immich', '{count} photo(s) removed from tag', { count: succeeded }))
+		} else if (succeeded > 0) {
+			showError(t('integration_immich', '{succeeded} removed, {failed} failed', { succeeded, failed }))
+		} else {
+			showError(t('integration_immich', 'Error removing from tag'))
+		}
+		store.clearSelection()
+	} catch (e) {
+		const msg = e.response?.data?.error || e.message
+		if (succeeded > 0) {
+			showError(t('integration_immich', '{succeeded} removed before error: {msg}', { succeeded, msg }))
+			store.clearSelection()
+		} else {
+			showError(t('integration_immich', 'Error removing from tag: {msg}', { msg }))
+		}
+	} finally {
+		removingFromCurrentTag.value = false
 	}
 }
 

@@ -7,7 +7,7 @@
 		<div
 			v-if="store.lightbox.visible"
 			class="ic-lb"
-			:class="{ 'ic-lb--info': showInfo || showAlbumPanel, 'ic-lb--hidden': pickerOpen, 'ic-lb--has-stack-strip': hasStackStrip || stackForbidden }"
+			:class="{ 'ic-lb--info': showInfo || showAlbumPanel || showTagPanel, 'ic-lb--hidden': pickerOpen, 'ic-lb--has-stack-strip': hasStackStrip || stackForbidden }"
 			ref="overlayEl"
 			tabindex="-1"
 			@click.self="close"
@@ -71,6 +71,17 @@
 					>
 						<NcLoadingIcon v-if="addingToAlbum" :size="20" />
 						<svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6h-8l-2-2H4c-1.11 0-2 .89-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2m-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3z" /></svg>
+					</button>
+					<button
+						v-if="canTagActiveAsset"
+						type="button"
+						class="ic-lb-btn"
+						:class="{ 'ic-lb-btn--active': showTagPanel }"
+						:title="t('integration_immich', 'Tags')"
+						:aria-label="t('integration_immich', 'Tags')"
+						@click.stop="toggleTagPanel()"
+					>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5,7A1.5,1.5 0 0,1 4,5.5A1.5,1.5 0 0,1 5.5,4A1.5,1.5 0 0,1 7,5.5A1.5,1.5 0 0,1 5.5,7M21.41,11.58L12.41,2.58C12.05,2.22 11.55,2 11,2H4C2.89,2 2,2.89 2,4V11C2,11.55 2.22,12.05 2.59,12.41L11.58,21.41C11.95,21.77 12.45,22 13,22C13.55,22 14.05,21.77 14.41,21.41L21.41,14.41C21.78,14.05 22,13.55 22,13C22,12.44 21.77,11.94 21.41,11.58Z" /></svg>
 					</button>
 					<div v-if="canManageStack" class="ic-lb-stack-menu-wrap" @click.stop>
 						<button
@@ -155,7 +166,7 @@
 						class="ic-lb-btn"
 						:class="{ 'ic-lb-btn--active': showInfo }"
 						:title="t('integration_immich', 'Info')"
-						@click.stop="showStackMenu = false; showAlbumPanel = false; showInfo = !showInfo"
+						@click.stop="showStackMenu = false; showAlbumPanel = false; showTagPanel = false; showInfo = !showInfo"
 					>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 9h-2V7h2m0 10h-2v-6h2m-1-9A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2z" /></svg>
 					</button>
@@ -305,11 +316,40 @@
 						<NcLoadingIcon :size="24" />
 					</div>
 					<template v-else>
+						<div v-if="assetTags.length" class="ic-lb-info__row ic-lb-info__tags">
+							<span class="ic-lb-info__label">{{ t('integration_immich', 'Tags') }}</span>
+							<div class="ic-lb-tag-chips">
+								<NcChip
+									v-for="tag in assetTags"
+									:key="tag.id"
+									class="ic-lb-tag-chip"
+									:text="tag.value || tag.name"
+									:title="tag.value || tag.name"
+									variant="secondary"
+									:no-close="!canTagActiveAsset || mutatingTagIds.has(tag.id)"
+									:aria-label-close="t('integration_immich', 'Remove tag {name}', { name: tag.value || tag.name })"
+									role="button"
+									tabindex="0"
+									@click.stop="openTagFromLightbox(tag.id)"
+									@keydown.enter.stop.prevent="openTagFromLightbox(tag.id)"
+									@close="removeTagFromActiveAsset(tag)"
+								>
+									<template #icon>
+										<span
+											class="ic-lb-tag-chip__dot"
+											:class="{ 'ic-lb-tag-chip__dot--neutral': !tag.color }"
+											:style="tag.color ? { backgroundColor: tag.color } : null"
+											aria-hidden="true"
+										/>
+									</template>
+								</NcChip>
+							</div>
+						</div>
 						<div v-for="[label, val] in infoRows" :key="label" class="ic-lb-info__row">
 							<span class="ic-lb-info__label">{{ label }}</span>
 							<span class="ic-lb-info__val">{{ val }}</span>
 						</div>
-						<p v-if="!infoRows.length" class="ic-lb-info__empty">{{ t('integration_immich', 'No metadata available') }}</p>
+						<p v-if="!infoRows.length && !assetTags.length" class="ic-lb-info__empty">{{ t('integration_immich', 'No metadata available') }}</p>
 					</template>
 				</div>
 			</Transition>
@@ -353,6 +393,123 @@
 							:aria-label="currentAssetAlbumIds.has(album.id) ? t('integration_immich', 'Already in this album') : album.albumName"
 							compact
 							@click.stop="currentAssetAlbumIds.has(album.id) ? null : addCurrentToAlbum(album.id)" />
+					</template>
+				</div>
+			</Transition>
+
+			<!-- Tag picker panel -->
+			<Transition name="ic-lb-slide">
+				<div v-if="showTagPanel" class="ic-lb-info ic-lb-tag-panel" @click.stop>
+					<button class="ic-lb-panel-close" :title="t('integration_immich', 'Close')" @click.stop="closeTagPanel">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" /></svg>
+					</button>
+					<p class="ic-lb-album-panel__title">{{ t('integration_immich', 'Tags') }}</p>
+					<div v-if="(tagsStore.loading && !tagsStore.loaded) || (!activeAssetTagsHydrated && fetchingAssetTags)" class="ic-lb-album-panel__loading">
+						<NcLoadingIcon :size="24" />
+					</div>
+					<NcNoteCard v-else-if="tagsStore.error" type="error" :show-alert="true" :text="tagsStore.error">
+						<template #actions>
+							<NcButton variant="secondary" @click="tagsStore.fetchTags({ force: true })">
+								{{ t('integration_immich', 'Try again') }}
+							</NcButton>
+						</template>
+					</NcNoteCard>
+					<NcNoteCard v-else-if="!activeAssetTagsHydrated" type="error" :show-alert="true" :text="t('integration_immich', 'Could not load photo tags')">
+						<template #actions>
+							<NcButton variant="secondary" @click="ensureExifInfo">
+								{{ t('integration_immich', 'Try again') }}
+							</NcButton>
+						</template>
+					</NcNoteCard>
+					<template v-else>
+						<div class="ic-lb-tag-panel__search">
+							<NcTextField
+								v-model="tagSearchQuery"
+								:label="t('integration_immich', 'Filter tags')"
+								:placeholder="t('integration_immich', 'Filter tags …')"
+								@keyup.escape.stop="tagSearchQuery = ''"
+							/>
+						</div>
+						<template v-if="canCreateTags">
+							<NcButton
+								v-if="!creatingTag"
+								variant="tertiary"
+								class="ic-lb-tag-panel__new-trigger"
+								@click.stop="creatingTag = true"
+							>
+								<template #icon>
+									<PlusIcon :size="18" />
+								</template>
+								{{ t('integration_immich', 'New tag') }}
+							</NcButton>
+							<div v-else class="ic-lb-album-panel__new-form ic-lb-tag-panel__new-form">
+								<NcTextField
+									ref="newTagInputEl"
+									v-model="newTagPath"
+									:label="t('integration_immich', 'Tag name or path')"
+									:placeholder="t('integration_immich', 'e.g. Travel/2025/Japan')"
+									:show-trailing-button="!!newTagPath.trim() && !creatingNewTag"
+									trailing-button-icon="arrowEnd"
+									:trailing-button-label="t('integration_immich', 'Create tag')"
+									@keyup.enter="createAndAssignTag"
+									@keyup.escape.stop="cancelCreateTag"
+									@trailing-button-click="createAndAssignTag"
+								/>
+							</div>
+						</template>
+						<p v-if="tagsStore.tags.length === 0" class="ic-lb-info__empty">
+							{{ t('integration_immich', 'No tags') }}
+						</p>
+						<p v-else-if="visibleTagRows.length === 0" class="ic-lb-info__empty">
+							{{ t('integration_immich', 'No matching tags') }}
+						</p>
+						<div v-else class="ic-lb-tag-panel__list" role="tree" :aria-label="t('integration_immich', 'Tags')">
+							<div
+								v-for="row in visibleTagRows"
+								:key="row.node.id"
+								class="ic-lb-tag-panel__row"
+								:style="{ paddingLeft: `${8 + row.depth * 16}px` }"
+							>
+								<NcButton
+									v-if="row.hasChildren"
+									variant="tertiary-no-background"
+									class="ic-lb-tag-panel__chevron"
+									:aria-expanded="row.isExpanded ? 'true' : 'false'"
+									:aria-label="row.isExpanded
+										? t('integration_immich', 'Collapse {name}', { name: row.node.name })
+										: t('integration_immich', 'Expand {name}', { name: row.node.name })"
+									@click.stop="toggleTagExpanded(row.node.id)"
+								>
+									<template #icon>
+										<ChevronDownIcon v-if="row.isExpanded" :size="18" />
+										<ChevronRightIcon v-else :size="18" />
+									</template>
+								</NcButton>
+								<span v-else class="ic-lb-tag-panel__chevron-spacer" aria-hidden="true" />
+								<NcListItem
+									class="ic-lb-tag-panel__row-btn"
+									:class="{ 'ic-lb-tag-panel__row-btn--assigned': activeAssetTagIds.has(row.node.id) }"
+									:name="row.node.name"
+									:compact="true"
+									:active="activeAssetTagIds.has(row.node.id)"
+									:title="row.node.value || row.node.name"
+									:aria-pressed="activeAssetTagIds.has(row.node.id) ? 'true' : 'false'"
+									@click.prevent.stop="toggleTagForActiveAsset(row.node)"
+								>
+									<template #icon>
+										<span
+											class="ic-lb-tag-chip__dot"
+											:class="{ 'ic-lb-tag-chip__dot--neutral': !row.node.color }"
+											:style="row.node.color ? { backgroundColor: row.node.color } : null"
+											aria-hidden="true"
+										/>
+									</template>
+									<template v-if="activeAssetTagIds.has(row.node.id)" #details>
+										<CheckIcon class="ic-lb-tag-panel__check" :size="16" aria-hidden="true" />
+									</template>
+								</NcListItem>
+							</div>
+						</div>
 					</template>
 				</div>
 			</Transition>
@@ -403,18 +560,26 @@
 <script setup>
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useImmichStore } from '../store/immich.js'
+import { useTagsStore } from '../store/tags.js'
 import { useRoute, useRouter } from 'vue-router'
-import { getThumbnailUrl, getPreviewUrl, getVideoUrl, getAssetInfo, getStack, updateStack, removeStackAsset, deleteStack, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset } from '../services/api.js'
+import { getThumbnailUrl, getPreviewUrl, getVideoUrl, getAssetInfo, getStack, updateStack, removeStackAsset, deleteStack, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset, tagAssets, untagAssets } from '../services/api.js'
 import { getAssetStack, orderStackAssets } from '../services/stacks.js'
+import { findTagByPath, normalizeTagPath } from '../services/tagTree.js'
+import { useTagTree } from '../composables/useTagTree.js'
 import SharedLinkDialog from './SharedLinkDialog.vue'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { translate as t, getCanonicalLocale } from '@nextcloud/l10n'
-import { NcButton, NcDialog, NcLoadingIcon, NcListItem, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcChip, NcDialog, NcListItem, NcLoadingIcon, NcNoteCard, NcTextField } from '@nextcloud/vue'
+import CheckIcon from 'vue-material-design-icons/Check.vue'
+import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
+import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { useFormatTime } from '@nextcloud/vue/composables/useFormatDateTime'
 import { useHotKey } from '@nextcloud/vue/composables/useHotKey'
 import { logger } from '../services/logger.js'
 
 const store = useImmichStore()
+const tagsStore = useTagsStore()
 const route = useRoute()
 const overlayEl = ref(null)
 const showInfo = ref(false)
@@ -432,12 +597,19 @@ function openShareDialog() {
 	if (!canOrganize.value || !activeAsset.value) return
 	showInfo.value = false
 	showAlbumPanel.value = false
+	showTagPanel.value = false
 	showStackMenu.value = false
 	showShareDialog.value = true
 }
 const savingToNc = ref(false)
 const pickerOpen = ref(false)
 const showAlbumPanel = ref(false)
+const showTagPanel = ref(false)
+const { searchQuery: tagSearchQuery, visibleRows: visibleTagRows, toggleExpand: toggleTagExpanded } = useTagTree(() => tagsStore.tree)
+const creatingTag = ref(false)
+const newTagPath = ref('')
+const newTagInputEl = ref(null)
+const creatingNewTag = ref(false)
 const albums = ref([])
 const loadingAlbums = ref(false)
 const addingToAlbum = ref(false)
@@ -685,6 +857,8 @@ const isOwnedAsset = computed(() => {
 const isLocked = computed(() => isLockedAsset(activeAsset.value))
 const isTrashed = computed(() => activeAsset.value?.isTrashed === true)
 const canOrganize = computed(() => isOwnedAsset.value && !isLocked.value && !isTrashed.value)
+const canTagActiveAsset = computed(() => canOrganize.value && tagsStore.capabilities.canTagAssets)
+const canCreateTags = computed(() => canTagActiveAsset.value && tagsStore.capabilities.canCreate)
 const canManageStack = computed(() => hasStackStrip.value && canOrganize.value && Boolean(currentStackId.value))
 
 function toggleStackMenu() {
@@ -866,25 +1040,209 @@ const infoRows = computed(() => {
 	return rows
 })
 
+const assetTags = computed(() => {
+	const raw = activeAsset.value?.tags
+	if (!Array.isArray(raw) || raw.length === 0) return []
+	const seen = new Set()
+	const list = []
+	for (const tag of raw) {
+		if (!tag || typeof tag.id !== 'string' || !tag.id || seen.has(tag.id)) continue
+		seen.add(tag.id)
+		const fromStore = tagsStore.byId[tag.id]
+		const value = fromStore?.value || tag.value || tag.name || ''
+		const name = fromStore?.name || tag.name || value
+		const color = fromStore?.color ?? (typeof tag.color === 'string' && tag.color.trim() ? tag.color.trim() : null)
+		list.push({
+			id: tag.id,
+			name,
+			value,
+			color,
+			parentId: fromStore?.parentId ?? tag.parentId ?? null,
+		})
+	}
+	return list.sort((a, b) => (a.value || a.name).localeCompare(b.value || b.name, undefined, { sensitivity: 'base' }))
+})
+
+const mutatingTagIds = ref(new Set())
+const fetchingAssetTags = ref(false)
+const activeAssetTagsHydrated = computed(() => Array.isArray(activeAsset.value?.tags))
+const assetTagMutationSeq = new Map()
+
+function setTagMutating(tagId, busy) {
+	const next = new Set(mutatingTagIds.value)
+	if (busy) next.add(tagId)
+	else next.delete(tagId)
+	mutatingTagIds.value = next
+}
+
+function patchActiveAssetTags(assetId, nextTags, { mode = null, tag = null } = {}) {
+	assetTagMutationSeq.set(assetId, (assetTagMutationSeq.get(assetId) || 0) + 1)
+	const memberIdx = stackMembers.value.findIndex(m => m.id === assetId)
+	if (memberIdx !== -1) {
+		stackMembers.value = stackMembers.value.map((m, idx) => idx === memberIdx ? { ...m, tags: nextTags } : m)
+	}
+	if (currentAsset.value?.id === assetId) {
+		store.patchLightboxAsset(currentIndex.value, { ...currentAsset.value, tags: nextTags })
+	}
+	if (mode === 'add' && tag) {
+		store.patchAssetsTags([assetId], [tag], 'add')
+	} else if (mode === 'remove' && tag?.id) {
+		store.patchAssetsTags([assetId], [tag.id], 'remove')
+		store.removeAssetsFromTagView(tag.id, [assetId])
+	}
+}
+
+async function removeTagFromActiveAsset(tag) {
+	const asset = activeAsset.value
+	if (!canTagActiveAsset.value || !asset || !tag?.id || mutatingTagIds.value.has(tag.id)) return
+	setTagMutating(tag.id, true)
+	try {
+		await untagAssets(tag.id, [asset.id])
+		const nextTags = assetTags.value.filter(t => t.id !== tag.id)
+		patchActiveAssetTags(asset.id, nextTags, { mode: 'remove', tag })
+		showSuccess(t('integration_immich', 'Tag removed'))
+	} catch (e) {
+		showError(t('integration_immich', 'Error removing tag: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		setTagMutating(tag.id, false)
+	}
+}
+
+const activeAssetTagIds = computed(() => new Set(assetTags.value.map(t => t.id)))
+
+function closeTagPanel() {
+	showTagPanel.value = false
+	tagSearchQuery.value = ''
+	creatingTag.value = false
+	newTagPath.value = ''
+}
+
+function cancelCreateTag() {
+	creatingTag.value = false
+	newTagPath.value = ''
+}
+
+async function createAndAssignTag() {
+	const asset = activeAsset.value
+	const normalized = normalizeTagPath(newTagPath.value)
+	if (!canCreateTags.value || !asset || !activeAssetTagsHydrated.value || !normalized || creatingNewTag.value) return
+	creatingNewTag.value = true
+	try {
+		const created = await tagsStore.createTag(normalized)
+		const targetTag = findTagByPath(normalized, created, tagsStore.tags)
+		if (targetTag?.id) {
+			if (!activeAssetTagIds.value.has(targetTag.id)) {
+				await tagAssets([targetTag.id], [asset.id])
+				const addedTag = {
+					id: targetTag.id,
+					name: targetTag.name || targetTag.value || normalized,
+					value: targetTag.value || targetTag.name || normalized,
+					color: targetTag.color || null,
+					parentId: targetTag.parentId || null,
+				}
+				patchActiveAssetTags(asset.id, [...assetTags.value, addedTag], { mode: 'add', tag: addedTag })
+			}
+			showSuccess(t('integration_immich', 'Tag created and added'))
+		} else {
+			showSuccess(t('integration_immich', 'Tag created'))
+		}
+		creatingTag.value = false
+		newTagPath.value = ''
+	} catch (e) {
+		showError(t('integration_immich', 'Error creating tag: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		creatingNewTag.value = false
+	}
+}
+
+function toggleTagPanel() {
+	if (!canTagActiveAsset.value) return
+	if (showTagPanel.value) {
+		closeTagPanel()
+		return
+	}
+	showInfo.value = false
+	showAlbumPanel.value = false
+	showStackMenu.value = false
+	showTagPanel.value = true
+	if (!tagsStore.loaded && !tagsStore.loading) {
+		tagsStore.fetchTags()
+	}
+	if (!activeAssetTagsHydrated.value && !fetchingAssetTags.value) {
+		ensureExifInfo()
+	}
+}
+
+async function toggleTagForActiveAsset(node) {
+	const asset = activeAsset.value
+	if (!canTagActiveAsset.value || !asset || !activeAssetTagsHydrated.value || !node?.id || mutatingTagIds.value.has(node.id)) return
+	if (activeAssetTagIds.value.has(node.id)) {
+		await removeTagFromActiveAsset(node)
+		return
+	}
+	setTagMutating(node.id, true)
+	try {
+		await tagAssets([node.id], [asset.id])
+		const addedTag = {
+			id: node.id,
+			name: node.name,
+			value: node.value || node.name,
+			color: node.color || null,
+			parentId: node.parentId || null,
+		}
+		patchActiveAssetTags(asset.id, [...assetTags.value, addedTag], { mode: 'add', tag: addedTag })
+		showSuccess(t('integration_immich', 'Tag added'))
+	} catch (e) {
+		showError(t('integration_immich', 'Error adding tag: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		setTagMutating(node.id, false)
+	}
+}
+
+function openTagFromLightbox(tagId) {
+	if (!tagId) return
+	close()
+	router.push({ name: 'tag-detail', params: { id: tagId } })
+}
+
 let exifFetchSeq = 0
 async function ensureExifInfo() {
 	const asset = activeAsset.value
-	if (!asset || asset.exifInfo) return
+	if (!asset) return
+	const needsExif = !asset.exifInfo
+	const needsTags = !Array.isArray(asset.tags)
+	if (!needsExif && !needsTags) return
 	const seq = ++exifFetchSeq
 	const targetIndex = currentIndex.value
-	fetchingInfo.value = true
+	const startTagMutSeq = assetTagMutationSeq.get(asset.id) || 0
+	if (needsExif) {
+		fetchingInfo.value = true
+	}
+	if (needsTags) {
+		fetchingAssetTags.value = true
+	}
 	try {
 		const response = await getAssetInfo(asset.id, isLockedAsset(asset))
 		if (seq !== exifFetchSeq || activeAsset.value?.id !== asset.id) return
-		const full = response.data
-		if (full && full.exifInfo) {
-			const merged = { ...asset, ...full, isImage: asset.isImage !== undefined ? asset.isImage : full.type !== 'VIDEO' }
+		const full = response?.data
+		if (full && typeof full === 'object') {
+			const tagsMutatedDuringFetch = (assetTagMutationSeq.get(asset.id) || 0) !== startTagMutSeq
+			const latestAsset = activeAsset.value
+			const mergedTags = tagsMutatedDuringFetch
+				? (Array.isArray(latestAsset?.tags) ? latestAsset.tags : [])
+				: (Array.isArray(full.tags) ? full.tags : (Array.isArray(latestAsset?.tags) ? latestAsset.tags : []))
+			const merged = {
+				...latestAsset,
+				...full,
+				tags: mergedTags,
+				isImage: latestAsset?.isImage !== undefined ? latestAsset.isImage : full.type !== 'VIDEO',
+			}
 			const memberIdx = stackMembers.value.findIndex(m => m.id === asset.id)
 			if (memberIdx !== -1) {
 				stackMembers.value = stackMembers.value.map((m, idx) => idx === memberIdx ? merged : m)
 			}
 			if (currentAsset.value?.id === asset.id) {
-				store.patchLightboxAsset(targetIndex, { ...currentAsset.value, ...full })
+				store.patchLightboxAsset(targetIndex, { ...currentAsset.value, ...full, tags: mergedTags })
 			}
 		}
 	} catch (e) {
@@ -894,6 +1252,7 @@ async function ensureExifInfo() {
 	} finally {
 		if (seq === exifFetchSeq) {
 			fetchingInfo.value = false
+			fetchingAssetTags.value = false
 		}
 	}
 }
@@ -1103,6 +1462,7 @@ async function refreshAssetAlbumIds() {
 
 async function openAlbumPanel() {
 	showInfo.value = false
+	showTagPanel.value = false
 	showStackMenu.value = false
 	showAlbumPanel.value = true
 	creatingAlbum.value = false
@@ -1173,9 +1533,20 @@ watch(creatingAlbum, (val) => {
 	if (val) nextTick(() => newAlbumInputEl.value?.focus())
 })
 
+watch(creatingTag, (val) => {
+	if (val) nextTick(() => newTagInputEl.value?.focus())
+})
+
+watch(canTagActiveAsset, (allowed) => {
+	if (!allowed && showTagPanel.value) {
+		closeTagPanel()
+	}
+})
+
 function close() {
 	showInfo.value = false
 	showAlbumPanel.value = false
+	closeTagPanel()
 	showShareDialog.value = false
 	resetZoom()
 	resetStackState()
@@ -1199,6 +1570,7 @@ useHotKey('Escape', () => {
 	if (showStackMenu.value) { showStackMenu.value = false; return }
 	if (showShareDialog.value) { showShareDialog.value = false; return }
 	if (creatingAlbum.value) { creatingAlbum.value = false; return }
+	if (creatingTag.value) { cancelCreateTag(); return }
 	if (zoomLevel.value > 1) { resetZoom(); return }
 	close()
 }, { prevent: true, allowInModal: true })
@@ -1227,13 +1599,17 @@ watch(() => store.lightbox.visible, (visible) => {
 	if (visible) {
 		showInfo.value = false
 		showAlbumPanel.value = false
+		closeTagPanel()
 		resetZoom()
+		if (!tagsStore.loaded && !tagsStore.loading) {
+			tagsStore.fetchTags()
+		}
 		nextTick(() => overlayEl.value?.focus())
 	} else {
 		resetStackState()
 		loadedForOuterKey = null
 	}
-})
+}, { immediate: true })
 
 // Load stack members on demand whenever the outer lightbox asset changes
 watch(
@@ -1633,6 +2009,230 @@ onBeforeUnmount(() => {
 
 .ic-lb-album-panel__new-form {
 	padding: 4px 20px 14px;
+}
+
+/* ---- Lightbox info-panel tag chips ---- */
+.ic-lb-tag-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 6px;
+}
+
+.ic-lb-tag-chip {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	border-radius: var(--border-radius-pill, 999px);
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	background: rgba(255, 255, 255, 0.08);
+	color: rgba(255, 255, 255, 0.9);
+	transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ic-lb-tag-chip:hover {
+	background: rgba(255, 255, 255, 0.14);
+	border-color: rgba(255, 255, 255, 0.26);
+}
+
+.ic-lb-tag-chip__link {
+	all: unset;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	padding: 4px 10px;
+	font-size: 12px;
+	line-height: 1.35;
+	color: inherit;
+	cursor: pointer;
+}
+
+.ic-lb-tag-chip__dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.ic-lb-tag-chip__dot--neutral {
+	background-color: rgba(255, 255, 255, 0.45);
+	border-color: transparent;
+}
+
+.ic-lb-tag-chip__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ic-lb-tag-chip__remove {
+	all: unset;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	margin-right: 3px;
+	border-radius: 50%;
+	cursor: pointer;
+	opacity: 0.7;
+	transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.ic-lb-tag-chip__remove:hover {
+	opacity: 1;
+	background: rgba(255, 255, 255, 0.16);
+}
+
+.ic-lb-tag-chip__remove:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.ic-lb-tag-chip__remove svg {
+	width: 14px;
+	height: 14px;
+	fill: currentColor;
+	display: block;
+}
+
+/* ---- Lightbox slide-out tag picker panel ---- */
+.ic-lb-tag-panel__search {
+	padding: 4px 20px 10px;
+}
+
+.ic-lb-tag-panel__error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 8px 20px;
+}
+
+.ic-lb-tag-panel__new-trigger {
+	all: unset;
+	box-sizing: border-box;
+	width: 100%;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 20px 12px;
+	cursor: pointer;
+	font-size: 13px;
+	line-height: 1.4;
+	color: rgba(120, 180, 255, 0.9);
+	font-weight: 600;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+	margin-bottom: 6px;
+	transition: background 0.15s, color 0.15s;
+}
+
+.ic-lb-tag-panel__new-trigger:hover {
+	background: rgba(120, 180, 255, 0.06);
+	color: rgba(160, 210, 255, 1);
+}
+
+.ic-lb-tag-panel__new-trigger svg {
+	fill: currentColor;
+	flex-shrink: 0;
+}
+
+.ic-lb-tag-panel__list {
+	display: flex;
+	flex-direction: column;
+	padding-bottom: 16px;
+}
+
+.ic-lb-tag-panel__row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding-right: 12px;
+}
+
+.ic-lb-tag-panel__chevron,
+.ic-lb-tag-panel__chevron-spacer {
+	width: 24px;
+	height: 24px;
+	flex-shrink: 0;
+}
+
+.ic-lb-tag-panel__chevron {
+	all: unset;
+	box-sizing: border-box;
+	width: 24px;
+	height: 24px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 6px;
+	cursor: pointer;
+	color: rgba(255, 255, 255, 0.6);
+	transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ic-lb-tag-panel__chevron:hover {
+	background: rgba(255, 255, 255, 0.1);
+	color: #fff;
+}
+
+.ic-lb-tag-panel__chevron svg {
+	width: 16px;
+	height: 16px;
+	fill: currentColor;
+	display: block;
+}
+
+.ic-lb-tag-panel__row-btn {
+	all: unset;
+	box-sizing: border-box;
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px;
+	border-radius: 8px;
+	cursor: pointer;
+	font-size: 13px;
+	line-height: 1.35;
+	color: rgba(255, 255, 255, 0.85);
+	transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ic-lb-tag-panel__row-btn:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: #fff;
+}
+
+.ic-lb-tag-panel__row-btn--assigned {
+	background: rgba(255, 255, 255, 0.12);
+	color: #fff;
+	font-weight: 600;
+}
+
+.ic-lb-tag-panel__row-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.ic-lb-tag-panel__name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ic-lb-tag-panel__check {
+	width: 16px;
+	height: 16px;
+	fill: var(--color-primary-element, #0082c9);
+	flex-shrink: 0;
 }
 
 /* ---- Stack thumbnail strip & 403 notice ---- */

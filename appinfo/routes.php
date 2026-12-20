@@ -87,6 +87,14 @@ return [
         // Folders
         ['name' => 'folders#content', 'url' => '/api/v1/folders/content', 'verb' => 'GET'],
 
+        // Tags
+        ['name' => 'tags#index',       'url' => '/api/v1/tags',             'verb' => 'GET'],
+        ['name' => 'tags#upsert',      'url' => '/api/v1/tags',             'verb' => 'PUT'],
+        ['name' => 'tags#tagAssets',   'url' => '/api/v1/tags/assets',      'verb' => 'PUT'],
+        ['name' => 'tags#update',      'url' => '/api/v1/tags/{id}',        'verb' => 'PUT'],
+        ['name' => 'tags#destroy',     'url' => '/api/v1/tags/{id}',        'verb' => 'DELETE'],
+        ['name' => 'tags#untagAssets', 'url' => '/api/v1/tags/{id}/assets', 'verb' => 'DELETE'],
+
         // Locked Folder: sign in to Immich, unlock with the PIN, lock again
         ['name' => 'locked#status',        'url' => '/api/v1/locked/status',         'verb' => 'GET'],
         ['name' => 'locked#login',         'url' => '/api/v1/locked/login',          'verb' => 'POST'],

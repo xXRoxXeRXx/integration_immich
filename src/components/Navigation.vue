@@ -91,6 +91,13 @@
 					<FolderTreeIcon :size="20" />
 				</template>
 			</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('integration_immich', 'Tags')"
+				:to="{ name: 'tags' }"
+				:active="$route.name === 'tags' || $route.name === 'tag-detail'">
+				<template #icon>
+					<TagMultipleOutlineIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
 			<NcAppNavigationItem :name="t('integration_immich', 'Archive')"
 				:to="{ name: 'archive' }"
 				:active="$route.name === 'archive'">
@@ -145,6 +152,7 @@ import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import FolderIcon from 'vue-material-design-icons/ViewGalleryOutline.vue'
 import ClockOutlineIcon from 'vue-material-design-icons/ClockOutline.vue'
 import FolderTreeIcon from 'vue-material-design-icons/FolderOutline.vue'
+import TagMultipleOutlineIcon from 'vue-material-design-icons/TagMultipleOutline.vue'
 import AccountGroupIcon from 'vue-material-design-icons/FaceWomanShimmerOutline.vue'
 import AccountMultipleIcon from 'vue-material-design-icons/AccountMultiple.vue'
 import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
