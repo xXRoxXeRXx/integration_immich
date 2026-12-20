@@ -381,7 +381,7 @@ describe('TimelineView browse mode toggle', () => {
 		})
 	}
 
-	it('shows the Timeline / Years mode toggle next to the layout toggle on All media and navigates to years', async () => {
+	it('shows the Timeline / Years mode toggle next to the layout toggle on All media and navigates to the top bucket year', async () => {
 		apiMocks.getTimeline.mockResolvedValue({
 			data: [{ timeBucket: '2026-06-01T00:00:00.000Z', count: 3 }],
 		})
@@ -398,6 +398,68 @@ describe('TimelineView browse mode toggle', () => {
 		expect(gridBtn.exists()).toBe(true)
 		expect(timelineBtn.attributes('aria-pressed')).toBe('true')
 		expect(yearsBtn.attributes('aria-pressed')).toBe('false')
+
+		await yearsBtn.trigger('click')
+		expect(store.browseMode).toBe('years')
+		expect(storageMocks.setItem).toHaveBeenCalledWith('browse_mode', 'years')
+		expect(routerPush).toHaveBeenCalledWith({ name: 'years-months', params: { year: '2026' } })
+	})
+
+	it('navigates to the months overview of the year currently scrolled to the top of the timeline', async () => {
+		const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => {
+			cb(0)
+			return 1
+		})
+		try {
+			apiMocks.getTimeline.mockResolvedValue({
+				data: [
+					{ timeBucket: '2026-06-01T00:00:00.000Z', count: 20 },
+					{ timeBucket: '2024-01-01T00:00:00.000Z', count: 10 },
+				],
+			})
+
+			const wrapper = mountTimeline()
+			await flushPromises()
+
+			const scrollContainer = wrapper.find('.timeline-view__scroll')
+			scrollContainer.element.scrollTop = 10000
+			await scrollContainer.trigger('scroll')
+			await flushPromises()
+
+			expect(wrapper.find('.timeline-view__sticky-label').text()).toContain('2024')
+
+			await wrapper.find('button[aria-label="Years"]').trigger('click')
+			expect(store.browseMode).toBe('years')
+			expect(storageMocks.setItem).toHaveBeenCalledWith('browse_mode', 'years')
+			expect(routerPush).toHaveBeenCalledWith({ name: 'years-months', params: { year: '2024' } })
+		} finally {
+			rafSpy.mockRestore()
+		}
+	})
+
+	it('falls back to the years overview when switching to Years on an empty timeline', async () => {
+		apiMocks.getTimeline.mockResolvedValue({ data: [] })
+
+		const wrapper = mountTimeline()
+		await flushPromises()
+
+		const yearsBtn = wrapper.find('button[aria-label="Years"]')
+		expect(yearsBtn.exists()).toBe(true)
+
+		await yearsBtn.trigger('click')
+		expect(store.browseMode).toBe('years')
+		expect(storageMocks.setItem).toHaveBeenCalledWith('browse_mode', 'years')
+		expect(routerPush).toHaveBeenCalledWith({ name: 'years' })
+	})
+
+	it('falls back to the years overview when switching to Years while buckets are still loading', async () => {
+		apiMocks.getTimeline.mockImplementation(() => new Promise(() => {}))
+
+		const wrapper = mountTimeline()
+		await flushPromises()
+
+		const yearsBtn = wrapper.find('button[aria-label="Years"]')
+		expect(yearsBtn.exists()).toBe(true)
 
 		await yearsBtn.trigger('click')
 		expect(store.browseMode).toBe('years')
