@@ -270,7 +270,7 @@ describe('YearMonthsView', () => {
 		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
 		expect(tiles[0].find('img').attributes('src')).toBe('/thumb/asset-dec-newest')
 		expect(tiles[1].find('img').exists()).toBe(false)
-		expect(tiles[1].find('.year-months-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('.cover-tile__placeholder').exists()).toBe(true)
 	})
 
 	it('lazily loads a month cover only when its tile intersects and disconnects the observer on unmount', async () => {
@@ -302,7 +302,7 @@ describe('YearMonthsView', () => {
 			expect.any(AbortSignal),
 		)
 		expect(tiles[0].find('img').exists()).toBe(false)
-		expect(tiles[0].find('.year-months-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[0].find('.cover-tile__placeholder').exists()).toBe(true)
 		expect(tiles[1].find('img').attributes('src')).toBe('/thumb/asset-may-newest')
 
 		wrapper.unmount()
@@ -332,11 +332,38 @@ describe('YearMonthsView', () => {
 		expect(wrapper.find('.empty').exists()).toBe(false)
 		expect(wrapper.findAll('.year-months-view__tile')).toHaveLength(2)
 		expect(tiles[0].find('img').exists()).toBe(false)
-		expect(tiles[0].find('.year-months-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[0].find('.cover-tile__placeholder').exists()).toBe(true)
 		expect(tiles[1].find('img').attributes('src')).toBe('/thumb/asset-may-cover')
 
 		await tiles[1].find('img').trigger('error')
 		expect(tiles[1].find('img').exists()).toBe(false)
-		expect(tiles[1].find('.year-months-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('.cover-tile__placeholder').exists()).toBe(true)
+	})
+
+	it('omits a month whose last photo was deleted in place and updates remaining month counts', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 1 },
+			{ timeBucket: '2024-04-01T00:00:00.000Z', count: 2 },
+		]
+		store.timelineAssets = {
+			'2024-05-01T00:00:00.000Z': [{ id: 'may-1', type: 'IMAGE' }],
+			'2024-04-01T00:00:00.000Z': [
+				{ id: 'apr-1', type: 'IMAGE' },
+				{ id: 'apr-2', type: 'IMAGE' },
+			],
+		}
+
+		store.removeAssetFromAllCaches('may-1')
+		store.removeAssetFromAllCaches('apr-1')
+
+		const wrapper = mountYearMonthsView(2024)
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
+		const tiles = wrapper.findAll('.year-months-view__tile')
+		expect(tiles).toHaveLength(1)
+		expect(tiles[0].text()).toContain('April')
+		expect(tiles[0].text()).toContain('1 photo')
+		expect(wrapper.text()).not.toContain('May')
 	})
 })

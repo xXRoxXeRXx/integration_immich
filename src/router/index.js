@@ -4,6 +4,7 @@
  */
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { readBrowseMode } from '../services/browseMode.js'
+import { isValidYearParam } from '../services/timeBuckets.js'
 import TimelineView from '../components/TimelineView.vue'
 import YearsView from '../components/YearsView.vue'
 import YearMonthsView from '../components/YearMonthsView.vue'
@@ -33,12 +34,7 @@ const LEGACY_PLACE_FIELDS = {
 	'country': 'country',
 }
 
-const YEAR_PARAM_RE = /^\d{4}$/
 const MONTH_PARAM_RE = /^(0[1-9]|1[0-2])$/
-
-function isValidYearParam(year) {
-	return typeof year === 'string' && YEAR_PARAM_RE.test(year) && Number(year) >= 1
-}
 
 function isValidMonthParam(month) {
 	return typeof month === 'string' && MONTH_PARAM_RE.test(month)

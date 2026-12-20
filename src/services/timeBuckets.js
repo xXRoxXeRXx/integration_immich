@@ -49,6 +49,32 @@ export function parseTimeBucket(timeBucket) {
 }
 
 /**
+ * Build a midnight UTC ISO monthly time bucket key from a UTC year and 1-based month.
+ *
+ * @param {number} year positive integer year
+ * @param {number} month 1-based integer month (1–12)
+ * @return {string | null} e.g. "2024-05-01T00:00:00.000Z"
+ */
+export function buildTimeBucketKey(year, month) {
+	if (!Number.isInteger(year) || year < 1 || !Number.isInteger(month) || month < 1 || month > 12) {
+		return null
+	}
+	return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01T00:00:00.000Z`
+}
+
+const YEAR_PARAM_RE = /^\d{4}$/
+
+/**
+ * Check whether a route param is a valid four-digit positive year string.
+ *
+ * @param {unknown} year
+ * @return {boolean}
+ */
+export function isValidYearParam(year) {
+	return typeof year === 'string' && YEAR_PARAM_RE.test(year) && Number(year) >= 1
+}
+
+/**
  * Group monthly timeline buckets by UTC year, sorted newest year and newest month first.
  * Empty buckets (count <= 0) and years without photos are omitted.
  *

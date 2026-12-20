@@ -111,7 +111,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
-import { formatTimeBucket as formatBucketDate, parseTimeBucket } from '../services/timeBuckets.js'
+import { formatTimeBucket as formatBucketDate, isValidYearParam, parseTimeBucket } from '../services/timeBuckets.js'
 import {
 	estimateGridBucketHeight,
 	estimateMasonryBucketHeight,
@@ -149,8 +149,9 @@ function onSelectBrowseMode(mode) {
 		store.setBrowseMode('years')
 		const currentBucket = store.error ? null : buckets.value[currentBucketIndex.value]
 		const parsed = parseTimeBucket(currentBucket?.timeBucket)
-		if (parsed && /^\d{4}$/.test(String(parsed.year))) {
-			router?.push({ name: 'years-months', params: { year: String(parsed.year) } })
+		const yearParam = parsed ? String(parsed.year) : null
+		if (isValidYearParam(yearParam)) {
+			router?.push({ name: 'years-months', params: { year: yearParam } })
 		} else {
 			router?.push({ name: 'years' })
 		}
