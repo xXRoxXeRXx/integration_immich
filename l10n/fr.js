@@ -485,7 +485,9 @@ OC.L10N.register(
     "Browse mode": "Mode de navigation",
     "Timeline": "Chronologie",
     "Years": "Années",
-    "All years": "Toutes les années"
+    "All years": "Toutes les années",
+    "Breadcrumb": "Fil d'Ariane",
+    "No photos found for {year}.": "Aucune photo trouvée pour {year}."
   },
   "nplurals=2; plural=(n > 1);"
 );

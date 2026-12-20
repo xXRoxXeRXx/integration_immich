@@ -35,8 +35,9 @@
 		<div v-else class="years-view__content">
 			<MemoriesStrip />
 			<div class="years-view__grid">
-				<div v-for="yearGroup in years"
+				<router-link v-for="yearGroup in years"
 					:key="yearGroup.year"
+					:to="{ name: 'years-months', params: { year: String(yearGroup.year) } }"
 					class="years-view__tile">
 					<div class="years-view__tile-info">
 						<span class="years-view__tile-year">{{ yearGroup.year }}</span>
@@ -44,7 +45,7 @@
 							{{ n('integration_immich', '{count} photo', '{count} photos', yearGroup.count, { count: yearGroup.count }) }}
 						</span>
 					</div>
-				</div>
+				</router-link>
 			</div>
 		</div>
 	</div>
@@ -145,6 +146,19 @@ watch(() => store.assetsMovedGeneration, () => {
 	background: var(--color-background-dark);
 	padding: 12px;
 	box-sizing: border-box;
+	text-decoration: none;
+	color: inherit;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.years-view__tile:hover {
+	background: var(--color-background-hover);
+}
+
+.years-view__tile:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
 }
 
 .years-view__tile-info {

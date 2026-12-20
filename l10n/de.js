@@ -485,7 +485,9 @@ OC.L10N.register(
     "Browse mode": "Ansichtsmodus",
     "Timeline": "Zeitleiste",
     "Years": "Jahre",
-    "All years": "Alle Jahre"
+    "All years": "Alle Jahre",
+    "Breadcrumb": "Brotkrümelnavigation",
+    "No photos found for {year}.": "Keine Fotos für {year} gefunden."
   },
   "nplurals=2; plural=(n != 1);"
 );

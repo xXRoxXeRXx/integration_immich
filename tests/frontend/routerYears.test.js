@@ -16,6 +16,7 @@ vi.mock('../../src/services/storage.js', () => ({ appStorage: storageMocks }))
 // The views are not needed to resolve routes
 vi.mock('../../src/components/TimelineView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/YearsView.vue', () => ({ default: {} }))
+vi.mock('../../src/components/YearMonthsView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/AlbumsView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/AlbumDetailView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/PeopleView.vue', () => ({ default: {} }))
@@ -39,9 +40,55 @@ beforeEach(async () => {
 	await router.push('/albums')
 })
 
-describe('Years overview route and browse mode redirect', () => {
+describe('Years routes and browse mode redirect', () => {
 	it('resolves /years to the named years route', async () => {
 		await router.push('/years')
+		expect(router.currentRoute.value.name).toBe('years')
+		expect(router.currentRoute.value.path).toBe('/years')
+	})
+
+	it('resolves /years/:year with a valid 4-digit year to the named years-months route', async () => {
+		await router.push('/years/2024')
+		expect(router.currentRoute.value.name).toBe('years-months')
+		expect(router.currentRoute.value.path).toBe('/years/2024')
+		expect(router.currentRoute.value.params.year).toBe('2024')
+	})
+
+	it.each([
+		'/years/abc',
+		'/years/24',
+		'/years/20245',
+		'/years/0000',
+		'/years/-2024',
+	])('redirects invalid year URL %s to the years overview', async (path) => {
+		await router.push(path)
+		expect(router.currentRoute.value.name).toBe('years')
+		expect(router.currentRoute.value.path).toBe('/years')
+	})
+
+	it('redirects to the years overview when navigating from a valid year to an invalid year', async () => {
+		await router.push('/years/2024')
+		expect(router.currentRoute.value.name).toBe('years-months')
+
+		await router.push('/years/not-a-year')
+		expect(router.currentRoute.value.name).toBe('years')
+		expect(router.currentRoute.value.path).toBe('/years')
+	})
+
+	it('returns to the years overview on history back from a months overview', async () => {
+		await router.push('/years')
+		await router.push('/years/2024')
+		expect(router.currentRoute.value.name).toBe('years-months')
+
+		const navigated = new Promise(resolve => {
+			const removeAfterEach = router.afterEach(() => {
+				removeAfterEach()
+				resolve()
+			})
+		})
+		router.back()
+		await navigated
+
 		expect(router.currentRoute.value.name).toBe('years')
 		expect(router.currentRoute.value.path).toBe('/years')
 	})

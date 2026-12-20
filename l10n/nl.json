@@ -529,7 +529,9 @@
     "Browse mode": "Weergavemodus",
     "Timeline": "Tijdlijn",
     "Years": "Jaren",
-    "All years": "Alle jaren"
+    "All years": "Alle jaren",
+    "Breadcrumb": "Kruimelpad",
+    "No photos found for {year}.": "Geen foto's gevonden voor {year}."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }
