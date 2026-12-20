@@ -542,7 +542,20 @@ OC.L10N.register(
     "Tag added": "Schlagwort hinzugefügt",
     "Error adding tag: {msg}": "Fehler beim Hinzufügen des Schlagworts: {msg}",
     "Tag created and added": "Schlagwort erstellt und hinzugefügt",
-    "Error creating tag: {msg}": "Fehler beim Erstellen des Schlagworts: {msg}"
+    "Error creating tag: {msg}": "Fehler beim Erstellen des Schlagworts: {msg}",
+    "Edit tags…": "Schlagwörter bearbeiten …",
+    "Edit tags": "Schlagwörter bearbeiten",
+    "Remove from this tag": "Aus diesem Schlagwort entfernen",
+    "Tagging mode": "Schlagwort-Modus",
+    "Add tags": "Schlagwörter hinzufügen",
+    "Remove tags": "Schlagwörter entfernen",
+    "Create new tag": "Neues Schlagwort erstellen",
+    "Tags added to {count} photo(s)": "Schlagwörter zu {count} Foto(s) hinzugefügt",
+    "Tags removed from {count} photo(s)": "Schlagwörter von {count} Foto(s) entfernt",
+    "Error updating tags: {msg}": "Fehler beim Aktualisieren der Schlagwörter: {msg}",
+    "{count} photo(s) removed from tag": "{count} Foto(s) aus dem Schlagwort entfernt",
+    "Error removing from tag": "Fehler beim Entfernen aus dem Schlagwort",
+    "Error removing from tag: {msg}": "Fehler beim Entfernen aus dem Schlagwort: {msg}"
   },
   "nplurals=2; plural=(n != 1);"
 );

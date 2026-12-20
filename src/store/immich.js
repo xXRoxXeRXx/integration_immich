@@ -1126,6 +1126,74 @@ export const useImmichStore = defineStore('immich', {
 			// Lightbox assets
 			patchList(this.lightbox.assets)
 		},
+
+		removeAssetsFromTagView(tagId, assetIds) {
+			if (!tagId || this.currentTagId !== tagId || !Array.isArray(assetIds) || assetIds.length === 0) return
+			const idSet = new Set(assetIds)
+			this.tagAssets = this.tagAssets.filter(asset => !idSet.has(asset.id))
+		},
+
+		// Update hydrated asset.tags arrays in-place across loaded caches; leave
+		// unhydrated assets (tags === undefined) untouched so LightboxView still
+		// fetches their full tag list on demand.
+		patchAssetsTags(assetIds, tagsOrTagIds, mode = 'add') {
+			if (!Array.isArray(assetIds) || assetIds.length === 0) return
+			if (!Array.isArray(tagsOrTagIds) || tagsOrTagIds.length === 0) return
+			const assetIdSet = new Set(assetIds)
+			const removeIdSet = mode === 'remove'
+				? new Set(tagsOrTagIds.map(t => typeof t === 'string' ? t : t?.id).filter(Boolean))
+				: null
+			const tagsToAdd = mode === 'add'
+				? tagsOrTagIds
+					.filter(t => t && typeof t.id === 'string' && t.id)
+					.map(t => ({
+						id: t.id,
+						name: t.name || t.value || '',
+						value: t.value || t.name || '',
+						color: t.color || null,
+						parentId: t.parentId || null,
+					}))
+				: null
+
+			const patchList = (list) => {
+				if (!Array.isArray(list)) return
+				for (let i = 0; i < list.length; i++) {
+					const asset = list[i]
+					if (!asset || !assetIdSet.has(asset.id) || !Array.isArray(asset.tags)) continue
+					if (mode === 'remove') {
+						list[i] = {
+							...asset,
+							tags: asset.tags.filter(t => !removeIdSet.has(t.id)),
+						}
+					} else if (tagsToAdd.length > 0) {
+						const existingIds = new Set(asset.tags.map(t => t.id))
+						const merged = [...asset.tags]
+						for (const tag of tagsToAdd) {
+							if (!existingIds.has(tag.id)) {
+								existingIds.add(tag.id)
+								merged.push(tag)
+							}
+						}
+						list[i] = { ...asset, tags: merged }
+					}
+				}
+			}
+
+			for (const key of Object.keys(this.timelineAssets)) patchList(this.timelineAssets[key])
+			for (const key of Object.keys(this.favoriteAssets)) patchList(this.favoriteAssets[key])
+			for (const cache of Object.values(this.visibilityAssets)) {
+				for (const key of Object.keys(cache)) patchList(cache[key])
+			}
+			for (const key of Object.keys(this.personBucketAssets)) patchList(this.personBucketAssets[key])
+			for (const key of Object.keys(this.albumBucketAssets)) patchList(this.albumBucketAssets[key])
+			if (this.currentAlbum?.assets) patchList(this.currentAlbum.assets)
+			this.memories.forEach(memory => patchList(memory.assets))
+			patchList(this.searchAssets)
+			patchList(this.recentlyAddedAssets)
+			patchList(this.tagAssets)
+			patchList(this.folderAssets)
+			patchList(this.lightbox.assets)
+		},
 	},
 
 	getters: {
