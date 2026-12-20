@@ -5,23 +5,10 @@
 <template>
 	<div class="year-month-view">
 		<div class="year-month-view__header">
-			<nav class="year-month-view__breadcrumb"
-				:aria-label="t('integration_immich', 'Breadcrumb')">
-				<router-link :to="{ name: 'years' }" class="year-month-view__crumb-link">
-					{{ t('integration_immich', 'All years') }}
-				</router-link>
-				<span class="year-month-view__crumb-sep" aria-hidden="true">›</span>
-				<router-link :to="{ name: 'years-months', params: { year: String(year) } }"
-					class="year-month-view__crumb-link">
-					{{ year }}
-				</router-link>
-				<span class="year-month-view__crumb-sep" aria-hidden="true">›</span>
-				<router-link :to="{ name: 'years-month', params: { year: String(year), month: monthPadded } }"
-					class="year-month-view__crumb-link year-month-view__crumb-link--current"
-					aria-current="page">
-					{{ monthLabel }}
-				</router-link>
-			</nav>
+			<YearsBreadcrumb
+				:year="year"
+				:month-padded="monthPadded"
+				:month-label="monthLabel" />
 			<div class="year-month-view__nav">
 				<button
 					type="button"
@@ -92,6 +79,7 @@ import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
 import { useImmichStore } from '../store/immich.js'
 import {
+	buildTimeBucketKey,
 	findAdjacentMonthBuckets,
 	findMonthBucket,
 	formatTimeBucket,
@@ -100,6 +88,7 @@ import {
 import BrowseModeToggle from './BrowseModeToggle.vue'
 import LayoutToggle from './LayoutToggle.vue'
 import PhotoGrid from './PhotoGrid.vue'
+import YearsBreadcrumb from './YearsBreadcrumb.vue'
 
 const props = defineProps({
 	year: {
@@ -118,9 +107,10 @@ const router = useRouter()
 const loadingBucket = ref(false)
 const hadAssets = ref(false)
 let activeController = null
+let seenAssetsMovedGeneration = store.assetsMovedGeneration
 
 const monthPadded = computed(() => String(props.month).padStart(2, '0'))
-const syntheticBucketKey = computed(() => `${String(props.year).padStart(4, '0')}-${monthPadded.value}-01T00:00:00.000Z`)
+const syntheticBucketKey = computed(() => buildTimeBucketKey(props.year, props.month))
 
 const currentBucket = computed(() => findMonthBucket(store.timelineBuckets, props.year, props.month))
 const currentTimeBucket = computed(() => currentBucket.value?.timeBucket ?? null)
@@ -242,14 +232,16 @@ watch(() => monthAssets.value.length, (length) => {
 		hadAssets.value = true
 		return
 	}
-	// In-place deletions (removeAssetFromAllCaches) mutate timelineAssets[bucket]
-	// without clearing timelineBuckets or incrementing assetsMovedGeneration.
-	if (hadAssets.value && currentBucket.value && !isLoading.value && !store.error) {
+	// When assetsMoved() triggers a reload, let the assetsMovedGeneration watcher
+	// refetch buckets before deciding whether the month is now empty.
+	if (store.assetsMovedGeneration !== seenAssetsMovedGeneration) return
+	if (hadAssets.value && !isLoading.value && !store.error) {
 		redirectToYearMonths()
 	}
 })
 
-watch(() => store.assetsMovedGeneration, () => {
+watch(() => store.assetsMovedGeneration, (generation) => {
+	seenAssetsMovedGeneration = generation
 	loadMonth({ redirectIfEmpty: true })
 })
 
@@ -279,43 +271,6 @@ onBeforeUnmount(() => {
 	gap: 8px;
 	background: var(--color-main-background);
 	border-bottom: 1px solid var(--color-border-dark);
-}
-
-.year-month-view__breadcrumb {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	font-size: 13px;
-	letter-spacing: 0.01em;
-}
-
-.year-month-view__crumb-link {
-	color: var(--color-text-maxcontrast);
-	text-decoration: none;
-	font-weight: 500;
-	border-radius: 4px;
-	padding: 2px 4px;
-}
-
-.year-month-view__crumb-link:hover {
-	color: var(--color-main-text);
-	background: var(--color-background-hover);
-}
-
-.year-month-view__crumb-link:focus-visible {
-	outline: 2px solid var(--color-primary);
-	outline-offset: 2px;
-}
-
-.year-month-view__crumb-link--current {
-	color: var(--color-main-text);
-	font-weight: 600;
-}
-
-.year-month-view__crumb-sep {
-	color: var(--color-text-maxcontrast);
-	user-select: none;
 }
 
 .year-month-view__nav {

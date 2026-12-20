@@ -258,7 +258,7 @@ describe('YearsView', () => {
 		expect(cover2026.attributes('src')).toBe('/thumb/asset-2026-newest')
 
 		expect(tiles[1].find('img').exists()).toBe(false)
-		expect(tiles[1].find('.years-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('.cover-tile__placeholder').exists()).toBe(true)
 	})
 
 	it('lazily loads a year cover only when its tile intersects and disconnects the observer on unmount', async () => {
@@ -282,8 +282,8 @@ describe('YearsView', () => {
 		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
 
 		const tiles = wrapper.findAll('.years-view__tile')
-		expect(tiles[0].find('.years-view__tile-placeholder').exists()).toBe(true)
-		expect(tiles[1].find('.years-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[0].find('.cover-tile__placeholder').exists()).toBe(true)
+		expect(tiles[1].find('.cover-tile__placeholder').exists()).toBe(true)
 
 		observers[0].trigger([
 			{ target: tiles[0].element, isIntersecting: true },
@@ -297,7 +297,7 @@ describe('YearsView', () => {
 		)
 		expect(tiles[0].find('img').attributes('src')).toBe('/thumb/asset-2026-dec-newest')
 		expect(tiles[1].find('img').exists()).toBe(false)
-		expect(tiles[1].find('.years-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('.cover-tile__placeholder').exists()).toBe(true)
 
 		wrapper.unmount()
 		expect(observers[0].disconnect).toHaveBeenCalledTimes(1)
@@ -346,12 +346,12 @@ describe('YearsView', () => {
 		expect(wrapper.find('.empty').exists()).toBe(false)
 		expect(wrapper.findAll('.years-view__tile')).toHaveLength(2)
 		expect(tiles[0].find('img').exists()).toBe(false)
-		expect(tiles[0].find('.years-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[0].find('.cover-tile__placeholder').exists()).toBe(true)
 		expect(tiles[1].find('img').attributes('src')).toBe('/thumb/asset-2024-cover')
 
 		await tiles[1].find('img').trigger('error')
 		expect(tiles[1].find('img').exists()).toBe(false)
-		expect(tiles[1].find('.years-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('.cover-tile__placeholder').exists()).toBe(true)
 	})
 })
 

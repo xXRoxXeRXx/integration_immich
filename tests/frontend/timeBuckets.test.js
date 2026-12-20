@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+	buildTimeBucketKey,
 	findAdjacentMonthBuckets,
 	findMonthBucket,
 	formatTimeBucket,
 	formatTimeBucketMonth,
 	groupBucketsByYear,
+	isValidYearParam,
 } from '../../src/services/timeBuckets.js'
 
 describe('formatTimeBucket', () => {
@@ -242,5 +244,34 @@ describe('findAdjacentMonthBuckets', () => {
 	it('returns nulls for empty or invalid inputs', () => {
 		expect(findAdjacentMonthBuckets([], 2024, 5)).toEqual({ previous: null, next: null })
 		expect(findAdjacentMonthBuckets(null, 2024, 5)).toEqual({ previous: null, next: null })
+	})
+})
+
+describe('buildTimeBucketKey', () => {
+	it('builds a midnight UTC ISO time bucket key with zero-padded year and month', () => {
+		expect(buildTimeBucketKey(2024, 5)).toBe('2024-05-01T00:00:00.000Z')
+		expect(buildTimeBucketKey(2026, 12)).toBe('2026-12-01T00:00:00.000Z')
+		expect(buildTimeBucketKey(99, 1)).toBe('0099-01-01T00:00:00.000Z')
+	})
+
+	it('returns null for non-integer or out-of-range year or month', () => {
+		expect(buildTimeBucketKey(0, 5)).toBeNull()
+		expect(buildTimeBucketKey(2024, 0)).toBeNull()
+		expect(buildTimeBucketKey(2024, 13)).toBeNull()
+		expect(buildTimeBucketKey(2024.5, 5)).toBeNull()
+		expect(buildTimeBucketKey('2024', 5)).toBeNull()
+	})
+})
+
+describe('isValidYearParam', () => {
+	it('accepts four-digit positive year strings and rejects invalid values', () => {
+		expect(isValidYearParam('2024')).toBe(true)
+		expect(isValidYearParam('0001')).toBe(true)
+		expect(isValidYearParam('0000')).toBe(false)
+		expect(isValidYearParam('24')).toBe(false)
+		expect(isValidYearParam('20245')).toBe(false)
+		expect(isValidYearParam('abcd')).toBe(false)
+		expect(isValidYearParam(2024)).toBe(false)
+		expect(isValidYearParam(null)).toBe(false)
 	})
 })

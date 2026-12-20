@@ -258,9 +258,10 @@ describe('YearMonthView', () => {
 		expect(store.lightbox.assets.map(a => a.id)).toEqual(['may-1', 'may-2'])
 	})
 
-	it('navigates back to the months overview when deleting the last photo leaves the month empty', async () => {
+	it('navigates back to the months overview when deleting the last photo leaves the month empty and prunes the empty bucket', async () => {
 		store.timelineBuckets = [
 			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 1 },
+			{ timeBucket: '2024-04-01T00:00:00.000Z', count: 3 },
 		]
 		store.timelineAssets = {
 			'2024-05-01T00:00:00.000Z': [{ id: 'may-1', type: 'IMAGE' }],
@@ -277,6 +278,35 @@ describe('YearMonthView', () => {
 			name: 'years-months',
 			params: { year: '2024' },
 		})
+		expect(store.timelineBuckets).toEqual([
+			{ timeBucket: '2024-04-01T00:00:00.000Z', count: 3 },
+		])
+		expect(storageMocks.removeItem).toHaveBeenCalledWith('timeline_buckets_with_partners')
+		expect(storageMocks.removeItem).toHaveBeenCalledWith('timeline_buckets_without_partners')
+	})
+
+	it('decrements the bucket count without removing the bucket or redirecting when deleting one of several photos', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 2 },
+		]
+		store.timelineAssets = {
+			'2024-05-01T00:00:00.000Z': [
+				{ id: 'may-1', type: 'IMAGE' },
+				{ id: 'may-2', type: 'IMAGE' },
+			],
+		}
+
+		const wrapper = mountYearMonthView(2024, 5)
+		await flushPromises()
+
+		store.removeAssetFromAllCaches('may-1')
+		await flushPromises()
+
+		expect(routerReplace).not.toHaveBeenCalled()
+		expect(store.timelineBuckets).toEqual([
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 1 },
+		])
+		expect(wrapper.findAll('.photo-item').map(el => el.text())).toEqual(['may-2'])
 	})
 
 	it('navigates back to the months overview when archiving the last photo removes the month bucket', async () => {

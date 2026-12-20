@@ -383,7 +383,7 @@ export const useImmichStore = defineStore('immich', {
 		// Albums show archived assets too, so only a move to the Locked Folder takes them out.
 		assetsMoved(ids, visibility) {
 			const keepInAlbum = visibility !== 'locked'
-			ids.forEach(id => this.removeAssetFromAllCaches(id, { keepInAlbum }))
+			ids.forEach(id => this.removeAssetFromAllCaches(id, { keepInAlbum, clearBucketCache: false }))
 			if (keepInAlbum) this.patchAlbumAssetVisibility(ids, visibility)
 			this.reloadTimelines()
 		},
@@ -853,10 +853,30 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
-		removeAssetFromAllCaches(assetId, { keepInAlbum = false } = {}) {
-			// Remove from timeline assets
+		removeAssetFromAllCaches(assetId, { keepInAlbum = false, clearBucketCache = true } = {}) {
+			// Remove from timeline assets and keep bucket counts in sync
+			let timelineChanged = false
 			for (const bucket in this.timelineAssets) {
-				this.timelineAssets[bucket] = this.timelineAssets[bucket].filter(a => a.id !== assetId)
+				const before = this.timelineAssets[bucket].length
+				const filtered = this.timelineAssets[bucket].filter(a => a.id !== assetId)
+				const removed = before - filtered.length
+				if (removed > 0) {
+					timelineChanged = true
+					if (filtered.length === 0) {
+						delete this.timelineAssets[bucket]
+					} else {
+						this.timelineAssets[bucket] = filtered
+					}
+					this.timelineBuckets = this.timelineBuckets
+						.map(b => b.timeBucket === bucket ? { ...b, count: Math.max(0, b.count - removed) } : b)
+						.filter(b => b.timeBucket !== bucket || b.count > 0)
+				}
+			}
+			if (timelineChanged && clearBucketCache) {
+				try {
+					appStorage.removeItem(BUCKET_CACHE_KEY(true))
+					appStorage.removeItem(BUCKET_CACHE_KEY(false))
+				} catch { /* storage unavailable — non-fatal */ }
 			}
 
 			// Remove from favorite assets
