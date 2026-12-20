@@ -562,7 +562,9 @@ OC.L10N.register(
     "Edit tag color": "Schlagwort-Farbe bearbeiten",
     "{succeeded} updated before error: {msg}": "{succeeded} aktualisiert vor Fehler: {msg}",
     "{succeeded} removed before error: {msg}": "{succeeded} entfernt vor Fehler: {msg}",
-    "Could not load photo tags": "Schlagwörter des Fotos konnten nicht geladen werden"
+    "Could not load photo tags": "Schlagwörter des Fotos konnten nicht geladen werden",
+    "Grid layout": "Rasteransicht",
+    "Choose color": "Farbe wählen"
   },
   "nplurals=2; plural=(n != 1);"
 );

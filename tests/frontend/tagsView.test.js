@@ -50,6 +50,11 @@ vi.mock('@nextcloud/vue', () => ({
 		emits: ['click'],
 		template: '<button type="button" v-bind="$attrs" :disabled="disabled" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
 	},
+	NcColorPicker: {
+		props: ['modelValue', 'palette', 'clearable', 'advancedFields'],
+		emits: ['update:modelValue', 'submit'],
+		template: '<div class="nc-color-picker"><slot /></div>',
+	},
 	NcDialog: {
 		props: ['name'],
 		emits: ['closing'],
@@ -59,7 +64,16 @@ vi.mock('@nextcloud/vue', () => ({
 		props: ['name', 'description'],
 		template: '<div class="empty-content"><span class="empty-name">{{ name }}</span><span class="empty-desc">{{ description }}</span><slot name="action" /></div>',
 	},
+	NcListItem: {
+		props: ['name', 'compact', 'forceMenu', 'actionsAriaLabel', 'active'],
+		emits: ['click'],
+		template: '<div class="nc-list-item" :data-name="name"><button type="button" class="tags-view__row-button" @click="$emit(\'click\', $event)"><slot name="icon" /><span class="tags-view__name">{{ name }}</span><slot name="subname" /></button><div class="nc-list-item__actions"><slot name="actions" /></div></div>',
+	},
 	NcLoadingIcon: { template: '<div class="loading-icon" />' },
+	NcNoteCard: {
+		props: ['type', 'text', 'showAlert'],
+		template: '<div class="nc-note-card" :data-type="type">{{ text }}<slot /><slot name="actions" /></div>',
+	},
 	NcTextField: {
 		props: ['modelValue', 'label', 'placeholder', 'helperText', 'error'],
 		emits: ['update:modelValue', 'trailing-button-click'],

@@ -82,6 +82,25 @@ vi.mock('@nextcloud/vue', () => ({
 	NcListItem: { template: '<div />' },
 	NcEmptyContent: { template: '<div><slot /></div>' },
 	NcLoadingIcon: { template: '<span />' },
+	NcNoteCard: {
+		props: ['type', 'text', 'showAlert'],
+		template: '<div class="nc-note-card">{{ text }}<slot /><slot name="actions" /></div>',
+	},
+	NcRadioGroup: {
+		props: ['modelValue', 'label', 'hideLabel'],
+		emits: ['update:modelValue'],
+		provide() {
+			return {
+				ncRadioSelect: (val) => this.$emit('update:modelValue', val),
+			}
+		},
+		template: '<fieldset class="nc-radio-group"><slot /></fieldset>',
+	},
+	NcRadioGroupButton: {
+		props: ['value', 'label', 'ariaLabel', 'disabled'],
+		inject: { ncRadioSelect: { default: () => () => {} } },
+		template: '<button type="button" :data-mode="value" :disabled="disabled" @click="ncRadioSelect(value)">{{ label }}</button>',
+	},
 	NcCheckboxRadioSwitch: {
 		props: ['modelValue', 'disabled'],
 		emits: ['update:modelValue'],

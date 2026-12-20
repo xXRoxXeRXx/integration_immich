@@ -319,39 +319,30 @@
 						<div v-if="assetTags.length" class="ic-lb-info__row ic-lb-info__tags">
 							<span class="ic-lb-info__label">{{ t('integration_immich', 'Tags') }}</span>
 							<div class="ic-lb-tag-chips">
-								<span
+								<NcChip
 									v-for="tag in assetTags"
 									:key="tag.id"
 									class="ic-lb-tag-chip"
+									:text="tag.value || tag.name"
+									:title="tag.value || tag.name"
+									variant="secondary"
+									:no-close="!canTagActiveAsset || mutatingTagIds.has(tag.id)"
+									:aria-label-close="t('integration_immich', 'Remove tag {name}', { name: tag.value || tag.name })"
+									role="button"
+									tabindex="0"
+									@click.stop="openTagFromLightbox(tag.id)"
+									@keydown.enter.stop.prevent="openTagFromLightbox(tag.id)"
+									@close="removeTagFromActiveAsset(tag)"
 								>
-									<button
-										type="button"
-										class="ic-lb-tag-chip__link"
-										:title="tag.value || tag.name"
-										@click.stop="openTagFromLightbox(tag.id)"
-									>
+									<template #icon>
 										<span
 											class="ic-lb-tag-chip__dot"
 											:class="{ 'ic-lb-tag-chip__dot--neutral': !tag.color }"
 											:style="tag.color ? { backgroundColor: tag.color } : null"
 											aria-hidden="true"
 										/>
-										<span class="ic-lb-tag-chip__label">{{ tag.value || tag.name }}</span>
-									</button>
-									<button
-										v-if="canTagActiveAsset"
-										type="button"
-										class="ic-lb-tag-chip__remove"
-										:title="t('integration_immich', 'Remove tag {name}', { name: tag.value || tag.name })"
-										:aria-label="t('integration_immich', 'Remove tag {name}', { name: tag.value || tag.name })"
-										:disabled="mutatingTagIds.has(tag.id)"
-										@click.stop="removeTagFromActiveAsset(tag)"
-									>
-										<svg viewBox="0 0 24 24" aria-hidden="true">
-											<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-										</svg>
-									</button>
-								</span>
+									</template>
+								</NcChip>
 							</div>
 						</div>
 						<div v-for="[label, val] in infoRows" :key="label" class="ic-lb-info__row">
@@ -416,18 +407,20 @@
 					<div v-if="(tagsStore.loading && !tagsStore.loaded) || (!activeAssetTagsHydrated && fetchingAssetTags)" class="ic-lb-album-panel__loading">
 						<NcLoadingIcon :size="24" />
 					</div>
-					<div v-else-if="tagsStore.error" class="ic-lb-tag-panel__error">
-						<p class="ic-lb-info__empty">{{ tagsStore.error }}</p>
-						<NcButton variant="secondary" @click="tagsStore.fetchTags({ force: true })">
-							{{ t('integration_immich', 'Try again') }}
-						</NcButton>
-					</div>
-					<div v-else-if="!activeAssetTagsHydrated" class="ic-lb-tag-panel__error">
-						<p class="ic-lb-info__empty">{{ t('integration_immich', 'Could not load photo tags') }}</p>
-						<NcButton variant="secondary" @click="ensureExifInfo">
-							{{ t('integration_immich', 'Try again') }}
-						</NcButton>
-					</div>
+					<NcNoteCard v-else-if="tagsStore.error" type="error" :show-alert="true" :text="tagsStore.error">
+						<template #actions>
+							<NcButton variant="secondary" @click="tagsStore.fetchTags({ force: true })">
+								{{ t('integration_immich', 'Try again') }}
+							</NcButton>
+						</template>
+					</NcNoteCard>
+					<NcNoteCard v-else-if="!activeAssetTagsHydrated" type="error" :show-alert="true" :text="t('integration_immich', 'Could not load photo tags')">
+						<template #actions>
+							<NcButton variant="secondary" @click="ensureExifInfo">
+								{{ t('integration_immich', 'Try again') }}
+							</NcButton>
+						</template>
+					</NcNoteCard>
 					<template v-else>
 						<div class="ic-lb-tag-panel__search">
 							<NcTextField
@@ -438,15 +431,17 @@
 							/>
 						</div>
 						<template v-if="canCreateTags">
-							<button
+							<NcButton
 								v-if="!creatingTag"
-								type="button"
-								class="ic-lb-album-panel__item ic-lb-album-panel__item--new ic-lb-tag-panel__new-trigger"
+								variant="tertiary"
+								class="ic-lb-tag-panel__new-trigger"
 								@click.stop="creatingTag = true"
 							>
-								<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z" /></svg>
+								<template #icon>
+									<PlusIcon :size="18" />
+								</template>
 								{{ t('integration_immich', 'New tag') }}
-							</button>
+							</NcButton>
 							<div v-else class="ic-lb-album-panel__new-form ic-lb-tag-panel__new-form">
 								<NcTextField
 									ref="newTagInputEl"
@@ -473,11 +468,11 @@
 								v-for="row in visibleTagRows"
 								:key="row.node.id"
 								class="ic-lb-tag-panel__row"
-								:style="{ paddingLeft: `${12 + row.depth * 16}px` }"
+								:style="{ paddingLeft: `${8 + row.depth * 16}px` }"
 							>
-								<button
+								<NcButton
 									v-if="row.hasChildren"
-									type="button"
+									variant="tertiary-no-background"
 									class="ic-lb-tag-panel__chevron"
 									:aria-expanded="row.isExpanded ? 'true' : 'false'"
 									:aria-label="row.isExpanded
@@ -485,37 +480,34 @@
 										: t('integration_immich', 'Expand {name}', { name: row.node.name })"
 									@click.stop="toggleTagExpanded(row.node.id)"
 								>
-									<svg viewBox="0 0 24 24" aria-hidden="true">
-										<path v-if="row.isExpanded" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" />
-										<path v-else d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z" />
-									</svg>
-								</button>
+									<template #icon>
+										<ChevronDownIcon v-if="row.isExpanded" :size="18" />
+										<ChevronRightIcon v-else :size="18" />
+									</template>
+								</NcButton>
 								<span v-else class="ic-lb-tag-panel__chevron-spacer" aria-hidden="true" />
-								<button
-									type="button"
+								<NcListItem
 									class="ic-lb-tag-panel__row-btn"
 									:class="{ 'ic-lb-tag-panel__row-btn--assigned': activeAssetTagIds.has(row.node.id) }"
+									:name="row.node.name"
+									:compact="true"
+									:active="activeAssetTagIds.has(row.node.id)"
 									:title="row.node.value || row.node.name"
 									:aria-pressed="activeAssetTagIds.has(row.node.id) ? 'true' : 'false'"
-									:disabled="!activeAssetTagsHydrated || mutatingTagIds.has(row.node.id)"
 									@click.stop="toggleTagForActiveAsset(row.node)"
 								>
-									<span
-										class="ic-lb-tag-chip__dot"
-										:class="{ 'ic-lb-tag-chip__dot--neutral': !row.node.color }"
-										:style="row.node.color ? { backgroundColor: row.node.color } : null"
-										aria-hidden="true"
-									/>
-									<span class="ic-lb-tag-panel__name">{{ row.node.name }}</span>
-									<svg
-										v-if="activeAssetTagIds.has(row.node.id)"
-										class="ic-lb-tag-panel__check"
-										viewBox="0 0 24 24"
-										aria-hidden="true"
-									>
-										<path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z" />
-									</svg>
-								</button>
+									<template #icon>
+										<span
+											class="ic-lb-tag-chip__dot"
+											:class="{ 'ic-lb-tag-chip__dot--neutral': !row.node.color }"
+											:style="row.node.color ? { backgroundColor: row.node.color } : null"
+											aria-hidden="true"
+										/>
+									</template>
+									<template v-if="activeAssetTagIds.has(row.node.id)" #details>
+										<CheckIcon class="ic-lb-tag-panel__check" :size="16" aria-hidden="true" />
+									</template>
+								</NcListItem>
 							</div>
 						</div>
 					</template>
@@ -577,7 +569,11 @@ import { useTagTree } from '../composables/useTagTree.js'
 import SharedLinkDialog from './SharedLinkDialog.vue'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { translate as t, getCanonicalLocale } from '@nextcloud/l10n'
-import { NcButton, NcDialog, NcLoadingIcon, NcListItem, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcChip, NcDialog, NcListItem, NcLoadingIcon, NcNoteCard, NcTextField } from '@nextcloud/vue'
+import CheckIcon from 'vue-material-design-icons/Check.vue'
+import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
+import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { useFormatTime } from '@nextcloud/vue/composables/useFormatDateTime'
 import { useHotKey } from '@nextcloud/vue/composables/useHotKey'
 import { logger } from '../services/logger.js'

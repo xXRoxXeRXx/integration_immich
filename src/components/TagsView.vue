@@ -77,34 +77,37 @@
 					:aria-level="row.depth + 1"
 					:aria-expanded="row.hasChildren ? String(row.isExpanded) : undefined"
 					:style="{ paddingLeft: `${row.depth * 24}px` }">
-					<button v-if="row.hasChildren"
-						type="button"
+					<NcButton v-if="row.hasChildren"
+						variant="tertiary-no-background"
 						class="tags-view__toggle"
 						:aria-label="row.isExpanded
 							? t('integration_immich', 'Collapse {name}', { name: row.node.name })
 							: t('integration_immich', 'Expand {name}', { name: row.node.name })"
 						@click.stop="toggleExpand(row.node.id)">
-						<ChevronDownIcon v-if="row.isExpanded" :size="20" />
-						<ChevronRightIcon v-else :size="20" />
-					</button>
+						<template #icon>
+							<ChevronDownIcon v-if="row.isExpanded" :size="20" />
+							<ChevronRightIcon v-else :size="20" />
+						</template>
+					</NcButton>
 					<span v-else class="tags-view__toggle-spacer" aria-hidden="true" />
 
-					<button type="button"
-						class="tags-view__row-button"
+					<NcListItem
+						class="tags-view__list-item"
+						:name="row.node.name"
+						:compact="true"
+						:force-menu="true"
+						:actions-aria-label="t('integration_immich', 'Tag actions')"
 						@click="openTag(row.node)">
-						<span class="tags-view__dot"
-							:class="{ 'tags-view__dot--neutral': !row.node.color }"
-							:style="row.node.color ? { backgroundColor: row.node.color } : null"
-							aria-hidden="true" />
-						<span class="tags-view__name">{{ row.node.name }}</span>
-						<span v-if="searchQuery.trim() && row.node.value !== row.node.name"
-							class="tags-view__path">
-							{{ row.node.value }}
-						</span>
-					</button>
-
-					<div v-if="hasRowActions" class="tags-view__row-actions" @click.stop>
-						<NcActions :aria-label="t('integration_immich', 'Tag actions')">
+						<template #icon>
+							<span class="tags-view__dot"
+								:class="{ 'tags-view__dot--neutral': !row.node.color }"
+								:style="row.node.color ? { backgroundColor: row.node.color } : null"
+								aria-hidden="true" />
+						</template>
+						<template v-if="searchQuery.trim() && row.node.value !== row.node.name" #subname>
+							<span class="tags-view__path">{{ row.node.value }}</span>
+						</template>
+						<template v-if="hasRowActions" #actions>
 							<NcActionButton v-if="tagsStore.capabilities.canCreate" @click="openCreateDialog(row.node)">
 								<template #icon>
 									<PlusIcon :size="20" />
@@ -123,8 +126,8 @@
 								</template>
 								{{ t('integration_immich', 'Delete') }}
 							</NcActionButton>
-						</NcActions>
-					</div>
+						</template>
+					</NcListItem>
 				</li>
 			</ul>
 		</template>
@@ -139,7 +142,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NcActionButton, NcActions, NcButton, NcEmptyContent, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
+import { NcActionButton, NcButton, NcEmptyContent, NcListItem, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
@@ -262,58 +265,29 @@ onMounted(() => {
 	background: var(--color-background-hover);
 }
 
-.tags-view__toggle,
 .tags-view__toggle-spacer {
-	width: 36px;
-	height: 36px;
-	flex: 0 0 36px;
+	width: 44px;
+	height: 44px;
+	flex: 0 0 44px;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	margin-left: 4px;
 }
 
 .tags-view__toggle {
-	border: none;
-	background: transparent;
-	color: var(--color-text-maxcontrast);
-	border-radius: var(--border-radius-pill);
-	cursor: pointer;
-	padding: 0;
+	flex: 0 0 auto;
 }
 
-.tags-view__toggle:hover,
-.tags-view__toggle:focus-visible {
-	background: var(--color-background-dark);
-	color: var(--color-main-text);
-}
-
-.tags-view__row-button {
+.tags-view__list-item {
 	flex: 1 1 auto;
 	min-width: 0;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 10px 14px 10px 4px;
-	border: none;
-	background: transparent;
-	color: var(--color-main-text);
-	text-align: left;
-	cursor: pointer;
-	font: inherit;
-}
-
-.tags-view__row-button:focus-visible {
-	outline: 2px solid var(--color-primary-element);
-	outline-offset: -2px;
-	border-radius: var(--border-radius);
 }
 
 .tags-view__dot {
-	width: 10px;
-	height: 10px;
+	width: 12px;
+	height: 12px;
 	border-radius: 50%;
-	flex: 0 0 10px;
+	display: inline-block;
 	border: 1px solid rgba(0, 0, 0, 0.12);
 }
 
@@ -323,18 +297,8 @@ onMounted(() => {
 	border-color: transparent;
 }
 
-.tags-view__name {
-	font-weight: 500;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .tags-view__path {
 	color: var(--color-text-maxcontrast);
 	font-size: 0.875rem;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 </style>

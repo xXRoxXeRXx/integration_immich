@@ -31,12 +31,21 @@ vi.mock('@nextcloud/vue', () => ({
 	NcButton: {
 		props: ['variant', 'disabled'],
 		emits: ['click'],
-		template: '<button type="button" :data-variant="variant" :disabled="disabled" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+		template: '<button type="button" v-bind="$attrs" :data-variant="variant" :disabled="disabled" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+	},
+	NcColorPicker: {
+		props: ['modelValue', 'palette', 'clearable', 'advancedFields'],
+		emits: ['update:modelValue', 'submit'],
+		template: '<div class="nc-color-picker"><slot /><div class="nc-color-picker__palette"><button v-for="hex in palette" :key="hex" type="button" :data-color="hex" @click="$emit(\'update:modelValue\', hex)">{{ hex }}</button></div></div>',
 	},
 	NcDialog: {
 		props: ['name'],
 		emits: ['closing'],
 		template: '<div class="nc-dialog" :data-name="name"><h2>{{ name }}</h2><div class="nc-dialog__body"><slot /></div><div class="nc-dialog__actions"><slot name="actions" /></div></div>',
+	},
+	NcNoteCard: {
+		props: ['type', 'text', 'showAlert'],
+		template: '<div class="nc-note-card" :data-type="type" :role="showAlert ? \'alert\' : undefined">{{ text }}<slot /></div>',
 	},
 	NcTextField: {
 		props: ['modelValue', 'label', 'placeholder', 'helperText', 'error'],

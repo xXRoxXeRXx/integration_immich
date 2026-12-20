@@ -7,39 +7,36 @@
 		:name="t('integration_immich', 'Edit tags')"
 		@closing="close">
 		<div class="batch-tag-dialog">
-			<div class="batch-tag-dialog__mode" role="radiogroup" :aria-label="t('integration_immich', 'Tagging mode')">
-				<button
-					type="button"
-					class="batch-tag-dialog__mode-btn"
-					:class="{ 'batch-tag-dialog__mode-btn--active': mode === 'add' }"
-					data-mode="add"
-					:aria-pressed="String(mode === 'add')"
-					:disabled="submitting"
-					@click="mode = 'add'">
-					{{ t('integration_immich', 'Add tags') }}
-				</button>
-				<button
-					type="button"
-					class="batch-tag-dialog__mode-btn"
-					:class="{ 'batch-tag-dialog__mode-btn--active': mode === 'remove' }"
-					data-mode="remove"
-					:aria-pressed="String(mode === 'remove')"
-					:disabled="submitting"
-					@click="mode = 'remove'">
-					{{ t('integration_immich', 'Remove tags') }}
-				</button>
-			</div>
+			<NcRadioGroup
+				v-model="mode"
+				class="batch-tag-dialog__mode"
+				:label="t('integration_immich', 'Tagging mode')"
+				:hide-label="true">
+				<NcRadioGroupButton
+					value="add"
+					:label="t('integration_immich', 'Add tags')"
+					:disabled="submitting" />
+				<NcRadioGroupButton
+					value="remove"
+					:label="t('integration_immich', 'Remove tags')"
+					:disabled="submitting" />
+			</NcRadioGroup>
 
 			<div v-if="tagsStore.loading && !tagsStore.loaded" class="batch-tag-dialog__loading">
 				<NcLoadingIcon :size="32" />
 			</div>
 
-			<div v-else-if="tagsStore.error" class="batch-tag-dialog__error-state">
-				<p class="batch-tag-dialog__empty">{{ tagsStore.error }}</p>
-				<NcButton variant="secondary" @click="tagsStore.fetchTags({ force: true })">
-					{{ t('integration_immich', 'Try again') }}
-				</NcButton>
-			</div>
+			<NcNoteCard
+				v-else-if="tagsStore.error"
+				type="error"
+				:show-alert="true"
+				:text="tagsStore.error">
+				<template #actions>
+					<NcButton variant="secondary" @click="tagsStore.fetchTags({ force: true })">
+						{{ t('integration_immich', 'Try again') }}
+					</NcButton>
+				</template>
+			</NcNoteCard>
 
 			<template v-else>
 				<div class="batch-tag-dialog__search">
@@ -77,17 +74,19 @@
 						role="treeitem"
 						:aria-expanded="row.hasChildren ? String(row.isExpanded) : undefined"
 						:style="{ paddingLeft: `${8 + row.depth * 18}px` }">
-						<button
+						<NcButton
 							v-if="row.hasChildren"
-							type="button"
+							variant="tertiary-no-background"
 							class="batch-tag-dialog__toggle"
 							:aria-label="row.isExpanded
 								? t('integration_immich', 'Collapse {name}', { name: row.node.name })
 								: t('integration_immich', 'Expand {name}', { name: row.node.name })"
 							@click="toggleExpand(row.node.id)">
-							<ChevronDownIcon v-if="row.isExpanded" :size="18" />
-							<ChevronRightIcon v-else :size="18" />
-						</button>
+							<template #icon>
+								<ChevronDownIcon v-if="row.isExpanded" :size="18" />
+								<ChevronRightIcon v-else :size="18" />
+							</template>
+						</NcButton>
 						<span v-else class="batch-tag-dialog__toggle-spacer" aria-hidden="true" />
 						<NcCheckboxRadioSwitch
 							class="batch-tag-dialog__checkbox"
@@ -128,7 +127,16 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { NcButton, NcCheckboxRadioSwitch, NcDialog, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
+import {
+	NcButton,
+	NcCheckboxRadioSwitch,
+	NcDialog,
+	NcLoadingIcon,
+	NcNoteCard,
+	NcRadioGroup,
+	NcRadioGroupButton,
+	NcTextField,
+} from '@nextcloud/vue'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'

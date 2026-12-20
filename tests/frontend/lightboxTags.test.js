@@ -54,7 +54,12 @@ vi.mock('@nextcloud/vue', () => ({
 	NcButton: {
 		props: ['variant', 'disabled'],
 		emits: ['click'],
-		template: '<button type="button" :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>',
+		template: '<button type="button" v-bind="$attrs" :disabled="disabled" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+	},
+	NcChip: {
+		props: ['text', 'noClose', 'variant', 'ariaLabelClose', 'title'],
+		emits: ['click', 'close'],
+		template: '<span v-bind="$attrs" :title="title"><button type="button" class="ic-lb-tag-chip__link" :title="title" @click="$emit(\'click\', $event)"><slot name="icon" /><span class="ic-lb-tag-chip__label">{{ text }}</span></button><button v-if="!noClose" type="button" class="ic-lb-tag-chip__remove" :aria-label="ariaLabelClose" @click.stop="$emit(\'close\')">×</button></span>',
 	},
 	NcDialog: {
 		props: ['name'],
@@ -62,8 +67,13 @@ vi.mock('@nextcloud/vue', () => ({
 	},
 	NcLoadingIcon: { template: '<span class="nc-loading-stub" />' },
 	NcListItem: {
-		props: ['name', 'active'],
-		template: '<button type="button" class="nc-list-item-stub" :data-name="name" @click="$emit(\'click\', $event)">{{ name }}</button>',
+		props: ['name', 'active', 'compact', 'title'],
+		emits: ['click'],
+		template: '<button type="button" v-bind="$attrs" class="nc-list-item-stub" :data-name="name" :title="title" @click="$emit(\'click\', $event)"><slot name="icon" /><span>{{ name }}</span><slot name="details" /></button>',
+	},
+	NcNoteCard: {
+		props: ['type', 'text', 'showAlert'],
+		template: '<div class="nc-note-card" :data-type="type">{{ text }}<slot /><slot name="actions" /></div>',
 	},
 	NcTextField: {
 		props: ['modelValue', 'label', 'placeholder', 'showTrailingButton', 'trailingButtonLabel'],

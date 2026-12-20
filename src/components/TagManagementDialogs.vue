@@ -16,9 +16,7 @@
 					:helper-text="createValidationError || t('integration_immich', 'Use “/” to create nested tags, e.g. Travel/2025/Japan.')"
 					:error="Boolean(createValidationError)"
 					:disabled="submitting" />
-				<p v-if="submitError" class="tag-dialog__error" role="alert">
-					{{ submitError }}
-				</p>
+				<NcNoteCard v-if="submitError" type="error" :show-alert="true" :text="submitError" />
 			</form>
 			<template #actions>
 				<NcButton variant="tertiary" :disabled="submitting" @click="close">
@@ -41,30 +39,32 @@
 
 				<div class="tag-dialog__color-section">
 					<span class="tag-dialog__color-label">{{ t('integration_immich', 'Color') }}</span>
-					<div class="tag-dialog__palette" role="radiogroup" :aria-label="t('integration_immich', 'Tag color')">
-						<button
-							type="button"
-							class="tag-dialog__no-color"
-							:class="{ 'tag-dialog__swatch--active': normalizedEditColor === null && !editColorError }"
+					<div class="tag-dialog__picker-row">
+						<NcColorPicker
+							:model-value="normalizedEditColor ?? undefined"
+							:palette="TAG_COLOR_PALETTE"
+							:clearable="true"
+							:advanced-fields="true"
+							@update:model-value="onPickerChange"
+							@submit="onPickerChange">
+							<NcButton variant="secondary" :disabled="submitting">
+								<template #icon>
+									<span
+										class="tag-dialog__preview-dot"
+										:class="{ 'tag-dialog__preview-dot--neutral': !normalizedEditColor }"
+										:style="normalizedEditColor ? { backgroundColor: normalizedEditColor } : null"
+										aria-hidden="true" />
+								</template>
+								{{ normalizedEditColor || t('integration_immich', 'Choose color') }}
+							</NcButton>
+						</NcColorPicker>
+						<NcButton
+							variant="tertiary"
 							data-color="none"
-							:aria-pressed="String(normalizedEditColor === null && !editColorError)"
-							:disabled="submitting"
+							:disabled="submitting || !editColorInput.trim()"
 							@click="selectColor(null)">
 							{{ t('integration_immich', 'No color') }}
-						</button>
-						<button
-							v-for="hex in TAG_COLOR_PALETTE"
-							:key="hex"
-							type="button"
-							class="tag-dialog__swatch"
-							:class="{ 'tag-dialog__swatch--active': normalizedEditColor === hex }"
-							:data-color="hex"
-							:style="{ backgroundColor: hex }"
-							:title="hex"
-							:aria-label="hex"
-							:aria-pressed="String(normalizedEditColor === hex)"
-							:disabled="submitting"
-							@click="selectColor(hex)" />
+						</NcButton>
 					</div>
 
 					<NcTextField
@@ -76,9 +76,7 @@
 						:disabled="submitting" />
 				</div>
 
-				<p v-if="submitError" class="tag-dialog__error" role="alert">
-					{{ submitError }}
-				</p>
+				<NcNoteCard v-if="submitError" type="error" :show-alert="true" :text="submitError" />
 			</form>
 			<template #actions>
 				<NcButton variant="tertiary" :disabled="submitting" @click="close">
@@ -98,15 +96,15 @@
 				<p>
 					{{ t('integration_immich', 'Are you sure you want to delete the tag “{name}”?', { name: props.targetTag.value || props.targetTag.name }) }}
 				</p>
-				<p class="tag-dialog__note">
-					{{ t('integration_immich', 'Photos and videos will not be deleted.') }}
-				</p>
-				<p v-if="descendantCount > 0" class="tag-dialog__warning" role="alert">
-					{{ n('integration_immich', 'This will also delete {count} sub-tag.', 'This will also delete {count} sub-tags.', descendantCount, { count: descendantCount }) }}
-				</p>
-				<p v-if="submitError" class="tag-dialog__error" role="alert">
-					{{ submitError }}
-				</p>
+				<NcNoteCard
+					type="info"
+					:text="t('integration_immich', 'Photos and videos will not be deleted.')" />
+				<NcNoteCard
+					v-if="descendantCount > 0"
+					type="warning"
+					:show-alert="true"
+					:text="n('integration_immich', 'This will also delete {count} sub-tag.', 'This will also delete {count} sub-tags.', descendantCount, { count: descendantCount })" />
+				<NcNoteCard v-if="submitError" type="error" :show-alert="true" :text="submitError" />
 			</div>
 			<template #actions>
 				<NcButton variant="tertiary" :disabled="submitting" @click="close">
@@ -122,7 +120,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { NcButton, NcDialog, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcColorPicker, NcDialog, NcNoteCard, NcTextField } from '@nextcloud/vue'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { useTagsStore } from '../store/tags.js'
@@ -212,6 +210,10 @@ const descendantCount = computed(() => {
 
 function selectColor(hex) {
 	editColorInput.value = hex ?? ''
+}
+
+function onPickerChange(hex) {
+	editColorInput.value = typeof hex === 'string' && hex.trim() ? hex.trim().toLowerCase() : ''
 }
 
 function close() {
@@ -319,22 +321,25 @@ async function submitDelete() {
 	color: var(--color-main-text);
 }
 
-.tag-dialog__palette {
+.tag-dialog__picker-row {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 }
 
-.tag-dialog__no-color {
-	padding: 4px 10px;
-	border: 1px solid var(--color-border-dark);
-	border-radius: var(--border-radius-pill, 999px);
-	background: var(--color-main-background);
-	color: var(--color-main-text);
-	font: inherit;
-	font-size: 0.8125rem;
-	cursor: pointer;
+.tag-dialog__preview-dot {
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	display: inline-block;
+	border: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.tag-dialog__preview-dot--neutral {
+	background-color: var(--color-text-maxcontrast);
+	opacity: 0.45;
+	border-color: transparent;
 }
 
 .tag-dialog__swatch {

@@ -56,7 +56,17 @@ vi.mock('@nextcloud/vue', () => ({
 	NcButton: {
 		props: ['variant', 'disabled'],
 		emits: ['click'],
-		template: '<button type="button" :disabled="disabled" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+		template: '<button type="button" v-bind="$attrs" :disabled="disabled" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+	},
+	NcChip: {
+		props: ['text', 'noClose', 'variant', 'ariaLabelClose'],
+		emits: ['click', 'close'],
+		template: '<button type="button" v-bind="$attrs" @click="$emit(\'click\', $event)"><slot name="icon" /><span>{{ text }}</span></button>',
+	},
+	NcColorPicker: {
+		props: ['modelValue', 'palette', 'clearable', 'advancedFields'],
+		emits: ['update:modelValue', 'submit'],
+		template: '<div class="nc-color-picker"><slot /></div>',
 	},
 	NcDialog: {
 		props: ['name'],
@@ -68,6 +78,25 @@ vi.mock('@nextcloud/vue', () => ({
 		template: '<div class="empty">{{ name }}|{{ description }}<slot name="action" /></div>',
 	},
 	NcLoadingIcon: { template: '<i class="loading" />' },
+	NcNoteCard: {
+		props: ['type', 'text', 'showAlert'],
+		template: '<div class="nc-note-card" :data-type="type" :role="showAlert ? \'alert\' : undefined">{{ text }}<slot /><slot name="actions" /></div>',
+	},
+	NcRadioGroup: {
+		props: ['modelValue', 'label', 'hideLabel'],
+		emits: ['update:modelValue'],
+		provide() {
+			return {
+				ncRadioSelect: (val) => this.$emit('update:modelValue', val),
+			}
+		},
+		template: '<fieldset class="nc-radio-group" :aria-label="label"><slot /></fieldset>',
+	},
+	NcRadioGroupButton: {
+		props: ['value', 'label', 'ariaLabel', 'disabled'],
+		inject: { ncRadioSelect: { default: () => () => {} } },
+		template: '<button type="button" v-bind="$attrs" :aria-label="ariaLabel || label" :disabled="disabled" @click="ncRadioSelect(value)"><slot name="icon" />{{ label }}</button>',
+	},
 	NcTextField: {
 		props: ['modelValue', 'label', 'placeholder', 'helperText', 'error'],
 		emits: ['update:modelValue'],

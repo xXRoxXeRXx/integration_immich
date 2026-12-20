@@ -81,53 +81,65 @@
 					<span class="tag-detail__count">
 						{{ n('integration_immich', '{count} photo', '{count} photos', store.tagAssets.length, { count: store.tagAssets.length }) }}
 					</span>
-					<button v-if="store.tagAssets.length > 0"
-						type="button"
+					<NcButton v-if="store.tagAssets.length > 0"
+						variant="tertiary-no-background"
 						class="tag-detail__select-all"
 						:title="t('integration_immich', 'Select all photos')"
 						:aria-label="t('integration_immich', 'Select all photos')"
 						@click="store.toggleAssetsSelection(store.tagAssets.map(asset => asset.id))">
-						<CheckboxMultipleOutlineIcon :size="18" />
-					</button>
-					<div class="tag-detail__layout-toggle">
-						<button
-							type="button"
-							class="tag-detail__layout-btn"
-							:class="{ 'tag-detail__layout-btn--active': store.gridLayout === 'grid' }"
-							:title="t('integration_immich', 'Square grid')"
+						<template #icon>
+							<CheckboxMultipleOutlineIcon :size="18" />
+						</template>
+					</NcButton>
+					<NcRadioGroup
+						class="tag-detail__layout-toggle"
+						:model-value="store.gridLayout"
+						:label="t('integration_immich', 'Grid layout')"
+						:hide-label="true"
+						@update:model-value="val => store.setGridLayout(val)">
+						<NcRadioGroupButton
+							value="grid"
 							:aria-label="t('integration_immich', 'Square grid')"
-							@click="store.setGridLayout('grid')">
-							<ViewGridIcon :size="16" />
-						</button>
-						<button
-							type="button"
-							class="tag-detail__layout-btn"
-							:class="{ 'tag-detail__layout-btn--active': store.gridLayout === 'masonry' }"
-							:title="t('integration_immich', 'Masonry grid')"
+							:title="t('integration_immich', 'Square grid')">
+							<template #icon>
+								<ViewGridIcon :size="16" />
+							</template>
+						</NcRadioGroupButton>
+						<NcRadioGroupButton
+							value="masonry"
 							:aria-label="t('integration_immich', 'Masonry grid')"
-							@click="store.setGridLayout('masonry')">
-							<ViewQuiltIcon :size="16" />
-						</button>
-					</div>
+							:title="t('integration_immich', 'Masonry grid')">
+							<template #icon>
+								<ViewQuiltIcon :size="16" />
+							</template>
+						</NcRadioGroupButton>
+					</NcRadioGroup>
 				</div>
 			</div>
 
 			<div v-if="childTags.length > 0"
 				class="tag-detail__children"
 				:aria-label="t('integration_immich', 'Sub-tags')">
-				<button
+				<NcChip
 					v-for="child in childTags"
 					:key="child.id"
-					type="button"
 					class="tag-detail__chip"
-					@click="openTag(child.id)">
-					<span
-						class="tag-detail__chip-dot"
-						:class="{ 'tag-detail__chip-dot--neutral': !child.color }"
-						:style="child.color ? { backgroundColor: child.color } : null"
-						aria-hidden="true" />
-					<span class="tag-detail__chip-label">{{ child.name }}</span>
-				</button>
+					:text="child.name"
+					:no-close="true"
+					variant="secondary"
+					role="button"
+					tabindex="0"
+					@click="openTag(child.id)"
+					@keydown.enter.prevent="openTag(child.id)"
+					@keydown.space.prevent="openTag(child.id)">
+					<template #icon>
+						<span
+							class="tag-detail__chip-dot"
+							:class="{ 'tag-detail__chip-dot--neutral': !child.color }"
+							:style="child.color ? { backgroundColor: child.color } : null"
+							aria-hidden="true" />
+					</template>
+				</NcChip>
 			</div>
 
 			<NcEmptyContent v-if="store.tagError"
@@ -162,14 +174,16 @@
 					@click="(_, idx) => store.openLightbox(store.tagAssets, idx)" />
 				<div v-if="store.tagNextPage" ref="loadMoreSentinel" class="tag-detail__more">
 					<NcLoadingIcon v-if="store.tagLoadingMore" :size="32" />
-					<template v-else-if="store.tagMoreError">
-						<span class="tag-detail__more-error" role="alert">
-							{{ t('integration_immich', 'More photos could not be loaded: {error}', { error: store.tagMoreError }) }}
-						</span>
-						<NcButton variant="secondary" @click="store.fetchMoreTagAssets()">
-							{{ t('integration_immich', 'Try again') }}
-						</NcButton>
-					</template>
+					<NcNoteCard v-else-if="store.tagMoreError"
+						type="error"
+						:show-alert="true"
+						:text="t('integration_immich', 'More photos could not be loaded: {error}', { error: store.tagMoreError })">
+						<template #actions>
+							<NcButton variant="secondary" @click="store.fetchMoreTagAssets()">
+								{{ t('integration_immich', 'Try again') }}
+							</NcButton>
+						</template>
+					</NcNoteCard>
 					<NcButton v-else variant="secondary" @click="store.fetchMoreTagAssets()">
 						{{ t('integration_immich', 'Load more') }}
 					</NcButton>
@@ -194,8 +208,12 @@ import {
 	NcBreadcrumb,
 	NcBreadcrumbs,
 	NcButton,
+	NcChip,
 	NcEmptyContent,
 	NcLoadingIcon,
+	NcNoteCard,
+	NcRadioGroup,
+	NcRadioGroupButton,
 } from '@nextcloud/vue'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
