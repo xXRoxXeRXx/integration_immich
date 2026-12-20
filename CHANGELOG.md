@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Month page** (`/#/years/:year/:month`) showing that month's photos in the chosen square grid or masonry layout with full **All years › &lt;year&gt; › &lt;month&gt;** breadcrumb, previous/next month arrows skipping empty months, month-scoped lightbox, selection and bulk actions, and automatic return to the months overview when deleting or archiving the last photos of a month (#277, #281)
   - **Two-way position keeping** when switching modes: Timeline → Years opens the months overview of the year currently at the top of the timeline, and Month page → Timeline scrolls directly to that month using its bucket offset geometry (#277, #284, #285)
 
+### Fixed
+
+- Include `albumUser.*`, `sharedLink.*`, and `user.read` in API key permission validation (`ImmichService::REQUIRED_PERMISSIONS`) and document all required permissions (`stack.*`, `sharedLink.*`, `albumUser.*`, `user.read`) in `README.md`
+
 ## [1.12.0] - 2026-12-20
 
 ### Added

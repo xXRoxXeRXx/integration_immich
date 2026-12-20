@@ -162,19 +162,30 @@ When creating an API key in Immich (*Account Settings → API Keys → New API k
 | `album.update` | Rename albums |
 | `albumAsset.create` | Add assets to albums |
 | `albumAsset.delete` | Remove assets from albums |
+| `albumUser.create` | Share albums with other Immich users |
+| `albumUser.delete` | Remove users from albums or leave shared albums |
+| `albumUser.update` | Change Viewer / Editor roles of album members |
 | `asset.delete` | Delete assets from Immich (moves to trash if enabled) and restore them from the trash |
 | `asset.download` | Download originals and archives to Nextcloud |
-| `asset.read` | Timeline, asset details, EXIF metadata, search |
-| `asset.update` | Mark / unmark favorites, archive, move into the Locked Folder |
+| `asset.read` | Timeline, asset details, EXIF metadata, search, Explore, Places, Recently added |
+| `asset.update` | Mark / unmark favorites, edit descriptions, archive, move into the Locked Folder |
 | `asset.upload` | Upload files from Nextcloud to Immich |
 | `asset.view` | Thumbnails and video streaming |
 | `folder.read` | Browse the folder structure in the Folders view (requires *Administration → Features → Folder view* enabled in Immich) |
 | `map.read` | Load map markers for the Map view |
 | `memory.read` | Show the memories of the day |
-| `tag.read` | List your tags for the tag filter of the Search view |
-| `person.read` | List recognized people and their thumbnails |
 | `partner.read` | List partners and browse libraries shared with you |
-| `user.read` | Validate the connection and identify the current user |
+| `person.read` | List recognized people and their thumbnails |
+| `sharedLink.create` | Create public share links for assets and albums |
+| `sharedLink.delete` | Revoke public share links |
+| `sharedLink.read` | List and inspect public share links |
+| `sharedLink.update` | Edit public share link settings |
+| `stack.create` | Create photo stacks |
+| `stack.delete` | Unstack (dissolve) photo stacks |
+| `stack.read` | Load stack members in the lightbox |
+| `stack.update` | Set stack cover or remove a single asset from a stack |
+| `tag.read` | List your tags for the tag filter of the Search view |
+| `user.read` | Identify the current user and list Immich users when sharing albums |
 
 > **Tip:** Immich lets you create multiple API keys with different scopes. Creating a dedicated key for the Nextcloud integration (with only the permissions above) is recommended over using a full-access key.
 >

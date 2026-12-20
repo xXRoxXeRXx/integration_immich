@@ -396,6 +396,9 @@ class ImmichService {
         'album.delete',
         'albumAsset.create',
         'albumAsset.delete',
+        'albumUser.create',
+        'albumUser.update',
+        'albumUser.delete',
         'person.read',
         'partner.read',
         'map.read',
@@ -406,6 +409,11 @@ class ImmichService {
         'stack.create',
         'stack.update',
         'stack.delete',
+        'sharedLink.read',
+        'sharedLink.create',
+        'sharedLink.update',
+        'sharedLink.delete',
+        'user.read',
     ];
 
     public function validateConnection(): array {

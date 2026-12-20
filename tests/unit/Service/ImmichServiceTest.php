@@ -2551,4 +2551,37 @@ class ImmichServiceTest extends TestCase {
 		$this->assertTrue($withCreate['success']);
 		$this->assertNotContains('stack.create', $withCreate['missing_permissions']);
 	}
+
+	public function testValidateConnectionChecksSharingAndUserReadPermissions(): void {
+		$expected = [
+			'albumUser.create',
+			'albumUser.update',
+			'albumUser.delete',
+			'sharedLink.read',
+			'sharedLink.create',
+			'sharedLink.update',
+			'sharedLink.delete',
+			'user.read',
+		];
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturnOnConsecutiveCalls(
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['asset.read']])),
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => array_merge(['asset.read'], $expected)])),
+		);
+
+		$service = $this->serviceWithClient($client);
+
+		$without = $service->validateConnection();
+		$this->assertTrue($without['success']);
+		foreach ($expected as $perm) {
+			$this->assertContains($perm, $without['missing_permissions']);
+		}
+
+		$with = $service->validateConnection();
+		$this->assertTrue($with['success']);
+		foreach ($expected as $perm) {
+			$this->assertNotContains($perm, $with['missing_permissions']);
+		}
+	}
 }
