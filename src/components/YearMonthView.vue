@@ -173,7 +173,10 @@ function goToMonth(target) {
 function onSelectBrowseMode(mode) {
 	if (mode === 'timeline') {
 		store.setBrowseMode('timeline')
-		router.push({ name: 'timeline' })
+		router.push({
+			name: 'timeline',
+			query: { bucket: currentTimeBucket.value ?? syntheticBucketKey.value },
+		})
 	}
 }
 

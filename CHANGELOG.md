@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Years** browsing mode overview (`/#/years`) and **Timeline | Years** mode toggle in the **All media** header, grouping cached monthly buckets by year with photo counts, newest first, plus Memories strip (#277, #279)
 - **Years** months overview (`/#/years/:year`) showing localized month tiles with photo counts newest first, **All years › &lt;year&gt;** breadcrumb navigation, and redirect to `/#/years` for invalid year URLs (#277, #280)
 - Remembered **All media** browse mode (`Timeline` / `Years`) persisted in browser storage, redirecting `/` to `/#/years` when Years mode was last active and keeping the **All media** navigation entry highlighted across all Years levels (#277, #283)
+- Switching from a **Years** month page to **Timeline** scrolls the timeline directly to that month using its bucket offset geometry (including unloaded buckets) and consumes the scroll target once (#277, #285)
 
 ## [1.12.0] - 2026-12-20
 

@@ -153,6 +153,13 @@ export function getBucketIndexAtOffset(offsets, scrollTop, contentOffset = 0) {
 	return index
 }
 
+export function getBucketScrollOffset(buckets, offsets, targetBucket, contentOffset = 0, getBucketKey = bucket => bucket.timeBucket) {
+	if (!targetBucket || !Array.isArray(buckets) || !Array.isArray(offsets)) return null
+	const index = buckets.findIndex(bucket => getBucketKey(bucket) === targetBucket)
+	if (index === -1 || index >= offsets.length) return null
+	return contentOffset + offsets[index]
+}
+
 export function getWindowPriority(index, visibleIndices) {
 	if (visibleIndices.length === 0) return 0
 	const center = (visibleIndices[0] + visibleIndices[visibleIndices.length - 1]) / 2

@@ -38,13 +38,22 @@ export function useVirtualScroll({ onLargeScrollJump = null, stickyElement = nul
 		})
 	}
 
-	function resetScroll() {
-		lastScrollTop = 0
-		scrollTop.value = 0
+	function scrollToOffset(top) {
+		if (scrollRaf !== null) {
+			cancelAnimationFrame(scrollRaf)
+			scrollRaf = null
+		}
+		const nextTop = Math.max(0, top)
+		lastScrollTop = nextTop
+		scrollTop.value = nextTop
 		if (scrollContainer.value) {
-			scrollContainer.value.scrollTop = 0
+			scrollContainer.value.scrollTop = nextTop
 			viewportHeight.value = scrollContainer.value.clientHeight
 		}
+	}
+
+	function resetScroll() {
+		scrollToOffset(0)
 	}
 
 	function measureStickyOffset(element = stickyElement?.value) {
@@ -115,5 +124,6 @@ export function useVirtualScroll({ onLargeScrollJump = null, stickyElement = nul
 		stickyElement,
 		onScroll,
 		resetScroll,
+		scrollToOffset,
 	}
 }

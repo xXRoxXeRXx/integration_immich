@@ -116,6 +116,7 @@ import {
 	estimateGridBucketHeight,
 	estimateMasonryBucketHeight,
 	getBucketIndexAtOffset,
+	getBucketScrollOffset,
 	getCumulativeOffsets,
 	evictDistantBuckets as evictLoadedBuckets,
 	getLightboxAssetsInBucketOrder,
@@ -137,6 +138,7 @@ const props = defineProps({
 	userId: { type: String, default: null },
 	// 'archive', 'locked' or 'trash': the assets hidden from the timeline
 	visibility: { type: String, default: null },
+	scrollToBucket: { type: String, default: null },
 })
 
 const store = useImmichStore()
@@ -201,6 +203,7 @@ const {
 	contentOffset,
 	onScroll,
 	resetScroll,
+	scrollToOffset,
 } = useVirtualScroll({
 	onLargeScrollJump: () => scheduler.setVisibleKeys([]),
 	stickyElement: stickyDate,
@@ -354,9 +357,52 @@ const currentBucketCount = computed(() => {
 	return buckets.value[currentBucketIndex.value].count
 })
 
+const pendingScrollBucket = ref(props.scrollToBucket)
+const bucketsLoaded = ref(false)
+
+function consumeScrollTarget() {
+	pendingScrollBucket.value = null
+	if (props.scrollToBucket) {
+		router?.replace?.({ name: 'timeline' })
+	}
+}
+
+function tryApplyPendingScroll() {
+	const target = pendingScrollBucket.value
+	if (!target) return
+	if (buckets.value.length === 0) {
+		if (bucketsLoaded.value) consumeScrollTarget()
+		return
+	}
+	const offset = getBucketScrollOffset(buckets.value, bucketOffsets.value, target, contentOffset.value)
+	if (offset === null) {
+		if (bucketsLoaded.value) consumeScrollTarget()
+		return
+	}
+	if (!scrollContainer.value || containerWidth.value <= 0) return
+	scrollToOffset?.(offset)
+	consumeScrollTarget()
+}
+
+watch(() => props.scrollToBucket, (nextBucket) => {
+	if (nextBucket) {
+		pendingScrollBucket.value = nextBucket
+	}
+})
+
+watch(
+	[pendingScrollBucket, buckets, bucketOffsets, scrollContainer, containerWidth, contentOffset, bucketsLoaded],
+	() => {
+		tryApplyPendingScroll()
+	},
+	{ flush: 'post' },
+)
+
 // Lifecycle ---
 onMounted(async () => {
+	bucketsLoaded.value = false
 	await fetchBuckets()
+	bucketsLoaded.value = true
 })
 
 // When navigating between timeline / favorites / partners / archive, Vue Router reuses this
@@ -364,7 +410,9 @@ onMounted(async () => {
 watch([() => props.isFavorite, () => props.userId, () => props.visibility, () => store.assetsMovedGeneration], async () => {
 	scheduler.setDataset(getDatasetId())
 	resetScroll()
+	bucketsLoaded.value = false
 	await fetchBuckets()
+	bucketsLoaded.value = true
 })
 
 // When favorites are mutated externally (e.g. removed via toolbar), re-trigger
