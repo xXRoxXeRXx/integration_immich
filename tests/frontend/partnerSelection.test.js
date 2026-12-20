@@ -28,7 +28,7 @@ const apiMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../../src/services/api.js', () => apiMocks)
-vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('../../src/components/Navigation.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../../src/components/LightboxView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@nextcloud/dialogs', () => ({

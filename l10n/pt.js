@@ -481,7 +481,16 @@ OC.L10N.register(
     "Stack created": "Pilha criada",
     "Error creating stack: {msg}": "Erro ao criar a pilha: {msg}",
     "{count} stacks dissolved": "{count} pilhas dissolvidas",
-    "Error dissolving stack: {msg}": "Erro ao dissolver a pilha: {msg}"
+    "Error dissolving stack: {msg}": "Erro ao dissolver a pilha: {msg}",
+    "Browse mode": "Modo de navegação",
+    "Timeline": "Linha do tempo",
+    "Years": "Anos",
+    "All years": "Todos os anos",
+    "Breadcrumb": "Trilha de navegação",
+    "No photos found for {year}.": "Nenhuma foto encontrada para {year}.",
+    "Previous month": "Mês anterior",
+    "Next month": "Próximo mês",
+    "No photos found for {period}.": "Nenhuma foto encontrada para {period}."
   },
   "nplurals=2; plural=(n > 1);"
 );

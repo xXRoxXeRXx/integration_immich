@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Years** browsing mode in **All media** with a **Timeline | Years** mode toggle in the header, persisted across sessions (redirecting `/` to `/#/years` when Years mode was last active) while keeping the **All media** navigation entry highlighted on all levels (#277, #279, #283):
+  - **Years overview** (`/#/years`) grouping cached monthly buckets by year with photo counts newest first, lazy-loaded cover photos, and the Memories strip (#277, #279, #282)
+  - **Months overview** (`/#/years/:year`) showing localized month tiles with photo counts newest first, lazy-loaded cover photos, **All years › &lt;year&gt;** breadcrumb navigation, and redirect to `/#/years` for invalid year URLs (#277, #280, #282)
+  - **Month page** (`/#/years/:year/:month`) showing that month's photos in the chosen square grid or masonry layout with full **All years › &lt;year&gt; › &lt;month&gt;** breadcrumb, previous/next month arrows skipping empty months, month-scoped lightbox, selection and bulk actions, and automatic return to the months overview when deleting or archiving the last photos of a month (#277, #281)
+  - **Two-way position keeping** when switching modes: Timeline → Years opens the months overview of the year currently at the top of the timeline, and Month page → Timeline scrolls directly to that month using its bucket offset geometry (#277, #284, #285)
+
 ## [1.12.0] - 2026-12-20
 
 ### Added

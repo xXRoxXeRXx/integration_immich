@@ -481,7 +481,16 @@ OC.L10N.register(
     "Stack created": "Stapel erstellt",
     "Error creating stack: {msg}": "Fehler beim Erstellen des Stapels: {msg}",
     "{count} stacks dissolved": "{count} Stapel aufgelöst",
-    "Error dissolving stack: {msg}": "Fehler beim Auflösen des Stapels: {msg}"
+    "Error dissolving stack: {msg}": "Fehler beim Auflösen des Stapels: {msg}",
+    "Browse mode": "Ansichtsmodus",
+    "Timeline": "Zeitleiste",
+    "Years": "Jahre",
+    "All years": "Alle Jahre",
+    "Breadcrumb": "Brotkrümelnavigation",
+    "No photos found for {year}.": "Keine Fotos für {year} gefunden.",
+    "Previous month": "Vorheriger Monat",
+    "Next month": "Nächster Monat",
+    "No photos found for {period}.": "Keine Fotos für {period} gefunden."
   },
   "nplurals=2; plural=(n != 1);"
 );

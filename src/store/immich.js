@@ -8,6 +8,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchSmart, getExplore, getRecentlyAdded, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
 import { preloadImages } from '../services/preloadImages.js'
 import { appStorage } from '../services/storage.js'
+import { readBrowseMode, writeBrowseMode } from '../services/browseMode.js'
 import { getAssetStack } from '../services/stacks.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
@@ -126,6 +127,8 @@ export const useImmichStore = defineStore('immich', {
 		isSelectionMode: false,
 		// Layout preference ('grid' | 'masonry') — persisted in localStorage
 		gridLayout: appStorage.getItem(LAYOUT_STORAGE_KEY) ?? 'grid',
+		// All media browse mode ('timeline' | 'years') — persisted in localStorage
+		browseMode: readBrowseMode(),
 		// Current Immich user — used to determine album ownership
 		currentUserId: null,
 	}),
@@ -136,6 +139,10 @@ export const useImmichStore = defineStore('immich', {
 		setGridLayout(layout) {
 			this.gridLayout = layout
 			appStorage.setItem(LAYOUT_STORAGE_KEY, layout)
+		},
+
+		setBrowseMode(mode) {
+			this.browseMode = writeBrowseMode(mode)
 		},
 
 		// ---- Timeline ----
@@ -174,7 +181,7 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
-		async fetchTimelineBucket(timeBucket, signal = null) {
+		async fetchTimelineBucket(timeBucket, signal = null, { silent = false } = {}) {
 			if (this.timelineAssets[timeBucket]) {
 				return true
 			}
@@ -184,7 +191,9 @@ export const useImmichStore = defineStore('immich', {
 				return true
 			} catch (e) {
 				if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return false
-				this.error = e.response?.data?.error || e.message
+				if (!silent) {
+					this.error = e.response?.data?.error || e.message
+				}
 				throw e
 			}
 		},
@@ -374,7 +383,7 @@ export const useImmichStore = defineStore('immich', {
 		// Albums show archived assets too, so only a move to the Locked Folder takes them out.
 		assetsMoved(ids, visibility) {
 			const keepInAlbum = visibility !== 'locked'
-			ids.forEach(id => this.removeAssetFromAllCaches(id, { keepInAlbum }))
+			ids.forEach(id => this.removeAssetFromAllCaches(id, { keepInAlbum, clearBucketCache: false }))
 			if (keepInAlbum) this.patchAlbumAssetVisibility(ids, visibility)
 			this.reloadTimelines()
 		},
@@ -844,10 +853,30 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
-		removeAssetFromAllCaches(assetId, { keepInAlbum = false } = {}) {
-			// Remove from timeline assets
+		removeAssetFromAllCaches(assetId, { keepInAlbum = false, clearBucketCache = true } = {}) {
+			// Remove from timeline assets and keep bucket counts in sync
+			let timelineChanged = false
 			for (const bucket in this.timelineAssets) {
-				this.timelineAssets[bucket] = this.timelineAssets[bucket].filter(a => a.id !== assetId)
+				const before = this.timelineAssets[bucket].length
+				const filtered = this.timelineAssets[bucket].filter(a => a.id !== assetId)
+				const removed = before - filtered.length
+				if (removed > 0) {
+					timelineChanged = true
+					if (filtered.length === 0) {
+						delete this.timelineAssets[bucket]
+					} else {
+						this.timelineAssets[bucket] = filtered
+					}
+					this.timelineBuckets = this.timelineBuckets
+						.map(b => b.timeBucket === bucket ? { ...b, count: Math.max(0, b.count - removed) } : b)
+						.filter(b => b.timeBucket !== bucket || b.count > 0)
+				}
+			}
+			if (timelineChanged && clearBucketCache) {
+				try {
+					appStorage.removeItem(BUCKET_CACHE_KEY(true))
+					appStorage.removeItem(BUCKET_CACHE_KEY(false))
+				} catch { /* storage unavailable — non-fatal */ }
 			}
 
 			// Remove from favorite assets

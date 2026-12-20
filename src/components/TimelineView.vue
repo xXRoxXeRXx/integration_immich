@@ -4,6 +4,15 @@
 -->
 <template>
 	<div class="timeline-view">
+		<div v-if="isMainTimeline && (store.error || buckets.length === 0)"
+			class="timeline-view__empty-header">
+			<div class="timeline-view__controls">
+				<BrowseModeToggle
+					mode="timeline"
+					@select="onSelectBrowseMode" />
+			</div>
+		</div>
+
 		<NcEmptyContent v-if="store.error"
 			:name="t('integration_immich', 'Error')"
 			:description="store.error">
@@ -28,7 +37,10 @@
 		<div v-else
 			ref="scrollContainer"
 			class="timeline-view__scroll"
-			@scroll="onScroll">
+			@scroll="onScroll"
+			@wheel.passive="releaseScrollTarget"
+			@touchstart.passive="releaseScrollTarget"
+			@pointerdown="releaseScrollTarget">
 			<!-- Memories of the day, above the buckets: its height is part of contentOffset -->
 			<div v-if="isMainTimeline" ref="memories">
 				<MemoriesStrip />
@@ -37,24 +49,16 @@
 			<div ref="stickyDate" class="timeline-view__sticky-date">
 				<span class="timeline-view__sticky-label">{{ currentBucketLabel }}</span>
 				<span class="timeline-view__sticky-count">{{ currentBucketCount }}</span>
-				<!-- Layout toggle: square grid vs. masonry -->
-				<div class="timeline-view__layout-toggle">
-					<button
-						class="timeline-view__layout-btn"
-						:class="{ 'timeline-view__layout-btn--active': store.gridLayout === 'grid' }"
-						:title="t('integration_immich', 'Square grid')"
-						:aria-label="t('integration_immich', 'Square grid')"
-						@click="setLayout('grid')">
-						<ViewGridIcon :size="16" />
-					</button>
-					<button
-						class="timeline-view__layout-btn"
-						:class="{ 'timeline-view__layout-btn--active': store.gridLayout === 'masonry' }"
-						:title="t('integration_immich', 'Masonry grid')"
-						:aria-label="t('integration_immich', 'Masonry grid')"
-						@click="setLayout('masonry')">
-						<ViewQuiltIcon :size="16" />
-					</button>
+				<div class="timeline-view__controls">
+					<!-- Browse mode toggle: Timeline vs. Years (All media only) -->
+					<template v-if="isMainTimeline">
+						<BrowseModeToggle
+							mode="timeline"
+							@select="onSelectBrowseMode" />
+						<span class="timeline-view__controls-divider" aria-hidden="true" />
+					</template>
+					<!-- Layout toggle: square grid vs. masonry -->
+					<LayoutToggle class="timeline-view__layout-toggle" />
 				</div>
 			</div>
 			<!-- Scroll-to-top button -->
@@ -104,16 +108,18 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
-import { formatTimeBucket as formatBucketDate } from '../services/timeBuckets.js'
+import { formatTimeBucket as formatBucketDate, isValidYearParam, parseTimeBucket } from '../services/timeBuckets.js'
 import {
 	estimateGridBucketHeight,
 	estimateMasonryBucketHeight,
 	getBucketIndexAtOffset,
+	getBucketScrollOffset,
 	getCumulativeOffsets,
 	evictDistantBuckets as evictLoadedBuckets,
 	getLightboxAssetsInBucketOrder,
@@ -122,12 +128,12 @@ import {
 	getWindowPriority,
 	getVirtualWindowIndices,
 } from '../services/virtualScrollGeometry.js'
+import BrowseModeToggle from './BrowseModeToggle.vue'
+import LayoutToggle from './LayoutToggle.vue'
 import MemoriesStrip from './MemoriesStrip.vue'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
-import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
-import ViewQuiltIcon from 'vue-material-design-icons/ViewQuilt.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 
 const props = defineProps({
@@ -135,9 +141,25 @@ const props = defineProps({
 	userId: { type: String, default: null },
 	// 'archive', 'locked' or 'trash': the assets hidden from the timeline
 	visibility: { type: String, default: null },
+	scrollToBucket: { type: String, default: null },
 })
 
 const store = useImmichStore()
+const router = useRouter()
+
+function onSelectBrowseMode(mode) {
+	if (mode === 'years') {
+		store.setBrowseMode('years')
+		const currentBucket = store.error ? null : buckets.value[currentBucketIndex.value]
+		const parsed = parseTimeBucket(currentBucket?.timeBucket)
+		const yearParam = parsed ? String(parsed.year) : null
+		if (isValidYearParam(yearParam)) {
+			router?.push({ name: 'years-months', params: { year: yearParam } })
+		} else {
+			router?.push({ name: 'years' })
+		}
+	}
+}
 
 const emptyDescription = computed(() => {
 	if (props.visibility === 'archive') return t('integration_immich', 'Archived photos and videos are hidden from the timeline and show up here.')
@@ -185,16 +207,12 @@ const {
 	contentOffset,
 	onScroll,
 	resetScroll,
+	scrollToOffset,
 } = useVirtualScroll({
 	onLargeScrollJump: () => scheduler.setVisibleKeys([]),
 	stickyElement: stickyDate,
 	leadingElement: memories,
 })
-
-// --- Layout toggle ---
-function setLayout(layout) {
-	store.setGridLayout(layout)
-}
 
 const bucketGeometry = computed(() => getResponsiveBucketGeometry({
 	containerWidth: containerWidth.value,
@@ -343,17 +361,109 @@ const currentBucketCount = computed(() => {
 	return buckets.value[currentBucketIndex.value].count
 })
 
+const pendingScrollBucket = ref(props.scrollToBucket)
+const bucketsLoaded = ref(false)
+let lastAppliedScrollOffset = null
+let scrollSettleTimer = null
+const SCROLL_SETTLE_MS = 1000
+
+function clearScrollSettleTimer() {
+	if (scrollSettleTimer !== null) {
+		clearTimeout(scrollSettleTimer)
+		scrollSettleTimer = null
+	}
+}
+
+function releaseScrollTarget() {
+	clearScrollSettleTimer()
+	pendingScrollBucket.value = null
+	lastAppliedScrollOffset = null
+}
+
+function clearRouteBucketQuery() {
+	if (props.scrollToBucket) {
+		router?.replace?.({ name: 'timeline' })
+	}
+}
+
+function scheduleScrollSettle() {
+	clearScrollSettleTimer()
+	scrollSettleTimer = setTimeout(() => {
+		scrollSettleTimer = null
+		pendingScrollBucket.value = null
+		lastAppliedScrollOffset = null
+	}, SCROLL_SETTLE_MS)
+}
+
+function tryApplyPendingScroll() {
+	const target = pendingScrollBucket.value
+	if (!target) return
+	if (buckets.value.length === 0) {
+		if (bucketsLoaded.value) {
+			clearRouteBucketQuery()
+			releaseScrollTarget()
+		}
+		return
+	}
+	const offset = getBucketScrollOffset(buckets.value, bucketOffsets.value, target, contentOffset.value)
+	if (offset === null) {
+		if (bucketsLoaded.value) {
+			clearRouteBucketQuery()
+			releaseScrollTarget()
+		}
+		return
+	}
+	if (!scrollContainer.value || containerWidth.value <= 0) return
+
+	// If the user has scrolled away since we last applied the target offset, stop adjusting.
+	if (lastAppliedScrollOffset !== null && Math.abs(scrollContainer.value.scrollTop - lastAppliedScrollOffset) > 1) {
+		releaseScrollTarget()
+		return
+	}
+
+	const isFirstApply = lastAppliedScrollOffset === null
+	if (isFirstApply || Math.abs(offset - lastAppliedScrollOffset) > 1) {
+		scrollToOffset?.(offset)
+		lastAppliedScrollOffset = offset
+		if (isFirstApply) {
+			clearRouteBucketQuery()
+		}
+		scheduleScrollSettle()
+	}
+}
+
+watch(() => props.scrollToBucket, (nextBucket) => {
+	if (nextBucket) {
+		clearScrollSettleTimer()
+		lastAppliedScrollOffset = null
+		pendingScrollBucket.value = nextBucket
+	}
+})
+
+watch(
+	[pendingScrollBucket, buckets, bucketOffsets, scrollContainer, containerWidth, contentOffset, bucketsLoaded],
+	() => {
+		tryApplyPendingScroll()
+	},
+	{ flush: 'post' },
+)
+
 // Lifecycle ---
 onMounted(async () => {
+	bucketsLoaded.value = false
 	await fetchBuckets()
+	bucketsLoaded.value = true
 })
 
 // When navigating between timeline / favorites / partners / archive, Vue Router reuses this
 // component instance — onMounted does NOT fire again. Watch the props instead.
 watch([() => props.isFavorite, () => props.userId, () => props.visibility, () => store.assetsMovedGeneration], async () => {
+	releaseScrollTarget()
 	scheduler.setDataset(getDatasetId())
 	resetScroll()
+	bucketsLoaded.value = false
 	await fetchBuckets()
+	bucketsLoaded.value = true
 })
 
 // When favorites are mutated externally (e.g. removed via toolbar), re-trigger
@@ -365,6 +475,7 @@ watch(() => store.favoriteBuckets.length, (newLen, oldLen) => {
 })
 
 onBeforeUnmount(() => {
+	releaseScrollTarget()
 	scheduler.destroy()
 })
 
@@ -448,6 +559,14 @@ function scrollToTop() {
 	outline-offset: 2px;
 }
 
+.timeline-view__empty-header {
+	padding: 7px 16px;
+	display: flex;
+	align-items: center;
+	background: var(--color-main-background);
+	border-bottom: 1px solid var(--color-border-dark);
+}
+
 /* ---- Sticky date — slim & elegant ---- */
 .timeline-view__sticky-date {
 	position: sticky;
@@ -462,41 +581,19 @@ function scrollToTop() {
 	border-bottom: 1px solid var(--color-border-dark);
 }
 
-/* ---- Layout toggle ---- */
-.timeline-view__layout-toggle {
+/* ---- Sticky bar controls (mode toggle + layout toggle) ---- */
+.timeline-view__controls {
 	margin-left: auto;
-	pointer-events: auto; /* re-enable clicks, parent has pointer-events: none */
-	display: flex;
-	gap: 2px;
-}
-
-.timeline-view__layout-btn {
-	all: unset;
-	box-sizing: border-box;
-	width: 28px;
-	height: 28px;
-	border-radius: 6px;
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	cursor: pointer;
-	color: var(--color-text-maxcontrast);
-	transition: color 0.15s ease, background 0.15s ease;
+	gap: 8px;
+	pointer-events: auto; /* re-enable clicks, parent has pointer-events: none */
 }
 
-.timeline-view__layout-btn:hover {
-	color: var(--color-main-text);
-	background: var(--color-background-hover);
-}
-
-.timeline-view__layout-btn:focus-visible {
-	outline: 2px solid var(--color-primary);
-	outline-offset: 2px;
-}
-
-.timeline-view__layout-btn--active {
-	color: var(--color-primary);
-	background: var(--color-primary-element-light);
+.timeline-view__controls-divider {
+	width: 1px;
+	height: 18px;
+	background: var(--color-border-dark);
 }
 
 .timeline-view__sticky-label {

@@ -14,8 +14,8 @@
 			</NcAppNavigationItem>
 			<NcAppNavigationSpacer class="immich-navigation__spacer" />
 			<NcAppNavigationItem :name="t('integration_immich', 'All media')"
-				:to="{ name: 'timeline' }"
-				:active="$route.name === 'timeline'">
+				:to="{ name: allMediaTargetRoute }"
+				:active="isAllMediaRoute($route)">
 				<template #icon>
 					<ImageIcon :size="20" />
 				</template>
@@ -130,9 +130,13 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
+import { getActivePinia } from 'pinia'
 import { loadState } from '@nextcloud/initial-state'
 import { NcAppNavigation, NcAppNavigationList, NcAppNavigationItem, NcAppNavigationSpacer } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
+import { useImmichStore } from '../store/immich.js'
+import { readBrowseMode } from '../services/browseMode.js'
 
 import ImageIcon from 'vue-material-design-icons/ImageFrame.vue'
 import HeartIcon from 'vue-material-design-icons/HeartOutline.vue'
@@ -154,6 +158,17 @@ import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 const config = loadState('integration_immich', 'user-config', {})
 const rawUrl = config?.server_url || ''
 const immichUrl = rawUrl.startsWith('http://') || rawUrl.startsWith('https://') ? rawUrl : ''
+
+const ALL_MEDIA_ROUTE_NAMES = new Set(['timeline', 'years', 'years-months', 'years-month'])
+const store = getActivePinia() ? useImmichStore() : null
+const allMediaTargetRoute = computed(() => (
+	(store ? store.browseMode : readBrowseMode()) === 'years' ? 'years' : 'timeline'
+))
+function isAllMediaRoute(route) {
+	return ALL_MEDIA_ROUTE_NAMES.has(route?.name)
+		|| route?.path === '/years'
+		|| Boolean(route?.path?.startsWith('/years/'))
+}
 </script>
 
 <style scoped>

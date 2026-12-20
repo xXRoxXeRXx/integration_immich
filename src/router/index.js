@@ -2,8 +2,13 @@
  * SPDX-FileCopyrightText: 2026 Marcel Meyer <gh@grenzallee.eu>
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { createRouter, createWebHashHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, START_LOCATION } from 'vue-router'
+import { readBrowseMode, writeBrowseMode } from '../services/browseMode.js'
+import { isValidYearParam } from '../services/timeBuckets.js'
 import TimelineView from '../components/TimelineView.vue'
+import YearsView from '../components/YearsView.vue'
+import YearMonthsView from '../components/YearMonthsView.vue'
+import YearMonthView from '../components/YearMonthView.vue'
 import AlbumsView from '../components/AlbumsView.vue'
 import AlbumDetailView from '../components/AlbumDetailView.vue'
 import PeopleView from '../components/PeopleView.vue'
@@ -29,8 +34,44 @@ const LEGACY_PLACE_FIELDS = {
 	'country': 'country',
 }
 
+const MONTH_PARAM_RE = /^(0[1-9]|1[0-2])$/
+
+function isValidMonthParam(month) {
+	return typeof month === 'string' && MONTH_PARAM_RE.test(month)
+}
+
 const routes = [
-	{ path: '/', name: 'timeline', component: TimelineView },
+	{
+		path: '/',
+		name: 'timeline',
+		component: TimelineView,
+		props: route => ({
+			scrollToBucket: typeof route.query.bucket === 'string' && route.query.bucket !== ''
+				? route.query.bucket
+				: null,
+		}),
+		beforeEnter: (to, from) => {
+			if (from === START_LOCATION && !to.query.bucket && readBrowseMode() === 'years') {
+				return { name: 'years' }
+			}
+		},
+	},
+	{ path: '/years', name: 'years', component: YearsView },
+	{
+		path: '/years/:year',
+		name: 'years-months',
+		component: YearMonthsView,
+		props: route => ({ year: Number(route.params.year) }),
+	},
+	{
+		path: '/years/:year/:month',
+		name: 'years-month',
+		component: YearMonthView,
+		props: route => ({
+			year: Number(route.params.year),
+			month: Number(route.params.month),
+		}),
+	},
 	// The former Photos and Videos pages: the search filters by media type now
 	{ path: '/photos', redirect: { name: 'search', query: { type: 'IMAGE' } } },
 	{ path: '/videos', redirect: { name: 'search', query: { type: 'VIDEO' } } },
@@ -73,9 +114,35 @@ const routes = [
 	{ path: '/partners/:id', name: 'partner-detail', component: TimelineView, props: route => ({ userId: route.params.id }) },
 ]
 
-const router = createRouter({
-	history: createWebHashHistory(),
-	routes,
-})
+const YEARS_ROUTE_NAMES = new Set(['years', 'years-months', 'years-month'])
+
+export function createAppRouter(history = createWebHashHistory()) {
+	const instance = createRouter({
+		history,
+		routes,
+	})
+
+	instance.beforeEach(to => {
+		if (to.name === 'years-months' && !isValidYearParam(to.params.year)) {
+			return { name: 'years' }
+		}
+		if (to.name === 'years-month' && (!isValidYearParam(to.params.year) || !isValidMonthParam(to.params.month))) {
+			return { name: 'years' }
+		}
+		return true
+	})
+
+	instance.afterEach(to => {
+		if (to.name === 'timeline') {
+			writeBrowseMode('timeline')
+		} else if (YEARS_ROUTE_NAMES.has(to.name)) {
+			writeBrowseMode('years')
+		}
+	})
+
+	return instance
+}
+
+const router = createAppRouter()
 
 export default router

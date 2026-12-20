@@ -4,6 +4,7 @@ import {
 	estimateMasonryBucketHeight,
 	getCumulativeOffsets,
 	getBucketIndexAtOffset,
+	getBucketScrollOffset,
 	evictDistantBuckets,
 	getGridMetrics,
 	getJustifiedRowsHeight,
@@ -168,5 +169,34 @@ describe('virtual scroll geometry', () => {
 			active: ['c', 'd'],
 		}, 2, 1)
 		expect(result).toEqual({ assets: ['a', 'b', 'c', 'd'], index: 3 })
+	})
+
+	it('looks up the scroll offset for a target bucket including content offset', () => {
+		const buckets = [
+			{ timeBucket: '2025-02-01T00:00:00.000Z', count: 10 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 4 },
+			{ timeBucket: '2023-11-01T00:00:00.000Z', count: 8 },
+		]
+		const offsets = [0, 420, 760]
+
+		expect(getBucketScrollOffset(buckets, offsets, '2025-02-01T00:00:00.000Z')).toBe(0)
+		expect(getBucketScrollOffset(buckets, offsets, '2024-05-01T00:00:00.000Z')).toBe(420)
+		expect(getBucketScrollOffset(buckets, offsets, '2023-11-01T00:00:00.000Z', 174)).toBe(934)
+		expect(getBucketScrollOffset(
+			[{ key: 'a' }, { key: 'b' }],
+			[0, 250],
+			'b',
+			50,
+			bucket => bucket.key,
+		)).toBe(300)
+	})
+
+	it('returns null when the target bucket cannot be resolved to an offset', () => {
+		const buckets = [{ timeBucket: '2024-05-01T00:00:00.000Z', count: 4 }]
+		expect(getBucketScrollOffset(buckets, [0], '2024-01-01T00:00:00.000Z')).toBeNull()
+		expect(getBucketScrollOffset(buckets, [0], '')).toBeNull()
+		expect(getBucketScrollOffset(buckets, [0], null)).toBeNull()
+		expect(getBucketScrollOffset([], [], '2024-05-01T00:00:00.000Z')).toBeNull()
+		expect(getBucketScrollOffset(buckets, [], '2024-05-01T00:00:00.000Z')).toBeNull()
 	})
 })

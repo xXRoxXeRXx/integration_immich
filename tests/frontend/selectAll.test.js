@@ -167,7 +167,7 @@ describe('toolbar Select entry button visibility', () => {
 		expect(wrapper.find('.view-toolbar__select-btn').exists()).toBe(false)
 	})
 
-	it.each(['timeline', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'partner-detail', 'memories'])(
+	it.each(['timeline', 'years-month', 'favorites', 'archive', 'locked', 'trash', 'album-detail', 'person-detail', 'partner-detail', 'memories'])(
 		'shows Select in %s view',
 		(routeName) => {
 			route.name = routeName
@@ -178,7 +178,7 @@ describe('toolbar Select entry button visibility', () => {
 		},
 	)
 
-	it.each(['albums', 'people', 'map', 'explore', 'partners'])(
+	it.each(['years', 'years-months', 'albums', 'people', 'map', 'explore', 'partners'])(
 		'hides Select in non-photo %s view',
 		(routeName) => {
 			route.name = routeName
@@ -455,6 +455,23 @@ describe('Select all / Deselect all across time-bucketed views', () => {
 				store.personBucketAssets = { '2026-03-01T00:00:00.000Z': [{ id: 'per-a1', ownerId: 'me' }] }
 			},
 			expected: ['per-a1'],
+		},
+		{
+			name: 'years-month',
+			setup: (store) => {
+				route.name = 'years-month'
+				route.params = { year: '2026', month: '03' }
+				route.fullPath = '/years/2026/03'
+				store.timelineBuckets = [
+					{ timeBucket: '2026-03-01T00:00:00.000Z', count: 1 },
+					{ timeBucket: '2026-02-01T00:00:00.000Z', count: 1 },
+				]
+				store.timelineAssets = {
+					'2026-03-01T00:00:00.000Z': [{ id: 'mar-1', ownerId: 'me' }],
+					'2026-02-01T00:00:00.000Z': [{ id: 'feb-1', ownerId: 'me' }],
+				}
+			},
+			expected: ['mar-1'],
 		},
 	])('selects and deselects loaded assets in $name view', async ({ setup, expected }) => {
 		const store = useImmichStore()

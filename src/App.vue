@@ -387,6 +387,9 @@ const currentAlbumCanEdit = computed(() =>
 
 const pageTitles = {
 	'timeline': t('integration_immich', 'All media'),
+	'years': t('integration_immich', 'All media'),
+	'years-months': t('integration_immich', 'All media'),
+	'years-month': t('integration_immich', 'All media'),
 	'favorites': t('integration_immich', 'Favorites'),
 	'archive': t('integration_immich', 'Archive'),
 	'locked': t('integration_immich', 'Locked Folder'),
@@ -543,6 +546,15 @@ const configured = userConfig.configured !== false
 function onConnected() {
 	window.location.reload()
 }
+
+const YEARS_ROUTE_NAMES = new Set(['years', 'years-months', 'years-month'])
+watch(() => route.name, (name) => {
+	if (name === 'timeline') {
+		store.browseMode = 'timeline'
+	} else if (YEARS_ROUTE_NAMES.has(name)) {
+		store.browseMode = 'years'
+	}
+}, { immediate: true })
 
 onMounted(() => {
 	if (configured) store.fetchCurrentUser()
