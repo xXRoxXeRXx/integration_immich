@@ -82,6 +82,10 @@ export function deleteSharedLink(id) {
 
 // ---- Stacks ----
 
+export function createStack(assetIds) {
+	return axios.post(`${baseUrl}/stacks`, { assetIds })
+}
+
 export function getStack(id, signal = null) {
 	return axios.get(`${baseUrl}/stacks/${id}`, signal ? { signal } : {})
 }

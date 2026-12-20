@@ -520,7 +520,12 @@
     "Removed from stack": "Removido da pilha",
     "Error removing from stack: {msg}": "Erro ao remover da pilha: {msg}",
     "Stack dissolved": "Pilha dissolvida",
-    "Error unstacking: {msg}": "Erro ao desempilhar: {msg}"
+    "Error unstacking: {msg}": "Erro ao desempilhar: {msg}",
+    "Create stack": "Criar pilha",
+    "Stack created": "Pilha criada",
+    "Error creating stack: {msg}": "Erro ao criar a pilha: {msg}",
+    "{count} stacks dissolved": "{count} pilhas dissolvidas",
+    "Error dissolving stack: {msg}": "Erro ao dissolver a pilha: {msg}"
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

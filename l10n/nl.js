@@ -476,7 +476,12 @@ OC.L10N.register(
     "Removed from stack": "Uit stapel verwijderd",
     "Error removing from stack: {msg}": "Fout bij het verwijderen uit de stapel: {msg}",
     "Stack dissolved": "Stapel opgeheven",
-    "Error unstacking: {msg}": "Fout bij het opheffen van de stapel: {msg}"
+    "Error unstacking: {msg}": "Fout bij het opheffen van de stapel: {msg}",
+    "Create stack": "Stapel maken",
+    "Stack created": "Stapel gemaakt",
+    "Error creating stack: {msg}": "Fout bij het maken van de stapel: {msg}",
+    "{count} stacks dissolved": "{count} stapels opgeheven",
+    "Error dissolving stack: {msg}": "Fout bij het opheffen van de stapel: {msg}"
   },
   "nplurals=2; plural=(n != 1);"
 );

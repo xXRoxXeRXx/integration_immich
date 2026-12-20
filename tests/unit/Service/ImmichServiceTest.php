@@ -2479,4 +2479,76 @@ class ImmichServiceTest extends TestCase {
 		$this->assertNotContains('stack.update', $withManage['missing_permissions']);
 		$this->assertNotContains('stack.delete', $withManage['missing_permissions']);
 	}
+
+	// --- createStack() & stack.create permission ---
+
+	public function testCreateStackPostsAssetIdsInOrder(): void {
+		$assetIds = [
+			'22222222-3333-4444-5555-666666666666',
+			'11111111-2222-3333-4444-555555555555',
+		];
+		$payload = [
+			'id' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+			'primaryAssetId' => $assetIds[0],
+			'assets' => [
+				['id' => $assetIds[0], 'type' => 'IMAGE'],
+				['id' => $assetIds[1], 'type' => 'IMAGE'],
+			],
+		];
+
+		$captured = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('post')
+			->willReturnCallback(function (string $url, array $options) use (&$captured, $payload) {
+				$captured = ['url' => $url, 'options' => $options];
+				return $this->okResponse(json_encode($payload));
+			});
+
+		$result = $this->serviceWithClient($client)->createStack([1 => $assetIds[0], 4 => $assetIds[1]]);
+
+		$this->assertSame('https://photos.example.com/api/stacks', $captured['url']);
+		$this->assertSame(
+			['assetIds' => $assetIds],
+			json_decode((string) ($captured['options']['body'] ?? ''), true)
+		);
+		$this->assertSame($payload, $result);
+	}
+
+	public function testCreateStackPropagates403AsImmichHttpException(): void {
+		$assetIds = [
+			'11111111-2222-3333-4444-555555555555',
+			'22222222-3333-4444-5555-666666666666',
+		];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: stack.create"}');
+		$client->expects($this->once())->method('post')->willReturn($forbidden);
+
+		try {
+			$this->serviceWithClient($client)->createStack($assetIds);
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
+
+	public function testValidateConnectionChecksStackCreatePermission(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturnOnConsecutiveCalls(
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['asset.read', 'stack.read']])),
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['asset.read', 'stack.read', 'stack.create']])),
+		);
+
+		$service = $this->serviceWithClient($client);
+
+		$withoutCreate = $service->validateConnection();
+		$this->assertTrue($withoutCreate['success']);
+		$this->assertContains('stack.create', $withoutCreate['missing_permissions']);
+
+		$withCreate = $service->validateConnection();
+		$this->assertTrue($withCreate['success']);
+		$this->assertNotContains('stack.create', $withCreate['missing_permissions']);
+	}
 }

@@ -95,6 +95,51 @@ class StacksController extends Controller {
     }
 
     #[NoAdminRequired]
+    public function create(): JSONResponse {
+        if (!$this->immichService->isConfigured()) {
+            return new JSONResponse(
+                ['error' => 'Immich is not configured'],
+                Http::STATUS_PRECONDITION_FAILED
+            );
+        }
+
+        $assetIds = $this->request->getParam('assetIds', []);
+        if (!is_array($assetIds)) {
+            return new JSONResponse(['error' => 'assetIds must be an array'], Http::STATUS_BAD_REQUEST);
+        }
+        if (count($assetIds) > ImmichService::MAX_BATCH_ASSETS) {
+            return new JSONResponse(['error' => 'Too many assets requested'], Http::STATUS_BAD_REQUEST);
+        }
+
+        $uniqueIds = [];
+        $seen = [];
+        foreach ($assetIds as $assetId) {
+            if (!is_string($assetId) || !preg_match(ImmichService::UUID_PATTERN, $assetId)) {
+                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            if (!isset($seen[$assetId])) {
+                $seen[$assetId] = true;
+                $uniqueIds[] = $assetId;
+            }
+        }
+
+        if (count($uniqueIds) < 2) {
+            return new JSONResponse(
+                ['error' => 'At least two unique asset IDs are required to create a stack'],
+                Http::STATUS_BAD_REQUEST
+            );
+        }
+
+        try {
+            return new JSONResponse($this->immichService->createStack($uniqueIds), Http::STATUS_CREATED);
+        } catch (ImmichHttpException $e) {
+            return $this->mapHttpException('stack creation', 'stack.create', $e);
+        } catch (\Exception $e) {
+            return $this->errorResponse('stack creation', $e);
+        }
+    }
+
+    #[NoAdminRequired]
     public function update(string $id, string $primaryAssetId = ''): JSONResponse {
         if (!$this->immichService->isConfigured()) {
             return new JSONResponse(

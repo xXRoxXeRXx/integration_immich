@@ -73,6 +73,7 @@ return [
         ['name' => 'shared_links#delete',    'url' => '/api/v1/shared-links/{id}',              'verb' => 'DELETE'],
 
         // Stacks
+        ['name' => 'stacks#create',          'url' => '/api/v1/stacks',                         'verb' => 'POST'],
         ['name' => 'stacks#show',            'url' => '/api/v1/stacks/{id}',                    'verb' => 'GET'],
         ['name' => 'stacks#update',          'url' => '/api/v1/stacks/{id}',                    'verb' => 'PUT'],
         ['name' => 'stacks#removeAsset',     'url' => '/api/v1/stacks/{id}/assets/{assetId}',   'verb' => 'DELETE'],

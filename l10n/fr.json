@@ -520,7 +520,12 @@
     "Removed from stack": "Retiré de la pile",
     "Error removing from stack: {msg}": "Erreur lors du retrait de la pile : {msg}",
     "Stack dissolved": "Pile dissoute",
-    "Error unstacking: {msg}": "Erreur lors du dépilage : {msg}"
+    "Error unstacking: {msg}": "Erreur lors du dépilage : {msg}",
+    "Create stack": "Créer une pile",
+    "Stack created": "Pile créée",
+    "Error creating stack: {msg}": "Erreur lors de la création de la pile : {msg}",
+    "{count} stacks dissolved": "{count} piles dissoutes",
+    "Error dissolving stack: {msg}": "Erreur lors de la dissolution de la pile : {msg}"
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

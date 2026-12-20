@@ -26,6 +26,7 @@ class StacksControllerTest extends TestCase {
 
 	private const VALID_UUID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
 	private const VALID_ASSET_UUID = '11111111-2222-3333-4444-555555555555';
+	private const VALID_ASSET_UUID_2 = '22222222-3333-4444-5555-666666666666';
 	private const INVALID_UUID = 'not-a-valid-uuid';
 
 	protected function setUp(): void {
@@ -296,6 +297,110 @@ class StacksControllerTest extends TestCase {
 		$this->logger->expects($this->once())->method('error');
 
 		$response = $this->controller->destroy(self::VALID_UUID);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+	}
+
+	// --- create() ---
+
+	public function testCreateReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->create();
+
+		$this->assertSame(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	/**
+	 * @dataProvider invalidCreateAssetIdsProvider
+	 */
+	public function testCreateReturns400OnInvalidAssetIds(mixed $assetIds): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->with('assetIds', [])->willReturn($assetIds);
+		$this->immichService->expects($this->never())->method('createStack');
+
+		$response = $this->controller->create();
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public static function invalidCreateAssetIdsProvider(): array {
+		return [
+			'not an array' => ['not-an-array'],
+			'empty array' => [[]],
+			'single asset' => [[self::VALID_ASSET_UUID]],
+			'duplicate single asset' => [[self::VALID_ASSET_UUID, self::VALID_ASSET_UUID]],
+			'invalid uuid element' => [[self::VALID_ASSET_UUID, self::INVALID_UUID]],
+			'non-string element' => [[self::VALID_ASSET_UUID, 12345]],
+			'too many assets' => [array_fill(0, ImmichService::MAX_BATCH_ASSETS + 1, self::VALID_ASSET_UUID)],
+		];
+	}
+
+	public function testCreateReturns201PreservingSelectionOrderAndDeduplicating(): void {
+		$created = [
+			'id' => self::VALID_UUID,
+			'primaryAssetId' => self::VALID_ASSET_UUID_2,
+			'assets' => [
+				['id' => self::VALID_ASSET_UUID_2, 'type' => 'IMAGE'],
+				['id' => self::VALID_ASSET_UUID, 'type' => 'IMAGE'],
+			],
+		];
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')
+			->with('assetIds', [])
+			->willReturn([self::VALID_ASSET_UUID_2, self::VALID_ASSET_UUID, self::VALID_ASSET_UUID_2]);
+		$this->immichService->expects($this->once())
+			->method('createStack')
+			->with([self::VALID_ASSET_UUID_2, self::VALID_ASSET_UUID])
+			->willReturn($created);
+
+		$response = $this->controller->create();
+
+		$this->assertSame(Http::STATUS_CREATED, $response->getStatus());
+		$this->assertSame($created, $response->getData());
+	}
+
+	public function testCreateReturns403WithMissingPermission(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')
+			->with('assetIds', [])
+			->willReturn([self::VALID_ASSET_UUID, self::VALID_ASSET_UUID_2]);
+		$this->immichService->method('createStack')
+			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
+
+		$response = $this->controller->create();
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('stack.create', $response->getData()['missingPermission']);
+	}
+
+	public function testCreateMaps400And404And409FromImmich(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')
+			->with('assetIds', [])
+			->willReturn([self::VALID_ASSET_UUID, self::VALID_ASSET_UUID_2]);
+		$this->immichService->method('createStack')
+			->willReturnOnConsecutiveCalls(
+				$this->throwException(new ImmichHttpException(400, 'Bad request')),
+				$this->throwException(new ImmichHttpException(404, 'Not found')),
+				$this->throwException(new ImmichHttpException(409, 'Conflict')),
+			);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->create()->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->create()->getStatus());
+		$this->assertSame(Http::STATUS_CONFLICT, $this->controller->create()->getStatus());
+	}
+
+	public function testCreateReturns500AndLogsOnUnexpectedFailure(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')
+			->with('assetIds', [])
+			->willReturn([self::VALID_ASSET_UUID, self::VALID_ASSET_UUID_2]);
+		$this->immichService->method('createStack')
+			->willThrowException(new \RuntimeException('Upstream timeout'));
+		$this->logger->expects($this->once())->method('error');
+
+		$response = $this->controller->create();
 
 		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
 	}

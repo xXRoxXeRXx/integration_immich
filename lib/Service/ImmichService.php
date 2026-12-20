@@ -403,6 +403,7 @@ class ImmichService {
         'folder.read',
         'tag.read',
         'stack.read',
+        'stack.create',
         'stack.update',
         'stack.delete',
     ];
@@ -619,6 +620,19 @@ class ImmichService {
      */
     public function getStack(string $id): array {
         return $this->request('GET', '/stacks/' . $id, ['throw_forbidden' => true]);
+    }
+
+    /**
+     * Create a stack from at least two asset UUIDs. The first asset becomes primary.
+     *
+     * @param list<string> $assetIds
+     * @throws ImmichHttpException with status 403 when the API key lacks stack.create
+     */
+    public function createStack(array $assetIds): array {
+        return $this->request('POST', '/stacks', [
+            'body' => ['assetIds' => array_values($assetIds)],
+            'throw_forbidden' => true,
+        ]);
     }
 
     /**

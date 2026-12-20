@@ -123,6 +123,24 @@
 										{{ t('integration_immich', 'Add to album') }}
 									</NcActionButton>
 									<NcActionButton v-if="!isLockedView"
+										:disabled="store.selectedEditableAssetIds.length < 2 || stacking"
+										@click="createStackFromSelection">
+										<template #icon>
+											<NcLoadingIcon v-if="stacking" :size="20" />
+											<LayersPlusIcon v-else :size="20" />
+										</template>
+										{{ t('integration_immich', 'Create stack') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isLockedView && store.selectedEditableStackIds.length > 0"
+										:disabled="stacking"
+										@click="unstackSelection">
+										<template #icon>
+											<NcLoadingIcon v-if="stacking" :size="20" />
+											<LayersOffOutlineIcon v-else :size="20" />
+										</template>
+										{{ t('integration_immich', 'Unstack') }}
+									</NcActionButton>
+									<NcActionButton v-if="!isLockedView"
 										:disabled="!store.selectedAssetsCanEdit || togglingFavorite"
 										@click="toggleFavoritesSelection">
 										<template #icon>
@@ -258,7 +276,7 @@ import { loadState } from '@nextcloud/initial-state'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { useImmichStore } from './store/immich.js'
 import { canShowSelectButton, isCurrentViewFullySelected, resolveCurrentViewSelection } from './services/viewSelection.js'
-import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility } from './services/api.js'
+import { saveAssetsToNextcloud, downloadAssets, addAssetsToAlbum, removeAssetsFromAlbum, getAlbums, updateAsset, deleteAssets, restoreAssets, setAssetsVisibility, createStack, deleteStack } from './services/api.js'
 import { DOWNLOAD_MAX_ASSETS, FAVORITE_CONCURRENCY, BULK_MUTATION_CHUNK_SIZE, SELECT_ALL_BUCKET_CONCURRENCY, chunkIds, runWithConcurrency } from './services/bulkGuardrails.js'
 import Navigation from './components/Navigation.vue'
 import SetupView from './components/SetupView.vue'
@@ -280,6 +298,8 @@ import ArchiveArrowUpIcon from 'vue-material-design-icons/ArchiveArrowUpOutline.
 import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import LockOpenIcon from 'vue-material-design-icons/LockOpenVariantOutline.vue'
 import ShareVariantOutlineIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
+import LayersPlusIcon from 'vue-material-design-icons/LayersPlus.vue'
+import LayersOffOutlineIcon from 'vue-material-design-icons/LayersOffOutline.vue'
 
 const store = useImmichStore()
 const route = useRoute()
@@ -299,6 +319,7 @@ const downloading = ref(false)
 const addingToAlbum = ref(false)
 const removingFromAlbum = ref(false)
 const togglingFavorite = ref(false)
+const stacking = ref(false)
 const deleting = ref(false)
 const showDeleteConfirm = ref(false)
 const deleteConfirmCount = ref(0)
@@ -811,6 +832,52 @@ async function toggleFavoritesSelection() {
 		showError(t('integration_immich', 'Error updating favorites: {msg}', { msg: e.message }))
 	} finally {
 		togglingFavorite.value = false
+	}
+}
+
+async function createStackFromSelection() {
+	if (isTrashView.value || isLockedView.value || stacking.value) return
+	const ids = store.selectedEditableAssetIds
+	if (ids.length < 2) return
+	stacking.value = true
+	try {
+		await createStack(ids)
+		showSuccess(t('integration_immich', 'Stack created'))
+		store.clearSelection()
+		store.notifyStacksChanged()
+	} catch (e) {
+		showError(t('integration_immich', 'Error creating stack: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		stacking.value = false
+	}
+}
+
+async function unstackSelection() {
+	if (isTrashView.value || isLockedView.value || stacking.value) return
+	const stackIds = store.selectedEditableStackIds
+	if (stackIds.length === 0) return
+	stacking.value = true
+	let dissolvedCount = 0
+	try {
+		for (const stackId of stackIds) {
+			await deleteStack(stackId)
+			dissolvedCount++
+		}
+		showSuccess(
+			dissolvedCount === 1
+				? t('integration_immich', 'Stack dissolved')
+				: t('integration_immich', '{count} stacks dissolved', { count: dissolvedCount }),
+		)
+		store.clearSelection()
+		store.notifyStacksChanged()
+	} catch (e) {
+		if (dissolvedCount > 0) {
+			store.clearSelection()
+			store.notifyStacksChanged()
+		}
+		showError(t('integration_immich', 'Error dissolving stack: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		stacking.value = false
 	}
 }
 
