@@ -246,6 +246,26 @@ export function deleteTag(id) {
 }
 
 /**
+ * Assign one or more tags to one or more assets.
+ *
+ * @param {string[]} tagIds
+ * @param {string[]} assetIds
+ */
+export function tagAssets(tagIds, assetIds) {
+	return axios.put(`${baseUrl}/tags/assets`, { tagIds, assetIds })
+}
+
+/**
+ * Remove one or more assets from a tag.
+ *
+ * @param {string} tagId
+ * @param {string[]} assetIds
+ */
+export function untagAssets(tagId, assetIds) {
+	return axios.delete(`${baseUrl}/tags/${tagId}/assets`, { data: { assetIds } })
+}
+
+/**
  * The user's own tags.
  *
  * @return {Promise} [{ id, value }], value = full name, e.g. "People/Ruut"

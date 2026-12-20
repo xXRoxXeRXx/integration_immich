@@ -234,4 +234,99 @@ class TagsController extends Controller {
             return new JSONResponse(['deleted' => true, 'id' => $id]);
         });
     }
+
+    /**
+     * @return array{valid: bool, ids: list<string>, error: string}
+     */
+    private function validateUuidArray(mixed $raw, string $fieldName): array {
+        if (!is_array($raw) || $raw === []) {
+            return ['valid' => false, 'ids' => [], 'error' => $fieldName . ' must be a non-empty array'];
+        }
+        if (count($raw) > ImmichService::MAX_BATCH_ASSETS) {
+            return ['valid' => false, 'ids' => [], 'error' => 'Too many ' . $fieldName . ' requested'];
+        }
+        $ids = [];
+        $seen = [];
+        foreach ($raw as $item) {
+            if (!is_string($item) || !preg_match(ImmichService::UUID_PATTERN, $item)) {
+                return ['valid' => false, 'ids' => [], 'error' => 'Invalid UUID in ' . $fieldName];
+            }
+            if (!isset($seen[$item])) {
+                $seen[$item] = true;
+                $ids[] = $item;
+            }
+        }
+        return ['valid' => true, 'ids' => $ids, 'error' => ''];
+    }
+
+    #[NoAdminRequired]
+    public function tagAssets(): JSONResponse {
+        return $this->execute('asset tagging', 'tag.asset', function (): JSONResponse {
+            $params = $this->request->getParams();
+            $allowedKeys = ['tagIds', 'assetIds', '_route'];
+            foreach (array_keys($params) as $key) {
+                if (!in_array($key, $allowedKeys, true)) {
+                    return new JSONResponse(
+                        ['error' => 'Unknown field in request'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+            }
+
+            $tagIds = $this->validateUuidArray($params['tagIds'] ?? null, 'tagIds');
+            if (!$tagIds['valid']) {
+                return new JSONResponse(
+                    ['error' => $tagIds['error']],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            $assetIds = $this->validateUuidArray($params['assetIds'] ?? null, 'assetIds');
+            if (!$assetIds['valid']) {
+                return new JSONResponse(
+                    ['error' => $assetIds['error']],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            return new JSONResponse(
+                $this->immichService->tagAssets($tagIds['ids'], $assetIds['ids'])
+            );
+        });
+    }
+
+    #[NoAdminRequired]
+    public function untagAssets(string $id): JSONResponse {
+        return $this->execute('asset untagging', 'tag.asset', function () use ($id): JSONResponse {
+            if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+                return new JSONResponse(
+                    ['error' => 'Invalid tag ID format'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            $params = $this->request->getParams();
+            $allowedKeys = ['assetIds', 'id', '_route'];
+            foreach (array_keys($params) as $key) {
+                if (!in_array($key, $allowedKeys, true)) {
+                    return new JSONResponse(
+                        ['error' => 'Unknown field in request'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+            }
+
+            $assetIds = $this->validateUuidArray($params['assetIds'] ?? null, 'assetIds');
+            if (!$assetIds['valid']) {
+                return new JSONResponse(
+                    ['error' => $assetIds['error']],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            return new JSONResponse(
+                $this->immichService->untagAssets($id, $assetIds['ids'])
+            );
+        });
+    }
 }

@@ -2833,4 +2833,112 @@ class ImmichServiceTest extends TestCase {
 			$this->assertSame(403, $e->getStatus());
 		}
 	}
+
+	public function testTagAssetsCallsPutTagsAssetsWithDeduplicatedUuids(): void {
+		$tag1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$tag2 = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+		$asset2 = '11111111-2222-3333-4444-555555555552';
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('put')
+			->with(
+				'https://photos.example.com/api/tags/assets',
+				$this->callback(function (array $options) use ($tag1, $tag2, $asset1, $asset2): bool {
+					return ($options['body'] ?? null) === json_encode([
+						'tagIds' => [$tag1, $tag2],
+						'assetIds' => [$asset1, $asset2],
+					]);
+				})
+			)
+			->willReturn($this->okResponse(json_encode([
+				['id' => $asset1, 'success' => true],
+				['id' => $asset2, 'success' => true],
+			])));
+
+		$result = $this->serviceWithClient($client)->tagAssets([$tag1, $tag1, $tag2], [$asset1, $asset2, $asset1]);
+
+		$this->assertCount(2, $result);
+		$this->assertTrue($result[0]['success']);
+	}
+
+	public function testTagAssetsFailsClosedOnInvalidUuidAndPropagates403(): void {
+		$tag1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: tag.asset"}');
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())->method('put')->willReturn($forbidden);
+		$service = $this->serviceWithClient($client);
+
+		try {
+			$service->tagAssets(['not-a-uuid'], [$asset1]);
+			$this->fail('Expected InvalidArgumentException for invalid tag UUID');
+		} catch (\InvalidArgumentException $e) {
+			$this->assertStringContainsString('tagIds', $e->getMessage());
+		}
+
+		try {
+			$service->tagAssets([$tag1], ['not-a-uuid']);
+			$this->fail('Expected InvalidArgumentException for invalid asset UUID');
+		} catch (\InvalidArgumentException $e) {
+			$this->assertStringContainsString('assetIds', $e->getMessage());
+		}
+
+		try {
+			$service->tagAssets([$tag1], [$asset1]);
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
+
+	public function testUntagAssetsCallsDeleteTagAssetsWithIdsBodyAndPropagates403(): void {
+		$tagId = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+		$asset2 = '11111111-2222-3333-4444-555555555552';
+
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: tag.asset"}');
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->exactly(2))
+			->method('delete')
+			->with(
+				'https://photos.example.com/api/tags/' . $tagId . '/assets',
+				$this->callback(function (array $options) use ($asset1, $asset2): bool {
+					return ($options['body'] ?? null) === json_encode(['ids' => [$asset1, $asset2]]);
+				})
+			)
+			->willReturnOnConsecutiveCalls(
+				$this->okResponse(json_encode([
+					['id' => $asset1, 'success' => true],
+					['id' => $asset2, 'success' => true],
+				])),
+				$forbidden
+			);
+
+		$service = $this->serviceWithClient($client);
+		$result = $service->untagAssets($tagId, [$asset1, $asset2, $asset1]);
+		$this->assertCount(2, $result);
+
+		try {
+			$service->untagAssets('bad-tag-id', [$asset1]);
+			$this->fail('Expected InvalidArgumentException for invalid tag UUID');
+		} catch (\InvalidArgumentException $e) {
+			$this->assertStringContainsString('tag ID', $e->getMessage());
+		}
+
+		try {
+			$service->untagAssets($tagId, [$asset1, $asset2]);
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
 }

@@ -535,7 +535,14 @@ OC.L10N.register(
     "Tag updated": "Schlagwort aktualisiert",
     "Tag could not be updated": "Schlagwort konnte nicht aktualisiert werden",
     "Tag deleted": "Schlagwort gelöscht",
-    "Tag could not be deleted": "Schlagwort konnte nicht gelöscht werden"
+    "Tag could not be deleted": "Schlagwort konnte nicht gelöscht werden",
+    "Remove tag {name}": "Schlagwort {name} entfernen",
+    "Tag removed": "Schlagwort entfernt",
+    "Error removing tag: {msg}": "Fehler beim Entfernen des Schlagworts: {msg}",
+    "Tag added": "Schlagwort hinzugefügt",
+    "Error adding tag: {msg}": "Fehler beim Hinzufügen des Schlagworts: {msg}",
+    "Tag created and added": "Schlagwort erstellt und hinzugefügt",
+    "Error creating tag: {msg}": "Fehler beim Erstellen des Schlagworts: {msg}"
   },
   "nplurals=2; plural=(n != 1);"
 );

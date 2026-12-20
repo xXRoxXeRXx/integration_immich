@@ -2000,6 +2000,75 @@ class ImmichService {
     }
 
     /**
+     * Validate and deduplicate a non-empty list of UUIDs up to $maxCount.
+     *
+     * @param array<mixed> $ids
+     * @return list<string>
+     * @throws \InvalidArgumentException
+     */
+    private static function validateUuidList(array $ids, int $maxCount, string $label): array {
+        if ($ids === [] || count($ids) > $maxCount) {
+            throw new \InvalidArgumentException('Invalid ' . $label . ' list');
+        }
+        $validated = [];
+        $seen = [];
+        foreach ($ids as $id) {
+            if (!is_string($id) || !preg_match(self::UUID_PATTERN, $id)) {
+                throw new \InvalidArgumentException('Invalid ' . $label . ' ID format');
+            }
+            if (!isset($seen[$id])) {
+                $seen[$id] = true;
+                $validated[] = $id;
+            }
+        }
+        return $validated;
+    }
+
+    /**
+     * Assign one or more tags to one or more assets (PUT /tags/assets).
+     *
+     * @param list<string> $tagIds
+     * @param list<string> $assetIds
+     * @return array<mixed>
+     * @throws \InvalidArgumentException on invalid UUIDs or batch limits
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.asset
+     */
+    public function tagAssets(array $tagIds, array $assetIds): array {
+        $validatedTagIds = self::validateUuidList($tagIds, self::MAX_BATCH_ASSETS, 'tagIds');
+        $validatedAssetIds = self::validateUuidList($assetIds, self::MAX_BATCH_ASSETS, 'assetIds');
+
+        return $this->request('PUT', '/tags/assets', [
+            'body' => [
+                'tagIds' => $validatedTagIds,
+                'assetIds' => $validatedAssetIds,
+            ],
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
+     * Remove one or more assets from a tag (DELETE /tags/{id}/assets).
+     *
+     * @param list<string> $assetIds
+     * @return array<mixed>
+     * @throws \InvalidArgumentException on invalid UUIDs or batch limits
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.asset
+     */
+    public function untagAssets(string $tagId, array $assetIds): array {
+        if (!preg_match(self::UUID_PATTERN, $tagId)) {
+            throw new \InvalidArgumentException('Invalid tag ID format');
+        }
+        $validatedAssetIds = self::validateUuidList($assetIds, self::MAX_BATCH_ASSETS, 'assetIds');
+
+        return $this->request('DELETE', '/tags/' . $tagId . '/assets', [
+            'body' => [
+                'ids' => $validatedAssetIds,
+            ],
+            'throw_forbidden' => true,
+        ]);
+    }
+
+    /**
      * Detect per-user tag write capabilities from Immich token validation.
      * Account sign-ins, pre-v1.98 unscoped keys (no `permissions` key), and keys
      * with the `all` wildcard grant all capabilities. Cached per user and server URL.

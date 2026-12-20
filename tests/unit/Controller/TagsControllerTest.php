@@ -298,4 +298,136 @@ class TagsControllerTest extends TestCase {
 		$notFound = $this->controller->destroy($id);
 		$this->assertSame(Http::STATUS_NOT_FOUND, $notFound->getStatus());
 	}
+
+	public function testTagAssetsReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->tagAssets();
+
+		$this->assertSame(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testTagAssetsValidatesUuidsDeduplicatesAndDelegates(): void {
+		$tag1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+		$expected = [['id' => $asset1, 'success' => true]];
+
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn([
+			'tagIds' => [$tag1, $tag1],
+			'assetIds' => [$asset1, $asset1],
+			'_route' => 'integration_immich.tags.tagAssets',
+		]);
+		$this->immichService->expects($this->once())
+			->method('tagAssets')
+			->with([$tag1], [$asset1])
+			->willReturn($expected);
+
+		$response = $this->controller->tagAssets();
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($expected, $response->getData());
+	}
+
+	public function testTagAssetsRejectsUnknownFieldsInvalidUuidsAndBatchLimit(): void {
+		$tag1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+		$tooMany = array_fill(0, ImmichService::MAX_BATCH_ASSETS + 1, $asset1);
+
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->never())->method('tagAssets');
+		$this->request->method('getParams')->willReturnOnConsecutiveCalls(
+			['tagIds' => [$tag1], 'assetIds' => [$asset1], 'extra' => true],
+			['tagIds' => [], 'assetIds' => [$asset1]],
+			['tagIds' => ['not-a-uuid'], 'assetIds' => [$asset1]],
+			['tagIds' => [$tag1], 'assetIds' => []],
+			['tagIds' => [$tag1], 'assetIds' => ['bad-asset-id']],
+			['tagIds' => [$tag1], 'assetIds' => $tooMany],
+		);
+
+		for ($i = 0; $i < 6; $i++) {
+			$response = $this->controller->tagAssets();
+			$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus(), 'Case ' . $i);
+		}
+	}
+
+	public function testTagAssetsReturns403WithTagAssetMissingPermission(): void {
+		$tag1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn(['tagIds' => [$tag1], 'assetIds' => [$asset1]]);
+		$this->immichService->method('tagAssets')
+			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
+
+		$response = $this->controller->tagAssets();
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('tag.asset', $response->getData()['missingPermission']);
+	}
+
+	public function testUntagAssetsValidatesUuidsDeduplicatesAndDelegates(): void {
+		$tag1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+		$expected = [['id' => $asset1, 'success' => true]];
+
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn([
+			'assetIds' => [$asset1, $asset1],
+			'id' => $tag1,
+			'_route' => 'integration_immich.tags.untagAssets',
+		]);
+		$this->immichService->expects($this->once())
+			->method('untagAssets')
+			->with($tag1, [$asset1])
+			->willReturn($expected);
+
+		$response = $this->controller->untagAssets($tag1);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($expected, $response->getData());
+	}
+
+	public function testUntagAssetsRejectsInvalidTagIdUnknownFieldsAndInvalidAssetIds(): void {
+		$tag1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->never())->method('untagAssets');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->untagAssets('invalid-tag')->getStatus());
+
+		$this->request->method('getParams')->willReturnOnConsecutiveCalls(
+			['assetIds' => [$asset1], 'unexpected' => 1],
+			['assetIds' => []],
+			['assetIds' => ['not-a-uuid']],
+		);
+
+		for ($i = 0; $i < 3; $i++) {
+			$response = $this->controller->untagAssets($tag1);
+			$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus(), 'Case ' . $i);
+		}
+	}
+
+	public function testUntagAssetsReturns403And500WithErrorLogging(): void {
+		$tag1 = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$asset1 = '11111111-2222-3333-4444-555555555551';
+
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn(['assetIds' => [$asset1]]);
+		$this->immichService->method('untagAssets')->will(
+			$this->onConsecutiveCalls(
+				$this->throwException(new ImmichHttpException(403, 'Forbidden')),
+				$this->throwException(new \RuntimeException('Network timeout')),
+			)
+		);
+		$this->logger->expects($this->once())->method('error');
+
+		$forbidden = $this->controller->untagAssets($tag1);
+		$this->assertSame(Http::STATUS_FORBIDDEN, $forbidden->getStatus());
+		$this->assertSame('tag.asset', $forbidden->getData()['missingPermission']);
+
+		$serverError = $this->controller->untagAssets($tag1);
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $serverError->getStatus());
+	}
 }
