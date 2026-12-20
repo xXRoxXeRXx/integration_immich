@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-20
+
 ### Added
 
 - **Tags** browsing, photo tagging, and tag management in native Nextcloud look & feel with automatic API key capability detection (`tag.*`) and read-only fallback (#267, #268, #269, #270, #271, #272):
