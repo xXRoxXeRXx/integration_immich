@@ -38,24 +38,7 @@
 				<span class="timeline-view__sticky-label">{{ currentBucketLabel }}</span>
 				<span class="timeline-view__sticky-count">{{ currentBucketCount }}</span>
 				<!-- Layout toggle: square grid vs. masonry -->
-				<div class="timeline-view__layout-toggle">
-					<button
-						class="timeline-view__layout-btn"
-						:class="{ 'timeline-view__layout-btn--active': store.gridLayout === 'grid' }"
-						:title="t('integration_immich', 'Square grid')"
-						:aria-label="t('integration_immich', 'Square grid')"
-						@click="setLayout('grid')">
-						<ViewGridIcon :size="16" />
-					</button>
-					<button
-						class="timeline-view__layout-btn"
-						:class="{ 'timeline-view__layout-btn--active': store.gridLayout === 'masonry' }"
-						:title="t('integration_immich', 'Masonry grid')"
-						:aria-label="t('integration_immich', 'Masonry grid')"
-						@click="setLayout('masonry')">
-						<ViewQuiltIcon :size="16" />
-					</button>
-				</div>
+				<LayoutToggle class="timeline-view__layout-toggle" />
 			</div>
 			<!-- Scroll-to-top button -->
 			<Transition name="timeline-fab">
@@ -122,12 +105,11 @@ import {
 	getWindowPriority,
 	getVirtualWindowIndices,
 } from '../services/virtualScrollGeometry.js'
+import LayoutToggle from './LayoutToggle.vue'
 import MemoriesStrip from './MemoriesStrip.vue'
 import PhotoGrid from './PhotoGrid.vue'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ImageIcon from 'vue-material-design-icons/Image.vue'
-import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
-import ViewQuiltIcon from 'vue-material-design-icons/ViewQuilt.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
 
 const props = defineProps({
@@ -190,11 +172,6 @@ const {
 	stickyElement: stickyDate,
 	leadingElement: memories,
 })
-
-// --- Layout toggle ---
-function setLayout(layout) {
-	store.setGridLayout(layout)
-}
 
 const bucketGeometry = computed(() => getResponsiveBucketGeometry({
 	containerWidth: containerWidth.value,
@@ -466,37 +443,6 @@ function scrollToTop() {
 .timeline-view__layout-toggle {
 	margin-left: auto;
 	pointer-events: auto; /* re-enable clicks, parent has pointer-events: none */
-	display: flex;
-	gap: 2px;
-}
-
-.timeline-view__layout-btn {
-	all: unset;
-	box-sizing: border-box;
-	width: 28px;
-	height: 28px;
-	border-radius: 6px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	cursor: pointer;
-	color: var(--color-text-maxcontrast);
-	transition: color 0.15s ease, background 0.15s ease;
-}
-
-.timeline-view__layout-btn:hover {
-	color: var(--color-main-text);
-	background: var(--color-background-hover);
-}
-
-.timeline-view__layout-btn:focus-visible {
-	outline: 2px solid var(--color-primary);
-	outline-offset: 2px;
-}
-
-.timeline-view__layout-btn--active {
-	color: var(--color-primary);
-	background: var(--color-primary-element-light);
 }
 
 .timeline-view__sticky-label {
