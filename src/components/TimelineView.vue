@@ -107,7 +107,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
@@ -395,7 +395,7 @@ function scheduleScrollSettle() {
 	}, SCROLL_SETTLE_MS)
 }
 
-function tryApplyPendingScroll() {
+async function tryApplyPendingScroll() {
 	const target = pendingScrollBucket.value
 	if (!target) return
 	if (buckets.value.length === 0) {
@@ -405,8 +405,8 @@ function tryApplyPendingScroll() {
 		}
 		return
 	}
-	const offset = getBucketScrollOffset(buckets.value, bucketOffsets.value, target, contentOffset.value)
-	if (offset === null) {
+	const initialOffset = getBucketScrollOffset(buckets.value, bucketOffsets.value, target, contentOffset.value)
+	if (initialOffset === null) {
 		if (bucketsLoaded.value) {
 			clearRouteBucketQuery()
 			releaseScrollTarget()
@@ -414,6 +414,15 @@ function tryApplyPendingScroll() {
 		return
 	}
 	if (!scrollContainer.value || containerWidth.value <= 0) return
+
+	// Wait for Vue to commit the updated runway height (:style="{ height: totalHeight + 'px' }")
+	// to the DOM before setting scrollTop, otherwise the browser clamps scrollTop to the stale
+	// initial runway height (e.g. in masonry mode where width=0 collapses bucket heights).
+	await nextTick()
+	if (pendingScrollBucket.value !== target || !scrollContainer.value || containerWidth.value <= 0) return
+
+	const offset = getBucketScrollOffset(buckets.value, bucketOffsets.value, target, contentOffset.value)
+	if (offset === null) return
 
 	// If the user has scrolled away since we last applied the target offset, stop adjusting.
 	if (lastAppliedScrollOffset !== null && Math.abs(scrollContainer.value.scrollTop - lastAppliedScrollOffset) > 1) {
@@ -424,7 +433,8 @@ function tryApplyPendingScroll() {
 	const isFirstApply = lastAppliedScrollOffset === null
 	if (isFirstApply || Math.abs(offset - lastAppliedScrollOffset) > 1) {
 		scrollToOffset?.(offset)
-		lastAppliedScrollOffset = offset
+		// Record the actual scrollTop after browser clamping (e.g. near the bottom of the runway)
+		lastAppliedScrollOffset = scrollContainer.value.scrollTop
 		if (isFirstApply) {
 			clearRouteBucketQuery()
 		}

@@ -222,7 +222,10 @@ describe('YearMonthsView', () => {
 
 		await timelineBtn.trigger('click')
 		expect(storageMocks.setItem).toHaveBeenCalledWith('browse_mode', 'timeline')
-		expect(routerPush).toHaveBeenCalledWith({ name: 'timeline' })
+		expect(routerPush).toHaveBeenCalledWith({
+			name: 'timeline',
+			query: { bucket: '2024-05-01T00:00:00.000Z' },
+		})
 	})
 
 	it('links each month tile to the month page route with two-digit month param', async () => {

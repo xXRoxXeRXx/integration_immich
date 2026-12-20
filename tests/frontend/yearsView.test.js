@@ -676,4 +676,68 @@ describe('TimelineView browse mode toggle', () => {
 		expect(scrollEl.scrollTop).not.toBe(initialScrollTop)
 		expect(wrapper.find('.timeline-view__sticky-label').text()).toContain('2024')
 	})
+
+	it('waits for runway height to commit before scrolling in masonry mode so the browser does not clamp scrollTop', async () => {
+		store.gridLayout = 'masonry'
+		const buckets = []
+		for (let y = 2026; y >= 2020; y--) {
+			for (let m = 12; m >= 1; m--) {
+				buckets.push({
+					timeBucket: `${y}-${String(m).padStart(2, '0')}-01T00:00:00.000Z`,
+					count: 24,
+				})
+			}
+		}
+		store.timelineBuckets = buckets
+		apiMocks.getTimeline.mockImplementation(params => {
+			if (!params?.timeBucket) return Promise.resolve({ data: buckets })
+			return Promise.resolve({
+				data: [{ id: `asset-${params.timeBucket}`, type: 'IMAGE' }],
+			})
+		})
+
+		const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+		const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+		const origScrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+		const scrollTopMap = new WeakMap()
+
+		Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+			configurable: true,
+			get() { return this.classList?.contains('timeline-view__scroll') ? 1200 : 0 },
+		})
+		Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+			configurable: true,
+			get() { return this.classList?.contains('timeline-view__scroll') ? 800 : 0 },
+		})
+		Object.defineProperty(Element.prototype, 'scrollTop', {
+			configurable: true,
+			get() { return scrollTopMap.get(this) ?? 0 },
+			set(val) {
+				if (this.classList?.contains('timeline-view__scroll')) {
+					const runway = this.querySelector('.timeline-view__runway')
+					const runwayHeight = parseFloat(runway?.style?.height || '0') || 0
+					const maxScroll = Math.max(0, runwayHeight - 800)
+					scrollTopMap.set(this, Math.max(0, Math.min(val, maxScroll)))
+				} else {
+					scrollTopMap.set(this, val)
+				}
+			},
+		})
+
+		try {
+			const wrapper = mountTimeline({ scrollToBucket: '2020-05-01T00:00:00.000Z' })
+			await flushPromises()
+
+			const scrollEl = wrapper.find('.timeline-view__scroll').element
+			scrollEl.dispatchEvent(new Event('scroll'))
+			await new Promise(r => setTimeout(r, 30))
+			await flushPromises()
+
+			expect(wrapper.find('.timeline-view__sticky-label').text()).toContain('2020')
+		} finally {
+			if (origClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth)
+			if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight)
+			if (origScrollTop) Object.defineProperty(Element.prototype, 'scrollTop', origScrollTop)
+		}
+	})
 })

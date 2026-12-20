@@ -86,7 +86,10 @@ const months = computed(() => {
 function onSelectBrowseMode(mode) {
 	if (mode === 'timeline') {
 		store.setBrowseMode('timeline')
-		router.push({ name: 'timeline' })
+		const targetBucket = months.value[0]?.timeBucket
+		router.push(targetBucket
+			? { name: 'timeline', query: { bucket: targetBucket } }
+			: { name: 'timeline' })
 	}
 }
 
