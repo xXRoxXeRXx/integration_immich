@@ -487,7 +487,10 @@ OC.L10N.register(
     "Years": "Années",
     "All years": "Toutes les années",
     "Breadcrumb": "Fil d'Ariane",
-    "No photos found for {year}.": "Aucune photo trouvée pour {year}."
+    "No photos found for {year}.": "Aucune photo trouvée pour {year}.",
+    "Previous month": "Mois précédent",
+    "Next month": "Mois suivant",
+    "No photos found for {period}.": "Aucune photo trouvée pour {period}."
   },
   "nplurals=2; plural=(n > 1);"
 );

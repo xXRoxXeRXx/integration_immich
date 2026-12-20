@@ -487,7 +487,10 @@ OC.L10N.register(
     "Years": "Jahre",
     "All years": "Alle Jahre",
     "Breadcrumb": "Brotkrümelnavigation",
-    "No photos found for {year}.": "Keine Fotos für {year} gefunden."
+    "No photos found for {year}.": "Keine Fotos für {year} gefunden.",
+    "Previous month": "Vorheriger Monat",
+    "Next month": "Nächster Monat",
+    "No photos found for {period}.": "Keine Fotos für {period} gefunden."
   },
   "nplurals=2; plural=(n != 1);"
 );

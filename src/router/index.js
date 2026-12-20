@@ -7,6 +7,7 @@ import { readBrowseMode } from '../services/browseMode.js'
 import TimelineView from '../components/TimelineView.vue'
 import YearsView from '../components/YearsView.vue'
 import YearMonthsView from '../components/YearMonthsView.vue'
+import YearMonthView from '../components/YearMonthView.vue'
 import AlbumsView from '../components/AlbumsView.vue'
 import AlbumDetailView from '../components/AlbumDetailView.vue'
 import PeopleView from '../components/PeopleView.vue'
@@ -33,9 +34,14 @@ const LEGACY_PLACE_FIELDS = {
 }
 
 const YEAR_PARAM_RE = /^\d{4}$/
+const MONTH_PARAM_RE = /^(0[1-9]|1[0-2])$/
 
 function isValidYearParam(year) {
 	return typeof year === 'string' && YEAR_PARAM_RE.test(year) && Number(year) >= 1
+}
+
+function isValidMonthParam(month) {
+	return typeof month === 'string' && MONTH_PARAM_RE.test(month)
 }
 
 const routes = [
@@ -55,6 +61,15 @@ const routes = [
 		name: 'years-months',
 		component: YearMonthsView,
 		props: route => ({ year: Number(route.params.year) }),
+	},
+	{
+		path: '/years/:year/:month',
+		name: 'years-month',
+		component: YearMonthView,
+		props: route => ({
+			year: Number(route.params.year),
+			month: Number(route.params.month),
+		}),
 	},
 	// The former Photos and Videos pages: the search filters by media type now
 	{ path: '/photos', redirect: { name: 'search', query: { type: 'IMAGE' } } },
@@ -105,6 +120,9 @@ const router = createRouter({
 
 router.beforeEach(to => {
 	if (to.name === 'years-months' && !isValidYearParam(to.params.year)) {
+		return { name: 'years' }
+	}
+	if (to.name === 'years-month' && (!isValidYearParam(to.params.year) || !isValidMonthParam(to.params.month))) {
 		return { name: 'years' }
 	}
 	return true

@@ -389,6 +389,7 @@ const pageTitles = {
 	'timeline': t('integration_immich', 'All media'),
 	'years': t('integration_immich', 'All media'),
 	'years-months': t('integration_immich', 'All media'),
+	'years-month': t('integration_immich', 'All media'),
 	'favorites': t('integration_immich', 'Favorites'),
 	'archive': t('integration_immich', 'Archive'),
 	'locked': t('integration_immich', 'Locked Folder'),

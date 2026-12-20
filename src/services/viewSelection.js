@@ -3,8 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { findMonthBucket } from './timeBuckets.js'
+
 const ALWAYS_SELECTABLE_VIEWS = new Set([
 	'timeline',
+	'years-month',
 	'favorites',
 	'archive',
 	'locked',
@@ -94,6 +97,17 @@ export function resolveCurrentViewSelection(route, store) {
 			store.timelineAssets,
 			(tb, signal) => store.fetchTimelineBucket(tb, signal),
 		)
+	case 'years-month': {
+		const year = Number(route.params?.year)
+		const month = Number(route.params?.month)
+		const bucket = findMonthBucket(store.timelineBuckets, year, month)
+		if (!bucket) return EMPTY_SELECTION
+		return resolveBucketedView(
+			[bucket],
+			store.timelineAssets,
+			(tb, signal) => store.fetchTimelineBucket(tb, signal),
+		)
+	}
 	case 'favorites':
 		return resolveBucketedView(
 			store.favoriteBuckets,

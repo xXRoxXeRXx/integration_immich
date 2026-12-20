@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { formatTimeBucket, formatTimeBucketMonth, groupBucketsByYear } from '../../src/services/timeBuckets.js'
+import {
+	findAdjacentMonthBuckets,
+	findMonthBucket,
+	formatTimeBucket,
+	formatTimeBucketMonth,
+	groupBucketsByYear,
+} from '../../src/services/timeBuckets.js'
 
 describe('formatTimeBucket', () => {
 	let originalTz
@@ -147,5 +153,94 @@ describe('groupBucketsByYear', () => {
 		expect(groupBucketsByYear([])).toEqual([])
 		expect(groupBucketsByYear(null)).toEqual([])
 		expect(groupBucketsByYear([{ timeBucket: 'not-a-date', count: 5 }])).toEqual([])
+	})
+})
+
+describe('findMonthBucket', () => {
+	it('finds the matching non-empty month bucket in UTC', () => {
+		const buckets = [
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 4 },
+			{ timeBucket: '2024-06-01T00:00:00.000Z', count: 0 },
+		]
+
+		expect(findMonthBucket(buckets, 2024, 5)).toEqual({
+			year: 2024,
+			month: 5,
+			monthPadded: '05',
+			timeBucket: '2024-05-01T00:00:00.000Z',
+			count: 4,
+		})
+		expect(findMonthBucket(buckets, 2024, 6)).toBeNull()
+		expect(findMonthBucket(buckets, 2024, 1)).toBeNull()
+	})
+})
+
+describe('findAdjacentMonthBuckets', () => {
+	let originalTz
+
+	beforeEach(() => {
+		originalTz = process.env.TZ
+	})
+
+	afterEach(() => {
+		if (originalTz === undefined) delete process.env.TZ
+		else process.env.TZ = originalTz
+	})
+
+	it('returns previous (older) and next (newer) non-empty months, skipping empty months', () => {
+		const buckets = [
+			{ timeBucket: '2024-01-01T00:00:00.000Z', count: 2 },
+			{ timeBucket: '2024-03-01T00:00:00.000Z', count: 0 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 6 },
+			{ timeBucket: '2024-08-01T00:00:00.000Z', count: 0 },
+			{ timeBucket: '2024-11-01T00:00:00.000Z', count: 9 },
+		]
+
+		expect(findAdjacentMonthBuckets(buckets, 2024, 5)).toEqual({
+			previous: { year: 2024, month: 1, monthPadded: '01', timeBucket: '2024-01-01T00:00:00.000Z', count: 2 },
+			next: { year: 2024, month: 11, monthPadded: '11', timeBucket: '2024-11-01T00:00:00.000Z', count: 9 },
+		})
+	})
+
+	it('crosses year boundaries and returns null at the oldest and newest ends', () => {
+		const buckets = [
+			{ timeBucket: '2025-02-01T00:00:00.000Z', count: 3 },
+			{ timeBucket: '2024-12-01T00:00:00.000Z', count: 8 },
+			{ timeBucket: '2023-10-01T00:00:00.000Z', count: 1 },
+		]
+
+		expect(findAdjacentMonthBuckets(buckets, 2024, 12)).toEqual({
+			previous: { year: 2023, month: 10, monthPadded: '10', timeBucket: '2023-10-01T00:00:00.000Z', count: 1 },
+			next: { year: 2025, month: 2, monthPadded: '02', timeBucket: '2025-02-01T00:00:00.000Z', count: 3 },
+		})
+		expect(findAdjacentMonthBuckets(buckets, 2023, 10)).toEqual({
+			previous: null,
+			next: { year: 2024, month: 12, monthPadded: '12', timeBucket: '2024-12-01T00:00:00.000Z', count: 8 },
+		})
+		expect(findAdjacentMonthBuckets(buckets, 2025, 2)).toEqual({
+			previous: { year: 2024, month: 12, monthPadded: '12', timeBucket: '2024-12-01T00:00:00.000Z', count: 8 },
+			next: null,
+		})
+	})
+
+	it.each(['America/New_York', 'America/Los_Angeles', 'Pacific/Honolulu', 'Asia/Tokyo', 'UTC'])(
+		'resolves adjacent months in UTC in %s without timezone rollover',
+		(tz) => {
+			process.env.TZ = tz
+			const buckets = [
+				{ timeBucket: '2026-01-01T00:00:00.000Z', count: 5 },
+				{ timeBucket: '2025-12-01T00:00:00.000Z', count: 4 },
+			]
+
+			expect(findAdjacentMonthBuckets(buckets, 2026, 1)).toEqual({
+				previous: { year: 2025, month: 12, monthPadded: '12', timeBucket: '2025-12-01T00:00:00.000Z', count: 4 },
+				next: null,
+			})
+		},
+	)
+
+	it('returns nulls for empty or invalid inputs', () => {
+		expect(findAdjacentMonthBuckets([], 2024, 5)).toEqual({ previous: null, next: null })
+		expect(findAdjacentMonthBuckets(null, 2024, 5)).toEqual({ previous: null, next: null })
 	})
 })

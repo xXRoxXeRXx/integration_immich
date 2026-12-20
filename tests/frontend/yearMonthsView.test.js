@@ -225,6 +225,28 @@ describe('YearMonthsView', () => {
 		expect(routerPush).toHaveBeenCalledWith({ name: 'timeline' })
 	})
 
+	it('links each month tile to the month page route with two-digit month param', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2024-12-01T00:00:00.000Z', count: 12 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 4 },
+		]
+
+		const wrapper = mountYearMonthsView(2024)
+		await flushPromises()
+
+		const grid = wrapper.find('.year-months-view__grid')
+		const tileLinks = grid.findAllComponents(RouterLinkStub)
+		expect(tileLinks).toHaveLength(2)
+		expect(tileLinks[0].props('to')).toEqual({
+			name: 'years-month',
+			params: { year: '2024', month: '12' },
+		})
+		expect(tileLinks[1].props('to')).toEqual({
+			name: 'years-month',
+			params: { year: '2024', month: '05' },
+		})
+	})
+
 	it('reuses cached month bucket assets to show the newest asset as cover without making a new request', async () => {
 		const observers = installMockIntersectionObserver()
 		store.timelineBuckets = [
