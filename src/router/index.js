@@ -5,6 +5,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import TimelineView from '../components/TimelineView.vue'
 import YearsView from '../components/YearsView.vue'
+import YearMonthsView from '../components/YearMonthsView.vue'
 import AlbumsView from '../components/AlbumsView.vue'
 import AlbumDetailView from '../components/AlbumDetailView.vue'
 import PeopleView from '../components/PeopleView.vue'
@@ -30,9 +31,21 @@ const LEGACY_PLACE_FIELDS = {
 	'country': 'country',
 }
 
+const YEAR_PARAM_RE = /^\d{4}$/
+
+function isValidYearParam(year) {
+	return typeof year === 'string' && YEAR_PARAM_RE.test(year) && Number(year) >= 1
+}
+
 const routes = [
 	{ path: '/', name: 'timeline', component: TimelineView },
 	{ path: '/years', name: 'years', component: YearsView },
+	{
+		path: '/years/:year',
+		name: 'years-months',
+		component: YearMonthsView,
+		props: route => ({ year: Number(route.params.year) }),
+	},
 	// The former Photos and Videos pages: the search filters by media type now
 	{ path: '/photos', redirect: { name: 'search', query: { type: 'IMAGE' } } },
 	{ path: '/videos', redirect: { name: 'search', query: { type: 'VIDEO' } } },
@@ -78,6 +91,13 @@ const routes = [
 const router = createRouter({
 	history: createWebHashHistory(),
 	routes,
+})
+
+router.beforeEach(to => {
+	if (to.name === 'years-months' && !isValidYearParam(to.params.year)) {
+		return { name: 'years' }
+	}
+	return true
 })
 
 export default router

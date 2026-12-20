@@ -16,6 +16,20 @@ export function formatTimeBucket(timeBucket, locale = undefined) {
 }
 
 /**
+ * Format only the localized month name of a monthly Immich time bucket in UTC.
+ *
+ * @param {string} timeBucket bucket key as returned by the Immich API
+ * @param {string} [locale] BCP 47 locale; defaults to the browser locale
+ * @return {string} e.g. "December"
+ */
+export function formatTimeBucketMonth(timeBucket, locale = undefined) {
+	return new Date(timeBucket).toLocaleDateString(locale, {
+		month: 'long',
+		timeZone: 'UTC',
+	})
+}
+
+/**
  * Parse a monthly Immich time bucket key into its UTC year and 1-based month.
  *
  * @param {string} timeBucket bucket key as returned by the Immich API

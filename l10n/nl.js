@@ -485,7 +485,9 @@ OC.L10N.register(
     "Browse mode": "Weergavemodus",
     "Timeline": "Tijdlijn",
     "Years": "Jaren",
-    "All years": "Alle jaren"
+    "All years": "Alle jaren",
+    "Breadcrumb": "Kruimelpad",
+    "No photos found for {year}.": "Geen foto's gevonden voor {year}."
   },
   "nplurals=2; plural=(n != 1);"
 );

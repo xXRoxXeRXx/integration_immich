@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Marcel Meyer <gh@grenzallee.eu>
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { flushPromises, mount } from '@vue/test-utils'
+import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -53,7 +53,10 @@ let store
 function mountYearsView() {
 	return mount(YearsView, {
 		global: {
-			stubs: { MemoriesStrip: MemoriesStripStub },
+			stubs: {
+				MemoriesStrip: MemoriesStripStub,
+				RouterLink: RouterLinkStub,
+			},
 		},
 	})
 }
@@ -172,6 +175,21 @@ describe('YearsView', () => {
 
 		await timelineBtn.trigger('click')
 		expect(routerPush).toHaveBeenCalledWith({ name: 'timeline' })
+	})
+
+	it('links each year tile to its months overview route', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2026-06-01T00:00:00.000Z', count: 4 },
+			{ timeBucket: '2024-03-01T00:00:00.000Z', count: 2 },
+		]
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		const links = wrapper.findAllComponents(RouterLinkStub)
+		expect(links).toHaveLength(2)
+		expect(links[0].props('to')).toEqual({ name: 'years-months', params: { year: '2026' } })
+		expect(links[1].props('to')).toEqual({ name: 'years-months', params: { year: '2024' } })
 	})
 })
 
