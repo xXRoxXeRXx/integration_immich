@@ -461,7 +461,8 @@ OC.L10N.register(
     "Load more": "Załaduj więcej",
     "View all": "Zobacz wszystko",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich nie rozpoznał jeszcze żadnych osób, miejsc, wspomnień ani ostatnich zdjęć.",
-    "Could not load explore data": "Nie udało się załadować danych odkrywania"
+    "Could not load explore data": "Nie udało się załadować danych odkrywania",
+    "Stack of {count} items": "Stos {count} elementów"
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );

@@ -461,7 +461,8 @@ OC.L10N.register(
     "Load more": "Meer laden",
     "View all": "Alles weergeven",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "Immich heeft nog geen personen, plaatsen, herinneringen of recente foto’s herkend.",
-    "Could not load explore data": "Kan verkenningsgegevens niet laden"
+    "Could not load explore data": "Kan verkenningsgegevens niet laden",
+    "Stack of {count} items": "Stapel van {count} items"
   },
   "nplurals=2; plural=(n != 1);"
 );

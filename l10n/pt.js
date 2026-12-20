@@ -461,7 +461,8 @@ OC.L10N.register(
     "Load more": "Carregar mais",
     "View all": "Ver tudo",
     "Immich has not recognized any people, places, memories, or recent photos yet.": "O Immich ainda não reconheceu pessoas, locais, memórias ou fotos recentes.",
-    "Could not load explore data": "Não foi possível carregar os dados de exploração"
+    "Could not load explore data": "Não foi possível carregar os dados de exploração",
+    "Stack of {count} items": "Pilha de {count} itens"
   },
   "nplurals=2; plural=(n > 1);"
 );
