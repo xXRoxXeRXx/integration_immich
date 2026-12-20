@@ -25,18 +25,19 @@
 		</NcEmptyContent>
 
 		<div v-else class="people-view__grid">
-			<div v-for="person in visiblePeople"
+			<button v-for="person in visiblePeople"
 				:key="person.id"
+				type="button"
 				class="people-view__item"
 				@click="openPerson(person.id)">
-				<div class="people-view__face">
+				<span class="people-view__face">
 					<img :src="getPersonThumbnailUrl(person.id)"
-						:alt="person.name || '?'"
+						:alt="person.name || t('integration_immich', 'Unknown')"
 						loading="lazy"
 						class="people-view__face-img">
-				</div>
+				</span>
 				<span class="people-view__name">{{ person.name || t('integration_immich', 'Unknown') }}</span>
-			</div>
+			</button>
 		</div>
 	</div>
 </template>
@@ -82,18 +83,20 @@ onMounted(() => {
 
 .people-view__grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
 	gap: 16px;
 }
 
 .people-view__item {
+	all: unset;
 	cursor: pointer;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 8px;
-	padding: 8px;
+	padding: 6px;
 	border-radius: 8px;
+	min-width: 0;
 	transition: background 0.15s;
 }
 
@@ -101,10 +104,17 @@ onMounted(() => {
 	background: var(--color-background-hover);
 }
 
+.people-view__item:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+
 .people-view__face {
-	width: 120px;
-	height: 120px;
-	border-radius: 8px;
+	display: block;
+	width: 100%;
+	max-width: 112px;
+	aspect-ratio: 1;
+	border-radius: 50%;
 	overflow: hidden;
 	background: var(--color-background-dark);
 }
@@ -114,6 +124,7 @@ onMounted(() => {
 	height: 100%;
 	object-fit: cover;
 	object-position: center top;
+	display: block;
 }
 
 .people-view__name {
@@ -122,7 +133,7 @@ onMounted(() => {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	max-width: 130px;
+	max-width: 100%;
 	color: var(--color-main-text);
 }
 
@@ -131,13 +142,13 @@ onMounted(() => {
 		padding: 8px;
 	}
 
-	.people-view__face {
-		width: 96px;
-		height: 96px;
+	.people-view__grid {
+		grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+		gap: 12px;
 	}
 
-	.people-view__name {
-		max-width: 100px;
+	.people-view__face {
+		max-width: 96px;
 	}
 }
 </style>
