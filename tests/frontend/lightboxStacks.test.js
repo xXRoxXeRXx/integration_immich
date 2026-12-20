@@ -780,4 +780,126 @@ describe('LightboxView stack management (#265)', () => {
 		await flushPromises()
 		expect(wrapper.find('button[title="Remove from favorites"]').exists()).toBe(true)
 	})
+
+	it('hides Remove from stack when viewing the stack primary asset', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		let labels = wrapper.findAll('.ic-lb-stack-menu__item').map(b => b.text())
+		expect(labels).not.toContain('Set as cover')
+		expect(labels).not.toContain('Remove from stack')
+		expect(labels).toContain('Unstack')
+
+		// Switch to non-primary a2 -> Remove from stack and Set as cover are both shown
+		await wrapper.findAll('.ic-lb-stack-thumb')[1].trigger('click')
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		labels = wrapper.findAll('.ic-lb-stack-menu__item').map(b => b.text())
+		expect(labels).toContain('Set as cover')
+		expect(labels).toContain('Remove from stack')
+		expect(labels).toContain('Unstack')
+	})
+
+	it('keeps the opened non-primary stack member active when loading stack details', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{
+				id: 'a2',
+				ownerId: 'u-me',
+				isImage: true,
+				originalFileName: 'burst-2.jpg',
+				stack: { id: 'stack-1', assetCount: 3, primaryAssetId: 'a1' },
+			},
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a2')
+		const thumbs = wrapper.findAll('.ic-lb-stack-thumb')
+		expect(thumbs).toHaveLength(3)
+		expect(thumbs[0].classes()).toContain('ic-lb-stack-thumb--primary')
+		expect(thumbs[1].classes()).toContain('ic-lb-stack-thumb--active')
+	})
+
+	it('promotes the next stack member on Immich before deleting the stack cover', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+		const callOrder = []
+		mockUpdateStack.mockImplementation(async (stackId, primaryId) => {
+			callOrder.push(`updateStack:${stackId}:${primaryId}`)
+			return { data: { id: stackId, primaryAssetId: primaryId } }
+		})
+		mockDeleteAssets.mockImplementation(async (ids) => {
+			callOrder.push(`deleteAssets:${ids.join(',')}`)
+			return { data: {} }
+		})
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		await wrapper.find('button[title="Delete"]').trigger('click')
+		await flushPromises()
+		await wrapper.findAll('.nc-dialog-actions button')[1].trigger('click')
+		await flushPromises()
+
+		expect(callOrder).toEqual(['updateStack:stack-1:a2', 'deleteAssets:a1'])
+	})
+
+	it('splices all dissolved stack members into the lightbox list on Unstack so arrow keys reach them', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+		mockDeleteStack.mockResolvedValue({ data: { success: true } })
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'outer-0', ownerId: 'u-me', isImage: true, originalFileName: 'outer-0.jpg', stack: null },
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+			{ id: 'outer-2', ownerId: 'u-me', isImage: true, originalFileName: 'outer-2.jpg', stack: null },
+		], 1)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Select 3rd member a3, then Unstack and confirm
+		await wrapper.findAll('.ic-lb-stack-thumb')[2].trigger('click')
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		const unstackBtn = wrapper.findAll('.ic-lb-stack-menu__item').find(b => b.text().includes('Unstack'))
+		await unstackBtn.trigger('click')
+		await flushPromises()
+		await wrapper.findAll('.nc-dialog-actions button')[1].trigger('click')
+		await flushPromises()
+
+		// Outer list now contains all 3 dissolved members in place of the stack slot,
+		// and currentIndex stays on a3 (index 3)
+		expect(store.lightbox.assets.map(a => a.id)).toEqual(['outer-0', 'a1', 'a2', 'a3', 'outer-2'])
+		expect(store.lightbox.currentIndex).toBe(3)
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a3')
+		expect(wrapper.find('.ic-lb-stack-strip').exists()).toBe(false)
+
+		// ArrowLeft navigates cleanly to a2 and then to the former cover a1
+		fireHotKey('ArrowLeft', { shift: false })
+		await flushPromises()
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a2')
+
+		fireHotKey('ArrowLeft', { shift: false })
+		await flushPromises()
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a1')
+	})
 })

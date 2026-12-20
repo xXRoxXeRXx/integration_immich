@@ -123,7 +123,7 @@
 										{{ t('integration_immich', 'Add to album') }}
 									</NcActionButton>
 									<NcActionButton v-if="!isLockedView"
-										:disabled="store.selectedEditableAssetIds.length < 2 || stacking"
+										:disabled="!store.canCreateStackFromSelection || stacking"
 										@click="createStackFromSelection">
 										<template #icon>
 											<NcLoadingIcon v-if="stacking" :size="20" />
@@ -837,8 +837,8 @@ async function toggleFavoritesSelection() {
 
 async function createStackFromSelection() {
 	if (isTrashView.value || isLockedView.value || stacking.value) return
+	if (!store.canCreateStackFromSelection) return
 	const ids = store.selectedEditableAssetIds
-	if (ids.length < 2) return
 	stacking.value = true
 	try {
 		await createStack(ids)

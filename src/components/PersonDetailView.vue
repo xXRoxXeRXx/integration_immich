@@ -292,7 +292,7 @@ watch(() => props.id, (id) => {
 })
 
 watch(() => store.stacksGeneration, () => {
-	scheduler.setDataset(`person:${props.id}:${store.stacksGeneration}`)
+	scheduler.invalidateDataset(`person:${props.id}`)
 	resetScroll()
 	load()
 })

@@ -619,7 +619,7 @@ watch(() => props.id, () => {
 })
 
 watch(() => store.stacksGeneration, () => {
-	scheduler.setDataset(`album:${props.id}:${store.stacksGeneration}`)
+	scheduler.invalidateDataset(`album:${props.id}`)
 	resetScroll()
 	load()
 })

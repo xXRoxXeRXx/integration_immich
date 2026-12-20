@@ -163,7 +163,7 @@ describe('multi-select stack actions', () => {
 		expect(dialogMocks.showSuccess).toHaveBeenCalledWith('Stack created')
 	})
 
-	it('excludes partner assets from Create stack and keeps it disabled when fewer than 2 editable assets are selected', async () => {
+	it('keeps Create stack disabled whenever any selected asset is non-editable or evicted', async () => {
 		const store = useImmichStore()
 		store.currentUserId = 'me'
 		store.timelineAssets[BUCKET] = [ownA, ownB, partnerPlain, partnerStacked]
@@ -178,13 +178,26 @@ describe('multi-select stack actions', () => {
 		expect(findButton('Create stack').attributes('disabled')).toBeDefined()
 		expect(findButton('Unstack')).toBeUndefined()
 
-		// Add 1 owned asset -> still only 1 editable asset
+		// Mixed selection (partner + 2 owned assets): Create stack MUST stay disabled
+		// so partner assets are never silently dropped while clearing the selection
 		store.toggleAssetSelection(ownA.id)
+		store.toggleAssetSelection(ownB.id)
 		await flushPromises()
 		expect(findButton('Create stack').attributes('disabled')).toBeDefined()
 
-		// Add 2nd owned asset -> enabled, submits only editable IDs in selection order
-		store.toggleAssetSelection(ownB.id)
+		// Unselect partner assets -> only owned assets remain -> enabled
+		store.toggleAssetSelection(partnerPlain.id)
+		store.toggleAssetSelection(partnerStacked.id)
+		await flushPromises()
+		expect(findButton('Create stack').attributes('disabled')).toBeUndefined()
+
+		// Add an evicted/uncached asset ID -> disabled again so it cannot be silently dropped
+		store.toggleAssetSelection('evicted-asset-id')
+		await flushPromises()
+		expect(findButton('Create stack').attributes('disabled')).toBeDefined()
+
+		// Remove evicted ID -> enabled again and submits exact selection in order
+		store.toggleAssetSelection('evicted-asset-id')
 		await flushPromises()
 		expect(findButton('Create stack').attributes('disabled')).toBeUndefined()
 

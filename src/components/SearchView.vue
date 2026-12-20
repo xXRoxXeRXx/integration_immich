@@ -1190,7 +1190,9 @@ onMounted(() => {
 })
 watch(() => JSON.stringify([props.query, props.people, props.filters]), load)
 watch(() => store.stacksGeneration, () => {
-	if (hasSearch.value) load()
+	if (hasSearch.value) {
+		store.fetchSearchAssets(effectiveQuery(), storeFilters())
+	}
 })
 
 // Route query for the current text field, people and filter fields.

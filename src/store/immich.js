@@ -821,6 +821,13 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
+		replaceLightboxAssetWithList(index, replacementAssets, nextIndex = index) {
+			if (!this.lightbox.assets || index < 0 || index >= this.lightbox.assets.length) return
+			if (!Array.isArray(replacementAssets) || replacementAssets.length === 0) return
+			this.lightbox.assets.splice(index, 1, ...replacementAssets)
+			this.lightbox.currentIndex = Math.max(0, Math.min(nextIndex, this.lightbox.assets.length - 1))
+		},
+
 		removeAssetFromLightbox(assetId) {
 			const index = this.lightbox.assets.findIndex(a => a.id === assetId)
 			if (index === -1) return
@@ -1063,6 +1070,14 @@ export const useImmichStore = defineStore('immich', {
 				}
 			}
 			return ids
+		},
+
+		// True only when at least 2 assets are selected and EVERY selected ID
+		// resolves to an editable asset (no partner, trashed, locked, or evicted IDs),
+		// so Create stack never silently drops part of the user's selection.
+		canCreateStackFromSelection() {
+			return this.selectedAssetIds.size >= 2
+				&& this.selectedEditableAssetIds.length === this.selectedAssetIds.size
 		},
 
 		// Unique stack IDs across selected editable assets (in selection order).

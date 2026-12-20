@@ -101,6 +101,7 @@
 								{{ t('integration_immich', 'Set as cover') }}
 							</button>
 							<button
+								v-if="!isActiveStackPrimary"
 								type="button"
 								class="ic-lb-stack-menu__item"
 								role="menuitem"
@@ -631,7 +632,10 @@ async function loadStack(stackId) {
 			stackIdLoaded.value = data.id || stackId
 			stackMembers.value = ordered
 			stackPrimaryId.value = primaryId || ordered[0].id
-			activeStackAssetId.value = ordered[0].id
+			const openedAssetId = currentAsset.value?.id
+			activeStackAssetId.value = (openedAssetId && ordered.some(m => m.id === openedAssetId))
+				? openedAssetId
+				: ordered[0].id
 		} else {
 			stackIdLoaded.value = null
 			stackMembers.value = []
@@ -757,7 +761,7 @@ function reconcileRemovedStackMember(assetId) {
 async function removeActiveFromStack() {
 	const stackId = currentStackId.value
 	const asset = activeAsset.value
-	if (!canManageStack.value || !stackId || !asset || managingStack.value) return
+	if (!canManageStack.value || !stackId || !asset || isActiveStackPrimary.value || managingStack.value) return
 
 	showStackMenu.value = false
 	managingStack.value = true
@@ -788,13 +792,17 @@ async function unstackCurrent() {
 	managingStack.value = true
 	try {
 		await deleteStack(stackId)
-		const standalone = { ...asset, stack: null }
-		loadedForOuterKey = `${currentIndex.value}:${standalone.id}`
-		store.patchLightboxAsset(currentIndex.value, standalone)
+		const dissolvedMembers = stackMembers.value.length > 0
+			? stackMembers.value.map(m => ({ ...m, stack: null }))
+			: [{ ...asset, stack: null }]
+		const activeOffset = Math.max(0, dissolvedMembers.findIndex(m => m.id === asset.id))
+		const nextOuterIndex = currentIndex.value + activeOffset
 		stackIdLoaded.value = null
 		stackMembers.value = []
 		stackPrimaryId.value = null
 		activeStackAssetId.value = null
+		loadedForOuterKey = `${nextOuterIndex}:${asset.id}`
+		store.replaceLightboxAssetWithList(currentIndex.value, dissolvedMembers, nextOuterIndex)
 		store.notifyStacksChanged()
 		showSuccess(t('integration_immich', 'Stack dissolved'))
 	} catch (e) {
@@ -1031,6 +1039,23 @@ async function deleteCurrent() {
 	const wasLastAsset = assets.value.length === 1
 
 	try {
+		// Immich soft-delete (trash) does not reassign stack.primaryAssetId on the server,
+		// so withStacked timelines can hide remaining members unless we promote a new cover first.
+		if (isStackMemberDeletion && stackPrimaryId.value === assetId && currentStackId.value) {
+			const nextPrimary = stackMembers.value.find(m => m.id !== assetId)
+			if (nextPrimary) {
+				try {
+					await updateStack(currentStackId.value, nextPrimary.id)
+				} catch (promoteErr) {
+					if (promoteErr?.response?.status === 403) {
+						logger.warn('Could not promote new stack cover before deleting primary (missing stack.update)', { error: promoteErr })
+					} else {
+						throw promoteErr
+					}
+				}
+			}
+		}
+
 		await deleteAssets([assetId], isLocked.value)
 
 		if (isStackMemberDeletion) {
