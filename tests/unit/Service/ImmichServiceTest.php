@@ -2743,4 +2743,94 @@ class ImmichServiceTest extends TestCase {
 		$this->assertNotContains('tag.delete', $result['missing_permissions']);
 		$this->assertNotContains('tag.asset', $result['missing_permissions']);
 	}
+
+	public function testUpsertTagsCallsPutTagsAndNormalizesResponse(): void {
+		$parentId = 'a1b2c3d4-e5f6-7890-abcd-000000000001';
+		$childId = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('put')
+			->with(
+				'https://photos.example.com/api/tags',
+				$this->callback(function (array $options): bool {
+					return ($options['body'] ?? null) === json_encode(['tags' => ['Travel/2025/Japan']]);
+				})
+			)
+			->willReturn($this->okResponse(json_encode([
+				['id' => $parentId, 'name' => 'Travel', 'value' => 'Travel', 'color' => null, 'parentId' => null],
+				['id' => $childId, 'name' => 'Japan', 'value' => 'Travel/2025/Japan', 'color' => null, 'parentId' => $parentId],
+			])));
+
+		$tags = $this->serviceWithClient($client)->upsertTags([' Travel / 2025 / Japan ']);
+
+		$this->assertCount(2, $tags);
+		$this->assertSame('Travel/2025/Japan', $tags[1]['value']);
+		$this->assertSame($parentId, $tags[1]['parentId']);
+	}
+
+	public function testUpsertTagsFailsClosedOnInvalidInput(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->never())->method('put');
+		$service = $this->serviceWithClient($client);
+
+		$this->expectException(\InvalidArgumentException::class);
+		$service->upsertTags(['Travel//Japan']);
+	}
+
+	public function testUpdateTagCallsPutTagIdWithWhitelistedFields(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('put')
+			->with(
+				'https://photos.example.com/api/tags/' . $id,
+				$this->callback(function (array $options): bool {
+					return ($options['body'] ?? null) === json_encode(['name' => 'Kyoto', 'color' => '#3b82f6']);
+				})
+			)
+			->willReturn($this->okResponse(json_encode([
+				'id' => $id,
+				'name' => 'Kyoto',
+				'value' => 'Travel/Kyoto',
+				'color' => '#3b82f6',
+				'parentId' => null,
+			])));
+
+		$updated = $this->serviceWithClient($client)->updateTag($id, ['name' => ' Kyoto ', 'color' => '#3B82F6']);
+
+		$this->assertSame('Kyoto', $updated['name']);
+		$this->assertSame('#3b82f6', $updated['color']);
+	}
+
+	public function testUpdateTagFailsClosedOnUnknownField(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->never())->method('put');
+
+		$this->expectException(\InvalidArgumentException::class);
+		$this->serviceWithClient($client)->updateTag($id, ['name' => 'Kyoto', 'parentId' => $id]);
+	}
+
+	public function testDeleteTagCallsDeleteTagIdAndPropagates403(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: tag.delete"}');
+
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->exactly(2))
+			->method('delete')
+			->with('https://photos.example.com/api/tags/' . $id, $this->anything())
+			->willReturnOnConsecutiveCalls($this->okResponse(''), $forbidden);
+
+		$service = $this->serviceWithClient($client);
+		$service->deleteTag($id);
+
+		try {
+			$service->deleteTag($id);
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
 }

@@ -88,7 +88,10 @@ return [
         ['name' => 'folders#content', 'url' => '/api/v1/folders/content', 'verb' => 'GET'],
 
         // Tags
-        ['name' => 'tags#index', 'url' => '/api/v1/tags', 'verb' => 'GET'],
+        ['name' => 'tags#index',   'url' => '/api/v1/tags',      'verb' => 'GET'],
+        ['name' => 'tags#upsert',  'url' => '/api/v1/tags',      'verb' => 'PUT'],
+        ['name' => 'tags#update',  'url' => '/api/v1/tags/{id}', 'verb' => 'PUT'],
+        ['name' => 'tags#destroy', 'url' => '/api/v1/tags/{id}', 'verb' => 'DELETE'],
 
         // Locked Folder: sign in to Immich, unlock with the PIN, lock again
         ['name' => 'locked#status',        'url' => '/api/v1/locked/status',         'verb' => 'GET'],

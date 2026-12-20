@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiMocks = vi.hoisted(() => ({
 	getTags: vi.fn(),
+	upsertTags: vi.fn(),
+	updateTag: vi.fn(),
+	deleteTag: vi.fn(),
 }))
 
 vi.mock('../../src/services/api.js', () => apiMocks)
@@ -29,6 +32,9 @@ describe('useTagsStore', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		apiMocks.getTags.mockReset()
+		apiMocks.upsertTags.mockReset()
+		apiMocks.updateTag.mockReset()
+		apiMocks.deleteTag.mockReset()
 	})
 
 	it('fetches tags, builds tree and lookup map, and stores capabilities', async () => {
@@ -107,5 +113,93 @@ describe('useTagsStore', () => {
 			canDelete: false,
 			canTagAssets: false,
 		})
+	})
+
+	it('creates a tag by path via upsertTags and refreshes the shared tag list', async () => {
+		apiMocks.getTags
+			.mockResolvedValueOnce(sampleResponse)
+			.mockResolvedValueOnce({
+				data: {
+					tags: [
+						...sampleResponse.data.tags,
+						{ id: 't-2025', name: '2025', value: 'Travel/2025', color: null, parentId: 't-travel' },
+						{ id: 't-kyoto', name: 'Kyoto', value: 'Travel/2025/Kyoto', color: null, parentId: 't-2025' },
+					],
+					capabilities: sampleResponse.data.capabilities,
+				},
+			})
+		apiMocks.upsertTags.mockResolvedValueOnce({
+			data: {
+				tags: [
+					{ id: 't-2025', name: '2025', value: 'Travel/2025', color: null, parentId: 't-travel' },
+					{ id: 't-kyoto', name: 'Kyoto', value: 'Travel/2025/Kyoto', color: null, parentId: 't-2025' },
+				],
+			},
+		})
+
+		const store = useTagsStore()
+		await store.fetchTags()
+
+		const created = await store.createTag(' Travel / 2025 / Kyoto ')
+
+		expect(apiMocks.upsertTags).toHaveBeenCalledWith(['Travel/2025/Kyoto'])
+		expect(apiMocks.getTags).toHaveBeenCalledTimes(2)
+		expect(created).toHaveLength(2)
+		expect(store.byId['t-kyoto'].value).toBe('Travel/2025/Kyoto')
+		expect(store.byId['t-2025'].parentId).toBe('t-travel')
+	})
+
+	it('updates a tag name and color and refreshes the shared tag list', async () => {
+		apiMocks.getTags
+			.mockResolvedValueOnce(sampleResponse)
+			.mockResolvedValueOnce({
+				data: {
+					tags: [
+						{ id: 't-travel', name: 'Trips', value: 'Trips', color: '#10b981', parentId: null },
+						{ id: 't-japan', name: 'Japan', value: 'Trips/Japan', color: '#ef4444', parentId: 't-travel' },
+						{ id: 't-family', name: 'Family', value: 'Family', color: null, parentId: null },
+					],
+					capabilities: sampleResponse.data.capabilities,
+				},
+			})
+		apiMocks.updateTag.mockResolvedValueOnce({
+			data: { id: 't-travel', name: 'Trips', value: 'Trips', color: '#10b981', parentId: null },
+		})
+
+		const store = useTagsStore()
+		await store.fetchTags()
+
+		await store.updateTag('t-travel', { name: 'Trips', color: '#10b981' })
+
+		expect(apiMocks.updateTag).toHaveBeenCalledWith('t-travel', { name: 'Trips', color: '#10b981' })
+		expect(apiMocks.getTags).toHaveBeenCalledTimes(2)
+		expect(store.byId['t-travel'].name).toBe('Trips')
+		expect(store.byId['t-travel'].color).toBe('#10b981')
+		expect(store.byId['t-japan'].value).toBe('Trips/Japan')
+	})
+
+	it('deletes a tag and refreshes the shared tag list so descendants are removed too', async () => {
+		apiMocks.getTags
+			.mockResolvedValueOnce(sampleResponse)
+			.mockResolvedValueOnce({
+				data: {
+					tags: [
+						{ id: 't-family', name: 'Family', value: 'Family', color: null, parentId: null },
+					],
+					capabilities: sampleResponse.data.capabilities,
+				},
+			})
+		apiMocks.deleteTag.mockResolvedValueOnce({ data: { deleted: true, id: 't-travel' } })
+
+		const store = useTagsStore()
+		await store.fetchTags()
+
+		await store.deleteTag('t-travel')
+
+		expect(apiMocks.deleteTag).toHaveBeenCalledWith('t-travel')
+		expect(apiMocks.getTags).toHaveBeenCalledTimes(2)
+		expect(store.byId['t-travel']).toBeUndefined()
+		expect(store.byId['t-japan']).toBeUndefined()
+		expect(store.tags.map(t => t.id)).toEqual(['t-family'])
 	})
 })

@@ -9,13 +9,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiMocks = vi.hoisted(() => ({
 	getTags: vi.fn(),
+	upsertTags: vi.fn(),
+	updateTag: vi.fn(),
+	deleteTag: vi.fn(),
 	searchSmart: vi.fn(),
 	getThumbnailUrl: id => `/thumb/${id}`,
 	isLockedAsset: () => false,
 }))
+const dialogMocks = vi.hoisted(() => ({
+	showSuccess: vi.fn(),
+	showError: vi.fn(),
+}))
 const routerPush = vi.hoisted(() => vi.fn())
 
 vi.mock('../../src/services/api.js', () => apiMocks)
+vi.mock('@nextcloud/dialogs', () => dialogMocks)
 vi.mock('vue-router', () => ({
 	useRouter: () => ({ push: routerPush }),
 }))
@@ -46,15 +54,25 @@ vi.mock('@nextcloud/vue', () => ({
 	},
 	NcBreadcrumbs: { template: '<nav class="breadcrumbs"><slot /></nav>' },
 	NcButton: {
-		props: ['variant'],
+		props: ['variant', 'disabled'],
 		emits: ['click'],
-		template: '<button type="button" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+		template: '<button type="button" :disabled="disabled" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+	},
+	NcDialog: {
+		props: ['name'],
+		emits: ['closing'],
+		template: '<div class="nc-dialog" :data-name="name"><h2>{{ name }}</h2><div class="nc-dialog__body"><slot /></div><div class="nc-dialog__actions"><slot name="actions" /></div></div>',
 	},
 	NcEmptyContent: {
 		props: ['name', 'description'],
 		template: '<div class="empty">{{ name }}|{{ description }}<slot name="action" /></div>',
 	},
 	NcLoadingIcon: { template: '<i class="loading" />' },
+	NcTextField: {
+		props: ['modelValue', 'label', 'placeholder', 'helperText', 'error'],
+		emits: ['update:modelValue'],
+		template: '<input :aria-label="label" :placeholder="placeholder" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+	},
 }))
 
 import TagDetailView from '../../src/components/TagDetailView.vue'
@@ -91,11 +109,15 @@ let store
 let tagsStore
 let wrapper
 
-async function mountTagDetail(id = 't-2025', searchResponse = { items: [], nextPage: null }) {
+async function mountTagDetail(
+	id = 't-2025',
+	searchResponse = { items: [], nextPage: null },
+	capabilities = { canCreate: false, canUpdate: false, canDelete: false, canTagAssets: false },
+) {
 	apiMocks.getTags.mockResolvedValueOnce({
 		data: {
 			tags: sampleTags,
-			capabilities: { canCreate: false, canUpdate: false, canDelete: false, canTagAssets: false },
+			capabilities,
 		},
 	})
 	apiMocks.searchSmart.mockResolvedValueOnce({ data: searchResponse })
@@ -115,7 +137,12 @@ beforeEach(() => {
 	tagsStore = useTagsStore()
 	tagsStore.reset()
 	apiMocks.getTags.mockReset()
+	apiMocks.upsertTags.mockReset()
+	apiMocks.updateTag.mockReset()
+	apiMocks.deleteTag.mockReset()
 	apiMocks.searchSmart.mockReset()
+	dialogMocks.showSuccess.mockReset()
+	dialogMocks.showError.mockReset()
 	routerPush.mockReset()
 })
 
@@ -307,6 +334,76 @@ describe('TagDetailView', () => {
 		expect(wrapper.find('.empty').text()).toContain('Tag not found')
 		const backBtn = wrapper.findAll('button').find(b => b.text().includes('Back to Tags'))
 		await backBtn.trigger('click')
+		expect(routerPush).toHaveBeenCalledWith({ name: 'tags' })
+	})
+
+	it('hides write actions in header menu when capabilities are false', async () => {
+		await mountTagDetail('t-2025', { items: [], nextPage: null }, {
+			canCreate: false,
+			canUpdate: false,
+			canDelete: false,
+			canTagAssets: false,
+		})
+
+		const actionLabels = wrapper.findAll('.nc-action-button').map(b => b.text().trim())
+		expect(actionLabels).toEqual(['Open in Search'])
+	})
+
+	it('wires Create sub-tag, Edit, and Delete in header menu and redirects to parent tag after deleting a child tag', async () => {
+		await mountTagDetail('t-2025', { items: [], nextPage: null }, {
+			canCreate: true,
+			canUpdate: true,
+			canDelete: true,
+			canTagAssets: true,
+		})
+
+		const actionLabels = wrapper.findAll('.nc-action-button').map(b => b.text().trim())
+		expect(actionLabels).toEqual(['Create sub-tag', 'Edit', 'Open in Search', 'Delete'])
+
+		// Open Create sub-tag -> prefilled with Travel/2025/
+		await wrapper.findAll('.nc-action-button')[0].trigger('click')
+		expect(wrapper.find('.nc-dialog[data-name="Create sub-tag"]').exists()).toBe(true)
+		expect(wrapper.find('input[aria-label="Tag name or path"]').element.value).toBe('Travel/2025/')
+
+		// Open Delete -> shows 2 sub-tags warning, confirming navigates to parent t-travel
+		await wrapper.findAll('.nc-action-button')[3].trigger('click')
+		expect(wrapper.find('.nc-dialog__body').text()).toContain('This will also delete 2 sub-tags.')
+
+		apiMocks.deleteTag.mockResolvedValueOnce({ data: { deleted: true, id: 't-2025' } })
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: [sampleTags[0]],
+				capabilities: { canCreate: true, canUpdate: true, canDelete: true, canTagAssets: true },
+			},
+		})
+		const confirmDeleteBtn = wrapper.find('.nc-dialog__actions').findAll('button').find(b => b.text().trim() === 'Delete')
+		await confirmDeleteBtn.trigger('click')
+		await flushPromises()
+
+		expect(apiMocks.deleteTag).toHaveBeenCalledWith('t-2025')
+		expect(routerPush).toHaveBeenCalledWith({ name: 'tag-detail', params: { id: 't-travel' } })
+	})
+
+	it('redirects to /tags after deleting a top-level tag', async () => {
+		await mountTagDetail('t-travel', { items: [], nextPage: null }, {
+			canCreate: true,
+			canUpdate: true,
+			canDelete: true,
+			canTagAssets: true,
+		})
+
+		await wrapper.findAll('.nc-action-button').find(b => b.text().trim() === 'Delete').trigger('click')
+		apiMocks.deleteTag.mockResolvedValueOnce({ data: { deleted: true, id: 't-travel' } })
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: [],
+				capabilities: { canCreate: true, canUpdate: true, canDelete: true, canTagAssets: true },
+			},
+		})
+		const confirmDeleteBtn = wrapper.find('.nc-dialog__actions').findAll('button').find(b => b.text().trim() === 'Delete')
+		await confirmDeleteBtn.trigger('click')
+		await flushPromises()
+
 		expect(routerPush).toHaveBeenCalledWith({ name: 'tags' })
 	})
 })

@@ -218,6 +218,34 @@ export function getTags() {
 }
 
 /**
+ * Create/upsert tags by hierarchical path (e.g. ['Travel/2025/Japan']).
+ *
+ * @param {string[]} tags
+ */
+export function upsertTags(tags) {
+	return axios.put(`${baseUrl}/tags`, { tags })
+}
+
+/**
+ * Update a tag's own segment name and/or color.
+ *
+ * @param {string} id
+ * @param {{ name?: string, color?: string|null }} data
+ */
+export function updateTag(id, data) {
+	return axios.put(`${baseUrl}/tags/${id}`, data)
+}
+
+/**
+ * Delete a tag (and any descendant sub-tags in Immich). Photos are not deleted.
+ *
+ * @param {string} id
+ */
+export function deleteTag(id) {
+	return axios.delete(`${baseUrl}/tags/${id}`)
+}
+
+/**
  * The user's own tags.
  *
  * @return {Promise} [{ id, value }], value = full name, e.g. "People/Ruut"

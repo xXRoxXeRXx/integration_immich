@@ -98,4 +98,204 @@ class TagsControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
 	}
+
+	public function testUpsertReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+		$this->immichService->expects($this->never())->method('upsertTags');
+
+		$response = $this->controller->upsert();
+
+		$this->assertSame(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testUpsertCreatesHierarchicalTagsAndDeduplicatesNormalizedPaths(): void {
+		$upserted = [
+			[
+				'id' => 'a1b2c3d4-e5f6-7890-abcd-000000000001',
+				'name' => 'Travel',
+				'value' => 'Travel',
+				'color' => null,
+				'parentId' => null,
+			],
+			[
+				'id' => 'a1b2c3d4-e5f6-7890-abcd-000000000002',
+				'name' => 'Japan',
+				'value' => 'Travel/Japan',
+				'color' => null,
+				'parentId' => 'a1b2c3d4-e5f6-7890-abcd-000000000001',
+			],
+		];
+
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn([
+			'tags' => [' Travel / Japan ', 'Travel/Japan'],
+			'_route' => 'integration_immich.tags.upsert',
+		]);
+		$this->immichService->expects($this->once())
+			->method('upsertTags')
+			->with(['Travel/Japan'])
+			->willReturn($upserted);
+
+		$response = $this->controller->upsert();
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['tags' => $upserted], $response->getData());
+	}
+
+	public function testUpsertRejectsUnknownFieldsAndInvalidPaths(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->never())->method('upsertTags');
+
+		// Unknown field fails closed
+		$this->request->method('getParams')->willReturnOnConsecutiveCalls(
+			['tags' => ['Travel'], 'extra' => true],
+			['tags' => []],
+			['tags' => ['Travel//Japan']],
+			['tags' => ['/Leading']],
+			['tags' => ['Trailing/']],
+			['tags' => ["Bad\nChar"]],
+		);
+
+		for ($i = 0; $i < 6; $i++) {
+			$response = $this->controller->upsert();
+			$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus(), 'Case ' . $i);
+		}
+	}
+
+	public function testUpsertReturns403WithTagCreateMissingPermission(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn(['tags' => ['Travel']]);
+		$this->immichService->method('upsertTags')
+			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
+
+		$response = $this->controller->upsert();
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('tag.create', $response->getData()['missingPermission']);
+	}
+
+	public function testUpdateValidatesUuidAndFieldsAndDelegates(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$updated = [
+			'id' => $id,
+			'name' => 'Kyoto',
+			'value' => 'Travel/Kyoto',
+			'color' => '#3b82f6',
+			'parentId' => 'a1b2c3d4-e5f6-7890-abcd-000000000001',
+		];
+
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn([
+			'id' => $id,
+			'name' => '  Kyoto  ',
+			'color' => '#3B82F6',
+			'_route' => 'integration_immich.tags.update',
+		]);
+		$this->immichService->expects($this->once())
+			->method('updateTag')
+			->with($id, ['name' => 'Kyoto', 'color' => '#3b82f6'])
+			->willReturn($updated);
+
+		$response = $this->controller->update($id);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($updated, $response->getData());
+	}
+
+	public function testUpdateAllowsClearingColorWithEmptyStringOrNull(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturnOnConsecutiveCalls(
+			['color' => ''],
+			['color' => null],
+		);
+		$this->immichService->expects($this->exactly(2))
+			->method('updateTag')
+			->with($id, ['color' => null])
+			->willReturn([
+				'id' => $id,
+				'name' => 'Japan',
+				'value' => 'Travel/Japan',
+				'color' => null,
+				'parentId' => null,
+			]);
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->update($id)->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->update($id)->getStatus());
+	}
+
+	public function testUpdateRejectsInvalidUuidUnknownFieldsInvalidNameAndInvalidColor(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->never())->method('updateTag');
+
+		// Invalid UUID
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update('not-a-uuid')->getStatus());
+
+		$this->request->method('getParams')->willReturnOnConsecutiveCalls(
+			['name' => 'Kyoto', 'parentId' => 'a1b2c3d4-e5f6-7890-abcd-000000000001'], // unknown field
+			[], // empty payload
+			['name' => '   '], // empty name
+			['name' => 'Travel/Kyoto'], // slash not allowed in segment name
+			['color' => '#fff'], // 3-digit hex rejected
+			['color' => 'red'], // named color rejected
+			['color' => '#12345g'], // non-hex char rejected
+		);
+
+		for ($i = 0; $i < 7; $i++) {
+			$response = $this->controller->update($id);
+			$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus(), 'Case ' . $i);
+		}
+	}
+
+	public function testUpdateReturns403WithTagUpdateMissingPermission(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParams')->willReturn(['name' => 'Kyoto']);
+		$this->immichService->method('updateTag')
+			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
+
+		$response = $this->controller->update($id);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('tag.update', $response->getData()['missingPermission']);
+	}
+
+	public function testDestroyValidatesUuidAndDeletesTag(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->once())->method('deleteTag')->with($id);
+
+		$response = $this->controller->destroy($id);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['deleted' => true, 'id' => $id], $response->getData());
+	}
+
+	public function testDestroyRejectsInvalidUuid(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->never())->method('deleteTag');
+
+		$response = $this->controller->destroy('invalid-id');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testDestroyReturns403WithTagDeleteMissingPermissionAnd404WhenMissing(): void {
+		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('deleteTag')->will(
+			$this->onConsecutiveCalls(
+				$this->throwException(new ImmichHttpException(403, 'Forbidden')),
+				$this->throwException(new ImmichHttpException(404, 'Not found')),
+			)
+		);
+
+		$forbidden = $this->controller->destroy($id);
+		$this->assertSame(Http::STATUS_FORBIDDEN, $forbidden->getStatus());
+		$this->assertSame('tag.delete', $forbidden->getData()['missingPermission']);
+
+		$notFound = $this->controller->destroy($id);
+		$this->assertSame(Http::STATUS_NOT_FOUND, $notFound->getStatus());
+	}
 }

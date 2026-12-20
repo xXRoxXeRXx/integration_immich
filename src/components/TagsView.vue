@@ -27,6 +27,14 @@
 			<template #icon>
 				<TagMultipleOutlineIcon :size="64" />
 			</template>
+			<template v-if="tagsStore.capabilities.canCreate" #action>
+				<NcButton variant="primary" @click="openCreateDialog()">
+					<template #icon>
+						<PlusIcon :size="20" />
+					</template>
+					{{ t('integration_immich', 'New tag') }}
+				</NcButton>
+			</template>
 		</NcEmptyContent>
 
 		<template v-else>
@@ -38,6 +46,15 @@
 					:show-trailing-button="searchQuery !== ''"
 					trailing-button-icon="close"
 					@trailing-button-click="searchQuery = ''" />
+				<NcButton v-if="tagsStore.capabilities.canCreate"
+					variant="primary"
+					class="tags-view__new-btn"
+					@click="openCreateDialog()">
+					<template #icon>
+						<PlusIcon :size="20" />
+					</template>
+					{{ t('integration_immich', 'New tag') }}
+				</NcButton>
 			</div>
 
 			<NcEmptyContent v-if="visibleRows.length === 0"
@@ -85,22 +102,54 @@
 							{{ row.node.value }}
 						</span>
 					</button>
+
+					<div v-if="hasRowActions" class="tags-view__row-actions" @click.stop>
+						<NcActions :aria-label="t('integration_immich', 'Tag actions')">
+							<NcActionButton v-if="tagsStore.capabilities.canCreate" @click="openCreateDialog(row.node)">
+								<template #icon>
+									<PlusIcon :size="20" />
+								</template>
+								{{ t('integration_immich', 'Create sub-tag') }}
+							</NcActionButton>
+							<NcActionButton v-if="tagsStore.capabilities.canUpdate" @click="openEditDialog(row.node)">
+								<template #icon>
+									<PencilIcon :size="20" />
+								</template>
+								{{ t('integration_immich', 'Edit') }}
+							</NcActionButton>
+							<NcActionButton v-if="tagsStore.capabilities.canDelete" @click="openDeleteDialog(row.node)">
+								<template #icon>
+									<DeleteIcon :size="20" />
+								</template>
+								{{ t('integration_immich', 'Delete') }}
+							</NcActionButton>
+						</NcActions>
+					</div>
 				</li>
 			</ul>
 		</template>
+
+		<TagManagementDialogs
+			:mode="dialogMode"
+			:target-tag="dialogTag"
+			@close="closeDialog" />
 	</div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NcButton, NcEmptyContent, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
+import { NcActionButton, NcActions, NcButton, NcEmptyContent, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
 import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
+import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
+import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import TagMultipleOutlineIcon from 'vue-material-design-icons/TagMultipleOutline.vue'
+import TagManagementDialogs from './TagManagementDialogs.vue'
 import { useTagsStore } from '../store/tags.js'
 import { filterTagTree, flattenVisibleTree } from '../services/tagTree.js'
 
@@ -109,6 +158,14 @@ const tagsStore = useTagsStore()
 
 const searchQuery = ref('')
 const expandedIds = ref(new Set())
+const dialogMode = ref(null)
+const dialogTag = ref(null)
+
+const hasRowActions = computed(() => (
+	tagsStore.capabilities.canCreate
+	|| tagsStore.capabilities.canUpdate
+	|| tagsStore.capabilities.canDelete
+))
 
 const filtered = computed(() => filterTagTree(tagsStore.tree, searchQuery.value))
 
@@ -144,6 +201,26 @@ function openTag(tag) {
 	router.push({ name: 'tag-detail', params: { id: tag.id } })
 }
 
+function openCreateDialog(parentTag = null) {
+	dialogTag.value = parentTag
+	dialogMode.value = 'create'
+}
+
+function openEditDialog(tag) {
+	dialogTag.value = tag
+	dialogMode.value = 'edit'
+}
+
+function openDeleteDialog(tag) {
+	dialogTag.value = tag
+	dialogMode.value = 'delete'
+}
+
+function closeDialog() {
+	dialogMode.value = null
+	dialogTag.value = null
+}
+
 onMounted(() => {
 	tagsStore.fetchTags()
 })
@@ -163,8 +240,19 @@ onMounted(() => {
 .tags-view__toolbar {
 	display: flex;
 	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 12px;
 	margin-bottom: 16px;
+}
+
+.tags-view__new-btn {
+	flex-shrink: 0;
+}
+
+.tags-view__row-actions {
+	flex-shrink: 0;
+	padding-right: 4px;
 }
 
 .tags-view__search {

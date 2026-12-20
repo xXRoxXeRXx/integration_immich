@@ -49,11 +49,29 @@
 
 					<div class="tag-detail__actions">
 						<NcActions :aria-label="t('integration_immich', 'More actions')">
+							<NcActionButton v-if="tagsStore.capabilities.canCreate" @click="openDialog('create')">
+								<template #icon>
+									<PlusIcon :size="20" />
+								</template>
+								{{ t('integration_immich', 'Create sub-tag') }}
+							</NcActionButton>
+							<NcActionButton v-if="tagsStore.capabilities.canUpdate" @click="openDialog('edit')">
+								<template #icon>
+									<PencilIcon :size="20" />
+								</template>
+								{{ t('integration_immich', 'Edit') }}
+							</NcActionButton>
 							<NcActionButton @click="openInSearch">
 								<template #icon>
 									<MagnifyIcon :size="20" />
 								</template>
 								{{ t('integration_immich', 'Open in Search') }}
+							</NcActionButton>
+							<NcActionButton v-if="tagsStore.capabilities.canDelete" @click="openDialog('delete')">
+								<template #icon>
+									<DeleteIcon :size="20" />
+								</template>
+								{{ t('integration_immich', 'Delete') }}
 							</NcActionButton>
 						</NcActions>
 					</div>
@@ -157,6 +175,12 @@
 				</div>
 			</div>
 		</template>
+
+		<TagManagementDialogs
+			:mode="dialogMode"
+			:target-tag="currentTag"
+			@close="closeDialog"
+			@deleted="onTagDeleted" />
 	</div>
 </template>
 
@@ -175,11 +199,15 @@ import {
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
 import CheckboxMultipleOutlineIcon from 'vue-material-design-icons/CheckboxMultipleOutline.vue'
+import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
+import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import TagMultipleOutlineIcon from 'vue-material-design-icons/TagMultipleOutline.vue'
 import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
 import ViewQuiltIcon from 'vue-material-design-icons/ViewQuilt.vue'
 import PhotoGrid from './PhotoGrid.vue'
+import TagManagementDialogs from './TagManagementDialogs.vue'
 import { useImmichStore } from '../store/immich.js'
 import { useTagsStore } from '../store/tags.js'
 import { getTagAncestors } from '../services/tagTree.js'
@@ -194,6 +222,7 @@ const router = useRouter()
 
 const scrollContainer = ref(null)
 const loadMoreSentinel = ref(null)
+const dialogMode = ref(null)
 let intersectionObserver = null
 
 const currentTag = computed(() => tagsStore.byId[props.id] ?? null)
@@ -225,6 +254,23 @@ function openTag(tagId) {
 
 function openInSearch() {
 	router.push({ name: 'search', query: { tag: props.id } })
+}
+
+function openDialog(mode) {
+	if (!currentTag.value) return
+	dialogMode.value = mode
+}
+
+function closeDialog() {
+	dialogMode.value = null
+}
+
+function onTagDeleted(deletedTag) {
+	if (deletedTag?.parentId && tagsStore.byId[deletedTag.parentId]) {
+		router.push({ name: 'tag-detail', params: { id: deletedTag.parentId } })
+	} else {
+		router.push({ name: 'tags' })
+	}
 }
 
 function reloadAll() {

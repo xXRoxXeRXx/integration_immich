@@ -5,11 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiMocks = vi.hoisted(() => ({
 	getTags: vi.fn(),
+	upsertTags: vi.fn(),
+	updateTag: vi.fn(),
+	deleteTag: vi.fn(),
+}))
+const dialogMocks = vi.hoisted(() => ({
+	showSuccess: vi.fn(),
+	showError: vi.fn(),
 }))
 const push = vi.hoisted(() => vi.fn())
 const hasRoute = vi.hoisted(() => vi.fn(() => false))
 
 vi.mock('../../src/services/api.js', () => apiMocks)
+vi.mock('@nextcloud/dialogs', () => dialogMocks)
 vi.mock('vue-router', () => ({
 	useRouter: () => ({ push, hasRoute }),
 }))
@@ -29,14 +37,31 @@ vi.mock('@nextcloud/vue', () => ({
 		template: '<li class="nav-item" :data-name="name" :data-active="String(Boolean(active))"><slot name="icon" />{{ name }}</li>',
 	},
 	NcAppNavigationSpacer: { template: '<li class="nav-spacer" />' },
-	NcButton: { template: '<button v-bind="$attrs"><slot name="icon" /><slot /></button>' },
+	NcActions: {
+		props: ['ariaLabel'],
+		template: '<div class="nc-actions" :aria-label="ariaLabel"><slot /></div>',
+	},
+	NcActionButton: {
+		emits: ['click'],
+		template: '<button type="button" class="nc-action-button" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+	},
+	NcButton: {
+		props: ['variant', 'disabled'],
+		emits: ['click'],
+		template: '<button type="button" v-bind="$attrs" :disabled="disabled" @click="$emit(\'click\', $event)"><slot name="icon" /><slot /></button>',
+	},
+	NcDialog: {
+		props: ['name'],
+		emits: ['closing'],
+		template: '<div class="nc-dialog" :data-name="name"><h2>{{ name }}</h2><div class="nc-dialog__body"><slot /></div><div class="nc-dialog__actions"><slot name="actions" /></div></div>',
+	},
 	NcEmptyContent: {
 		props: ['name', 'description'],
 		template: '<div class="empty-content"><span class="empty-name">{{ name }}</span><span class="empty-desc">{{ description }}</span><slot name="action" /></div>',
 	},
 	NcLoadingIcon: { template: '<div class="loading-icon" />' },
 	NcTextField: {
-		props: ['modelValue', 'label', 'placeholder'],
+		props: ['modelValue', 'label', 'placeholder', 'helperText', 'error'],
 		emits: ['update:modelValue', 'trailing-button-click'],
 		template: '<input class="tag-filter-input" :aria-label="label" :placeholder="placeholder" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
 	},
@@ -54,13 +79,18 @@ const hierarchicalTags = [
 
 let wrapper
 
-beforeEach(() => {
-	setActivePinia(createPinia())
-	apiMocks.getTags.mockReset()
-	push.mockReset()
-	hasRoute.mockReset()
-	hasRoute.mockReturnValue(false)
-})
+	beforeEach(() => {
+		setActivePinia(createPinia())
+		apiMocks.getTags.mockReset()
+		apiMocks.upsertTags.mockReset()
+		apiMocks.updateTag.mockReset()
+		apiMocks.deleteTag.mockReset()
+		dialogMocks.showSuccess.mockReset()
+		dialogMocks.showError.mockReset()
+		push.mockReset()
+		hasRoute.mockReset()
+		hasRoute.mockReturnValue(false)
+	})
 
 afterEach(() => {
 	wrapper?.unmount()
@@ -188,5 +218,64 @@ describe('TagsView', () => {
 
 		expect(wrapper.find('.empty-name').text()).toBe('Tags could not be loaded')
 		expect(wrapper.find('.empty-desc').text()).toContain('tag.read')
+	})
+
+	it('hides create, edit, and delete controls when capabilities are false (read-only API key)', async () => {
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: hierarchicalTags,
+				capabilities: { canCreate: false, canUpdate: false, canDelete: false, canTagAssets: false },
+			},
+		})
+
+		wrapper = mount(TagsView)
+		await flushPromises()
+
+		expect(wrapper.findAll('button').some(b => b.text().includes('New tag'))).toBe(false)
+		expect(wrapper.findAll('.nc-actions')).toHaveLength(0)
+	})
+
+	it('shows empty-state New tag button when canCreate is true and hides it when false', async () => {
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: [],
+				capabilities: { canCreate: true, canUpdate: false, canDelete: false, canTagAssets: false },
+			},
+		})
+
+		wrapper = mount(TagsView)
+		await flushPromises()
+
+		const newBtn = wrapper.findAll('button').find(b => b.text().includes('New tag'))
+		expect(newBtn).toBeTruthy()
+		await newBtn.trigger('click')
+		expect(wrapper.find('.nc-dialog[data-name="Create tag"]').exists()).toBe(true)
+	})
+
+	it('wires toolbar New tag and per-row Create sub-tag, Edit, and Delete actions according to capabilities', async () => {
+		apiMocks.getTags.mockResolvedValueOnce({
+			data: {
+				tags: hierarchicalTags,
+				capabilities: { canCreate: true, canUpdate: true, canDelete: false, canTagAssets: false },
+			},
+		})
+
+		wrapper = mount(TagsView)
+		await flushPromises()
+
+		// Partial capabilities: Create + Edit visible, Delete hidden
+		const travelRow = wrapper.find('[data-tag-id="t-travel"]')
+		const actionTexts = travelRow.findAll('.nc-action-button').map(b => b.text().trim())
+		expect(actionTexts).toEqual(['Create sub-tag', 'Edit'])
+
+		// Click Create sub-tag -> opens dialog prefilled with Travel/
+		await travelRow.findAll('.nc-action-button')[0].trigger('click')
+		expect(wrapper.find('.nc-dialog[data-name="Create sub-tag"]').exists()).toBe(true)
+		expect(wrapper.find('input[aria-label="Tag name or path"]').element.value).toBe('Travel/')
+
+		// Click Edit -> opens Edit tag dialog for Travel
+		await travelRow.findAll('.nc-action-button')[1].trigger('click')
+		expect(wrapper.find('.nc-dialog[data-name="Edit tag"]').exists()).toBe(true)
+		expect(wrapper.find('input[aria-label="Tag name"]').element.value).toBe('Travel')
 	})
 })

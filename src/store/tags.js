@@ -3,7 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { defineStore } from 'pinia'
-import { getTags } from '../services/api.js'
+import {
+	deleteTag as apiDeleteTag,
+	getTags,
+	updateTag as apiUpdateTag,
+	upsertTags as apiUpsertTags,
+} from '../services/api.js'
 import { buildTagTree } from '../services/tagTree.js'
 
 const DEFAULT_CAPABILITIES = {
@@ -94,6 +99,37 @@ export const useTagsStore = defineStore('tags', {
 
 		invalidate() {
 			this.loaded = false
+		},
+
+		async createTag(path) {
+			const normalized = String(path ?? '')
+				.split('/')
+				.map(segment => segment.trim())
+				.filter(Boolean)
+				.join('/')
+			if (!normalized) {
+				throw new Error('Tag path cannot be empty')
+			}
+			const response = await apiUpsertTags([normalized])
+			this.invalidate()
+			await this.fetchTags({ force: true })
+			return Array.isArray(response?.data?.tags) ? response.data.tags : []
+		},
+
+		async updateTag(id, { name, color } = {}) {
+			const payload = {}
+			if (name !== undefined) payload.name = String(name).trim()
+			if (color !== undefined) payload.color = color ? String(color).trim() : null
+			const response = await apiUpdateTag(id, payload)
+			this.invalidate()
+			await this.fetchTags({ force: true })
+			return response?.data ?? null
+		},
+
+		async deleteTag(id) {
+			await apiDeleteTag(id)
+			this.invalidate()
+			await this.fetchTags({ force: true })
 		},
 
 		reset() {

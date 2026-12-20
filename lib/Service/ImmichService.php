@@ -48,6 +48,18 @@ class ImmichService {
     /** Allowed member roles when sharing an album with another Immich user. */
     public const ALBUM_USER_ROLES = ['viewer', 'editor'];
 
+    /** Strict 6-digit hex color for Immich tags (e.g. #3b82f6). */
+    public const TAG_HEX_COLOR_PATTERN = '/^#[0-9a-fA-F]{6}$/';
+
+    /** Maximum length of a hierarchical tag path (e.g. Travel/2025/Japan). */
+    public const MAX_TAG_PATH_LENGTH = 255;
+
+    /** Maximum length of a single tag segment name. */
+    public const MAX_TAG_NAME_LENGTH = 100;
+
+    /** Maximum number of tag paths in a single upsert request. */
+    public const MAX_UPSERT_TAGS = 100;
+
     /** TTL (seconds) for caching Immich's externalDomain per server URL. */
     private const EXTERNAL_DOMAIN_CACHE_TTL = 300;
 
@@ -1758,6 +1770,98 @@ class ImmichService {
     }
 
     /**
+     * Normalize and validate a hierarchical tag path (e.g. "Travel/2025/Japan").
+     * Returns null if empty, too long, contains control characters, or has empty segments.
+     */
+    public static function normalizeTagPath(string $raw): ?string {
+        $trimmed = trim($raw);
+        if ($trimmed === '' || mb_strlen($trimmed) > self::MAX_TAG_PATH_LENGTH) {
+            return null;
+        }
+        if (preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
+            return null;
+        }
+        $segments = explode('/', $trimmed);
+        $cleanSegments = [];
+        foreach ($segments as $segment) {
+            $clean = trim($segment);
+            if ($clean === '' || mb_strlen($clean) > self::MAX_TAG_NAME_LENGTH) {
+                return null;
+            }
+            $cleanSegments[] = $clean;
+        }
+        $normalized = implode('/', $cleanSegments);
+        if (mb_strlen($normalized) > self::MAX_TAG_PATH_LENGTH) {
+            return null;
+        }
+        return $normalized;
+    }
+
+    /**
+     * Normalize and validate a single tag segment name (no "/" allowed).
+     */
+    public static function normalizeTagSegmentName(string $raw): ?string {
+        $trimmed = trim($raw);
+        if ($trimmed === '' || mb_strlen($trimmed) > self::MAX_TAG_NAME_LENGTH) {
+            return null;
+        }
+        if (str_contains($trimmed, '/') || preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
+            return null;
+        }
+        return $trimmed;
+    }
+
+    /**
+     * Validate a tag color: null/empty clears color; otherwise must be a 6-digit hex color (#rrggbb).
+     *
+     * @return array{valid: bool, value: ?string}
+     */
+    public static function normalizeTagColor(mixed $raw): array {
+        if ($raw === null) {
+            return ['valid' => true, 'value' => null];
+        }
+        if (!is_string($raw)) {
+            return ['valid' => false, 'value' => null];
+        }
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return ['valid' => true, 'value' => null];
+        }
+        if (preg_match(self::TAG_HEX_COLOR_PATTERN, $trimmed) !== 1) {
+            return ['valid' => false, 'value' => null];
+        }
+        return ['valid' => true, 'value' => strtolower($trimmed)];
+    }
+
+    /**
+     * @return ?array{id: string, name: string, value: string, color: ?string, parentId: ?string}
+     */
+    private static function normalizeTag(mixed $tag): ?array {
+        if (!is_array($tag) || !is_string($tag['id'] ?? null) || !preg_match(self::UUID_PATTERN, $tag['id'])) {
+            return null;
+        }
+        $value = (string)($tag['value'] ?? $tag['name'] ?? '');
+        $rawName = $tag['name'] ?? null;
+        if (is_string($rawName) && $rawName !== '') {
+            $name = $rawName;
+        } else {
+            $parts = explode('/', $value);
+            $name = (string)end($parts);
+        }
+        $rawColor = $tag['color'] ?? null;
+        $color = is_string($rawColor) && trim($rawColor) !== '' ? trim($rawColor) : null;
+        $rawParentId = $tag['parentId'] ?? null;
+        $parentId = is_string($rawParentId) && preg_match(self::UUID_PATTERN, $rawParentId) ? $rawParentId : null;
+        return [
+            'id' => $tag['id'],
+            'name' => $name,
+            'value' => $value,
+            'color' => $color,
+            'parentId' => $parentId,
+        ];
+    }
+
+    /**
      * Full metadata for all user-owned tags, throwing on 403 when tag.read is missing.
      *
      * @return list<array{id: string, name: string, value: string, color: ?string, parentId: ?string}>
@@ -1766,30 +1870,133 @@ class ImmichService {
     public function listTags(): array {
         $tags = [];
         foreach ($this->request('GET', '/tags', ['throw_forbidden' => true]) as $tag) {
-            if (!is_array($tag) || !is_string($tag['id'] ?? null) || !preg_match(self::UUID_PATTERN, $tag['id'])) {
-                continue;
+            $normalized = self::normalizeTag($tag);
+            if ($normalized !== null) {
+                $tags[] = $normalized;
             }
-            $value = (string)($tag['value'] ?? $tag['name'] ?? '');
-            $rawName = $tag['name'] ?? null;
-            if (is_string($rawName) && $rawName !== '') {
-                $name = $rawName;
-            } else {
-                $parts = explode('/', $value);
-                $name = (string)end($parts);
-            }
-            $rawColor = $tag['color'] ?? null;
-            $color = is_string($rawColor) && trim($rawColor) !== '' ? trim($rawColor) : null;
-            $rawParentId = $tag['parentId'] ?? null;
-            $parentId = is_string($rawParentId) && preg_match(self::UUID_PATTERN, $rawParentId) ? $rawParentId : null;
-            $tags[] = [
-                'id' => $tag['id'],
-                'name' => $name,
-                'value' => $value,
-                'color' => $color,
-                'parentId' => $parentId,
-            ];
         }
         return $tags;
+    }
+
+    /**
+     * Upsert one or more tags by hierarchical path (PUT /tags).
+     * Immich automatically creates any missing intermediate parent tags.
+     *
+     * @param list<string> $paths
+     * @return list<array{id: string, name: string, value: string, color: ?string, parentId: ?string}>
+     * @throws \InvalidArgumentException on invalid/empty paths
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.create
+     */
+    public function upsertTags(array $paths): array {
+        if ($paths === [] || count($paths) > self::MAX_UPSERT_TAGS) {
+            throw new \InvalidArgumentException('Invalid tags list');
+        }
+        $validated = [];
+        $seen = [];
+        foreach ($paths as $rawPath) {
+            if (!is_string($rawPath)) {
+                throw new \InvalidArgumentException('Each tag path must be a string');
+            }
+            $normalized = self::normalizeTagPath($rawPath);
+            if ($normalized === null) {
+                throw new \InvalidArgumentException('Invalid tag path');
+            }
+            if (!isset($seen[$normalized])) {
+                $seen[$normalized] = true;
+                $validated[] = $normalized;
+            }
+        }
+
+        $result = $this->request('PUT', '/tags', [
+            'body' => ['tags' => $validated],
+            'throw_forbidden' => true,
+        ]);
+
+        $tags = [];
+        foreach ($result as $tag) {
+            $normalized = self::normalizeTag($tag);
+            if ($normalized !== null) {
+                $tags[] = $normalized;
+            }
+        }
+        return $tags;
+    }
+
+    /**
+     * Update a tag's own segment name and/or color (PUT /tags/{id}).
+     * Fails closed on unknown fields, invalid UUID, invalid segment name, or invalid color.
+     *
+     * @param array<string, mixed> $data
+     * @return array{id: string, name: string, value: string, color: ?string, parentId: ?string}
+     * @throws \InvalidArgumentException on invalid input
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.update
+     */
+    public function updateTag(string $id, array $data): array {
+        if (!preg_match(self::UUID_PATTERN, $id)) {
+            throw new \InvalidArgumentException('Invalid tag ID format');
+        }
+
+        $allowedKeys = ['name', 'color'];
+        foreach (array_keys($data) as $key) {
+            if (!in_array($key, $allowedKeys, true)) {
+                throw new \InvalidArgumentException('Unknown tag update field');
+            }
+        }
+
+        $payload = [];
+        if (array_key_exists('name', $data)) {
+            if (!is_string($data['name'])) {
+                throw new \InvalidArgumentException('Tag name must be a string');
+            }
+            $name = self::normalizeTagSegmentName($data['name']);
+            if ($name === null) {
+                throw new \InvalidArgumentException('Invalid tag name');
+            }
+            $payload['name'] = $name;
+        }
+        if (array_key_exists('color', $data)) {
+            $colorResult = self::normalizeTagColor($data['color']);
+            if (!$colorResult['valid']) {
+                throw new \InvalidArgumentException('Invalid tag color');
+            }
+            $payload['color'] = $colorResult['value'];
+        }
+
+        if ($payload === []) {
+            throw new \InvalidArgumentException('At least one of name or color must be provided');
+        }
+
+        $result = $this->request('PUT', '/tags/' . $id, [
+            'body' => $payload,
+            'throw_forbidden' => true,
+        ]);
+
+        $normalized = self::normalizeTag($result);
+        if ($normalized !== null) {
+            return $normalized;
+        }
+        return [
+            'id' => $id,
+            'name' => (string)($payload['name'] ?? ''),
+            'value' => (string)($payload['name'] ?? ''),
+            'color' => $payload['color'] ?? null,
+            'parentId' => null,
+        ];
+    }
+
+    /**
+     * Delete a tag (and any descendant sub-tags in Immich) without deleting photos (DELETE /tags/{id}).
+     *
+     * @throws \InvalidArgumentException on invalid UUID
+     * @throws ImmichHttpException with status 403 when the API key lacks tag.delete
+     */
+    public function deleteTag(string $id): void {
+        if (!preg_match(self::UUID_PATTERN, $id)) {
+            throw new \InvalidArgumentException('Invalid tag ID format');
+        }
+        $this->request('DELETE', '/tags/' . $id, [
+            'throw_forbidden' => true,
+        ]);
     }
 
     /**

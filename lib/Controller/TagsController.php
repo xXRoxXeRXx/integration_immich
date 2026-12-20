@@ -102,4 +102,136 @@ class TagsController extends Controller {
             ]);
         });
     }
+
+    #[NoAdminRequired]
+    public function upsert(): JSONResponse {
+        return $this->execute('tag creation', 'tag.create', function (): JSONResponse {
+            $params = $this->request->getParams();
+            $allowedKeys = ['tags', '_route'];
+            foreach (array_keys($params) as $key) {
+                if (!in_array($key, $allowedKeys, true)) {
+                    return new JSONResponse(
+                        ['error' => 'Unknown field in request'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+            }
+
+            $rawTags = $params['tags'] ?? null;
+            if (!is_array($rawTags) || $rawTags === []) {
+                return new JSONResponse(
+                    ['error' => 'tags must be a non-empty array'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+            if (count($rawTags) > ImmichService::MAX_UPSERT_TAGS) {
+                return new JSONResponse(
+                    ['error' => 'Too many tags requested'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            $normalizedPaths = [];
+            $seen = [];
+            foreach ($rawTags as $rawPath) {
+                if (!is_string($rawPath)) {
+                    return new JSONResponse(
+                        ['error' => 'Each tag path must be a string'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+                $normalized = ImmichService::normalizeTagPath($rawPath);
+                if ($normalized === null) {
+                    return new JSONResponse(
+                        ['error' => 'Invalid tag path'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+                if (!isset($seen[$normalized])) {
+                    $seen[$normalized] = true;
+                    $normalizedPaths[] = $normalized;
+                }
+            }
+
+            return new JSONResponse([
+                'tags' => $this->immichService->upsertTags($normalizedPaths),
+            ]);
+        });
+    }
+
+    #[NoAdminRequired]
+    public function update(string $id): JSONResponse {
+        return $this->execute('tag update', 'tag.update', function () use ($id): JSONResponse {
+            if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+                return new JSONResponse(
+                    ['error' => 'Invalid tag ID format'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            $params = $this->request->getParams();
+            $allowedKeys = ['name', 'color', 'id', '_route'];
+            foreach (array_keys($params) as $key) {
+                if (!in_array($key, $allowedKeys, true)) {
+                    return new JSONResponse(
+                        ['error' => 'Unknown field in request'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+            }
+
+            $payload = [];
+            if (array_key_exists('name', $params)) {
+                if (!is_string($params['name'])) {
+                    return new JSONResponse(
+                        ['error' => 'Tag name must be a string'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+                $name = ImmichService::normalizeTagSegmentName($params['name']);
+                if ($name === null) {
+                    return new JSONResponse(
+                        ['error' => 'Invalid tag name'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+                $payload['name'] = $name;
+            }
+
+            if (array_key_exists('color', $params)) {
+                $colorResult = ImmichService::normalizeTagColor($params['color']);
+                if (!$colorResult['valid']) {
+                    return new JSONResponse(
+                        ['error' => 'Invalid tag color'],
+                        Http::STATUS_BAD_REQUEST
+                    );
+                }
+                $payload['color'] = $colorResult['value'];
+            }
+
+            if ($payload === []) {
+                return new JSONResponse(
+                    ['error' => 'At least one of name or color must be provided'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            return new JSONResponse($this->immichService->updateTag($id, $payload));
+        });
+    }
+
+    #[NoAdminRequired]
+    public function destroy(string $id): JSONResponse {
+        return $this->execute('tag deletion', 'tag.delete', function () use ($id): JSONResponse {
+            if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+                return new JSONResponse(
+                    ['error' => 'Invalid tag ID format'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            $this->immichService->deleteTag($id);
+            return new JSONResponse(['deleted' => true, 'id' => $id]);
+        });
+    }
 }
