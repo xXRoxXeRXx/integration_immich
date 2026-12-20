@@ -4,6 +4,7 @@
 -->
 <template>
 	<div class="tags-view">
+		<div class="tags-view__inner">
 		<NcLoadingIcon v-if="tagsStore.loading && !tagsStore.loaded"
 			:size="64"
 			class="tags-view__loading" />
@@ -65,11 +66,11 @@
 				</template>
 			</NcEmptyContent>
 
-			<ul v-else
+			<div v-else
 				class="tags-view__tree"
 				role="tree"
 				:aria-label="t('integration_immich', 'Tags')">
-				<li v-for="row in visibleRows"
+				<div v-for="row in visibleRows"
 					:key="row.node.id"
 					class="tags-view__item"
 					role="treeitem"
@@ -94,10 +95,10 @@
 					<NcListItem
 						class="tags-view__list-item"
 						:name="row.node.name"
+						:to="{ name: 'tag-detail', params: { id: row.node.id } }"
 						:compact="true"
 						:force-menu="true"
-						:actions-aria-label="t('integration_immich', 'Tag actions')"
-						@click="openTag(row.node)">
+						:actions-aria-label="t('integration_immich', 'Tag actions')">
 						<template #icon>
 							<span class="tags-view__dot"
 								:class="{ 'tags-view__dot--neutral': !row.node.color }"
@@ -128,20 +129,20 @@
 							</NcActionButton>
 						</template>
 					</NcListItem>
-				</li>
-			</ul>
+				</div>
+			</div>
 		</template>
 
 		<TagManagementDialogs
 			:mode="dialogMode"
 			:target-tag="dialogTag"
 			@close="closeDialog" />
+		</div>
 	</div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { NcActionButton, NcButton, NcEmptyContent, NcListItem, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import AlertIcon from 'vue-material-design-icons/Alert.vue'
@@ -156,7 +157,6 @@ import TagManagementDialogs from './TagManagementDialogs.vue'
 import { useTagsStore } from '../store/tags.js'
 import { useTagTree } from '../composables/useTagTree.js'
 
-const router = useRouter()
 const tagsStore = useTagsStore()
 
 const { searchQuery, visibleRows, toggleExpand } = useTagTree(() => tagsStore.tree)
@@ -175,10 +175,6 @@ const errorDescription = computed(() => {
 	}
 	return tagsStore.error || ''
 })
-
-function openTag(tag) {
-	router.push({ name: 'tag-detail', params: { id: tag.id } })
-}
 
 function openCreateDialog(parentTag = null) {
 	dialogTag.value = parentTag
@@ -207,7 +203,13 @@ onMounted(() => {
 
 <style scoped>
 .tags-view {
+	height: 100%;
+	overflow-y: auto;
+	box-sizing: border-box;
 	padding: 20px 24px 32px;
+}
+
+.tags-view__inner {
 	max-width: 960px;
 }
 

@@ -494,7 +494,7 @@
 									:active="activeAssetTagIds.has(row.node.id)"
 									:title="row.node.value || row.node.name"
 									:aria-pressed="activeAssetTagIds.has(row.node.id) ? 'true' : 'false'"
-									@click.stop="toggleTagForActiveAsset(row.node)"
+									@click.prevent.stop="toggleTagForActiveAsset(row.node)"
 								>
 									<template #icon>
 										<span

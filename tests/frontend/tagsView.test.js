@@ -65,9 +65,15 @@ vi.mock('@nextcloud/vue', () => ({
 		template: '<div class="empty-content"><span class="empty-name">{{ name }}</span><span class="empty-desc">{{ description }}</span><slot name="action" /></div>',
 	},
 	NcListItem: {
-		props: ['name', 'compact', 'forceMenu', 'actionsAriaLabel', 'active'],
+		props: ['name', 'to', 'compact', 'forceMenu', 'actionsAriaLabel', 'active'],
 		emits: ['click'],
-		template: '<div class="nc-list-item" :data-name="name"><button type="button" class="tags-view__row-button" @click="$emit(\'click\', $event)"><slot name="icon" /><span class="tags-view__name">{{ name }}</span><slot name="subname" /></button><div class="nc-list-item__actions"><slot name="actions" /></div></div>',
+		methods: {
+			onRowClick(e) {
+				this.$emit('click', e)
+				if (this.to) push(this.to)
+			},
+		},
+		template: '<div class="nc-list-item" :data-name="name"><button type="button" class="tags-view__row-button" @click="onRowClick"><slot name="icon" /><span class="tags-view__name">{{ name }}</span><slot name="subname" /></button><div class="nc-list-item__actions"><slot name="actions" /></div></div>',
 	},
 	NcLoadingIcon: { template: '<div class="loading-icon" />' },
 	NcNoteCard: {
