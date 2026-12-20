@@ -5,11 +5,12 @@
  */
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiMocks = vi.hoisted(() => ({
 	getTimeline: vi.fn(),
 	getMemories: vi.fn(),
+	getThumbnailUrl: vi.fn(id => `/thumb/${id}`),
 }))
 const routerPush = vi.hoisted(() => vi.fn())
 const storageMocks = vi.hoisted(() => ({
@@ -49,6 +50,31 @@ const MemoriesStripStub = {
 }
 
 let store
+const originalIntersectionObserver = globalThis.IntersectionObserver
+
+function installMockIntersectionObserver() {
+	const instances = []
+	class MockIntersectionObserver {
+		constructor(callback) {
+			this.callback = callback
+			this.observed = new Set()
+			this.observe = vi.fn(el => this.observed.add(el))
+			this.unobserve = vi.fn(el => this.observed.delete(el))
+			this.disconnect = vi.fn(() => this.observed.clear())
+			instances.push(this)
+		}
+
+		trigger(entries) {
+			this.callback(entries, this)
+		}
+	}
+	globalThis.IntersectionObserver = MockIntersectionObserver
+	return instances
+}
+
+afterEach(() => {
+	globalThis.IntersectionObserver = originalIntersectionObserver
+})
 
 function mountYearsView() {
 	return mount(YearsView, {
@@ -67,6 +93,7 @@ beforeEach(() => {
 	storageMocks.removeItem.mockReset()
 	apiMocks.getTimeline.mockReset()
 	apiMocks.getMemories.mockReset().mockResolvedValue({ data: [] })
+	apiMocks.getThumbnailUrl.mockClear()
 	routerPush.mockReset()
 	setActivePinia(createPinia())
 	store = useImmichStore()
@@ -179,6 +206,130 @@ describe('YearsView', () => {
 		expect(routerPush).toHaveBeenCalledWith({ name: 'timeline' })
 		expect(storageMocks.setItem.mock.invocationCallOrder[0])
 			.toBeLessThan(routerPush.mock.invocationCallOrder[0])
+	})
+
+	it('reuses already cached bucket assets to show the newest asset of the newest month as cover without a new request', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2026-12-01T00:00:00.000Z', count: 2 },
+			{ timeBucket: '2026-03-01T00:00:00.000Z', count: 3 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 1 },
+		]
+		store.timelineAssets = {
+			'2026-12-01T00:00:00.000Z': [
+				{ id: 'asset-2026-newest' },
+				{ id: 'asset-2026-older' },
+			],
+			'2026-03-01T00:00:00.000Z': [
+				{ id: 'asset-2026-march' },
+			],
+		}
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
+		const tiles = wrapper.findAll('.years-view__tile')
+		expect(tiles).toHaveLength(2)
+
+		const cover2026 = tiles[0].find('img')
+		expect(cover2026.exists()).toBe(true)
+		expect(cover2026.attributes('src')).toBe('/thumb/asset-2026-newest')
+
+		expect(tiles[1].find('img').exists()).toBe(false)
+		expect(tiles[1].find('.years-view__tile-placeholder').exists()).toBe(true)
+	})
+
+	it('lazily loads a year cover only when its tile intersects and disconnects the observer on unmount', async () => {
+		const observers = installMockIntersectionObserver()
+		store.timelineBuckets = [
+			{ timeBucket: '2026-12-01T00:00:00.000Z', count: 2 },
+			{ timeBucket: '2026-03-01T00:00:00.000Z', count: 3 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 1 },
+		]
+		apiMocks.getTimeline.mockResolvedValueOnce({
+			data: [
+				{ id: 'asset-2026-dec-newest' },
+				{ id: 'asset-2026-dec-older' },
+			],
+		})
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		expect(observers).toHaveLength(1)
+		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
+
+		const tiles = wrapper.findAll('.years-view__tile')
+		expect(tiles[0].find('.years-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('.years-view__tile-placeholder').exists()).toBe(true)
+
+		observers[0].trigger([
+			{ target: tiles[0].element, isIntersecting: true },
+		])
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).toHaveBeenCalledTimes(1)
+		expect(apiMocks.getTimeline).toHaveBeenCalledWith(
+			{ timeBucket: '2026-12-01T00:00:00.000Z', withPartners: true },
+			expect.any(AbortSignal),
+		)
+		expect(tiles[0].find('img').attributes('src')).toBe('/thumb/asset-2026-dec-newest')
+		expect(tiles[1].find('img').exists()).toBe(false)
+		expect(tiles[1].find('.years-view__tile-placeholder').exists()).toBe(true)
+
+		wrapper.unmount()
+		expect(observers[0].disconnect).toHaveBeenCalledTimes(1)
+	})
+
+	it('does not fetch a bucket when an intersecting tile already has cached assets', async () => {
+		const observers = installMockIntersectionObserver()
+		store.timelineBuckets = [
+			{ timeBucket: '2026-12-01T00:00:00.000Z', count: 2 },
+		]
+		store.timelineAssets = {
+			'2026-12-01T00:00:00.000Z': [{ id: 'cached-asset-1' }],
+		}
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		const tile = wrapper.find('.years-view__tile')
+		observers[0].trigger([{ target: tile.element, isIntersecting: true }])
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
+		expect(tile.find('img').attributes('src')).toBe('/thumb/cached-asset-1')
+	})
+
+	it('keeps a placeholder on cover bucket failure or image error without breaking the view', async () => {
+		const observers = installMockIntersectionObserver()
+		store.timelineBuckets = [
+			{ timeBucket: '2026-12-01T00:00:00.000Z', count: 2 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 1 },
+		]
+		apiMocks.getTimeline
+			.mockRejectedValueOnce(new Error('Network error'))
+			.mockResolvedValueOnce({ data: [{ id: 'asset-2024-cover' }] })
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		const tiles = wrapper.findAll('.years-view__tile')
+		observers[0].trigger([
+			{ target: tiles[0].element, isIntersecting: true },
+			{ target: tiles[1].element, isIntersecting: true },
+		])
+		await flushPromises()
+
+		expect(wrapper.find('.empty').exists()).toBe(false)
+		expect(wrapper.findAll('.years-view__tile')).toHaveLength(2)
+		expect(tiles[0].find('img').exists()).toBe(false)
+		expect(tiles[0].find('.years-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('img').attributes('src')).toBe('/thumb/asset-2024-cover')
+
+		await tiles[1].find('img').trigger('error')
+		expect(tiles[1].find('img').exists()).toBe(false)
+		expect(tiles[1].find('.years-view__tile-placeholder').exists()).toBe(true)
 	})
 })
 
