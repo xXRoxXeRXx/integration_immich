@@ -123,23 +123,43 @@ class StacksControllerTest extends TestCase {
 	public function testUpdateReturns412WhenNotConfigured(): void {
 		$this->immichService->method('isConfigured')->willReturn(false);
 
-		$response = $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID);
+		$response = $this->controller->update(self::VALID_UUID);
 
 		$this->assertSame(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
 	}
 
-	public function testUpdateReturns400OnInvalidStackOrPrimaryAssetUuid(): void {
+	public function testUpdateReturns400OnInvalidStackUuid(): void {
 		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->with('primaryAssetId')->willReturn(self::VALID_ASSET_UUID);
 		$this->immichService->expects($this->never())->method('updateStack');
 
-		$badStack = $this->controller->update(self::INVALID_UUID, self::VALID_ASSET_UUID);
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $badStack->getStatus());
+		$response = $this->controller->update(self::INVALID_UUID);
 
-		$badAsset = $this->controller->update(self::VALID_UUID, self::INVALID_UUID);
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $badAsset->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
 
-		$emptyAsset = $this->controller->update(self::VALID_UUID, '');
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $emptyAsset->getStatus());
+	/**
+	 * @dataProvider invalidUpdatePrimaryAssetIdProvider
+	 */
+	public function testUpdateReturns400OnInvalidOrNonStringPrimaryAssetId(mixed $primaryAssetId): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->with('primaryAssetId')->willReturn($primaryAssetId);
+		$this->immichService->expects($this->never())->method('updateStack');
+
+		$response = $this->controller->update(self::VALID_UUID);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public static function invalidUpdatePrimaryAssetIdProvider(): array {
+		return [
+			'invalid uuid' => [self::INVALID_UUID],
+			'empty string' => [''],
+			'missing / null' => [null],
+			'integer' => [12345],
+			'array' => [[self::VALID_ASSET_UUID]],
+			'boolean' => [true],
+		];
 	}
 
 	public function testUpdateReturns200WithUpdatedStack(): void {
@@ -149,12 +169,13 @@ class StacksControllerTest extends TestCase {
 			'assets' => [],
 		];
 		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->with('primaryAssetId')->willReturn(self::VALID_ASSET_UUID);
 		$this->immichService->expects($this->once())
 			->method('updateStack')
 			->with(self::VALID_UUID, self::VALID_ASSET_UUID)
 			->willReturn($updated);
 
-		$response = $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID);
+		$response = $this->controller->update(self::VALID_UUID);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame($updated, $response->getData());
@@ -162,10 +183,11 @@ class StacksControllerTest extends TestCase {
 
 	public function testUpdateReturns403WithMissingPermission(): void {
 		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->with('primaryAssetId')->willReturn(self::VALID_ASSET_UUID);
 		$this->immichService->method('updateStack')
 			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
 
-		$response = $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID);
+		$response = $this->controller->update(self::VALID_UUID);
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
 		$this->assertSame('stack.update', $response->getData()['missingPermission']);
@@ -173,23 +195,25 @@ class StacksControllerTest extends TestCase {
 
 	public function testUpdateMaps404And400FromImmich(): void {
 		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->with('primaryAssetId')->willReturn(self::VALID_ASSET_UUID);
 		$this->immichService->method('updateStack')
 			->willReturnOnConsecutiveCalls(
 				$this->throwException(new ImmichHttpException(404, 'Not found')),
 				$this->throwException(new ImmichHttpException(400, 'Bad request')),
 			);
 
-		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID)->getStatus());
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID)->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->update(self::VALID_UUID)->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update(self::VALID_UUID)->getStatus());
 	}
 
 	public function testUpdateReturns500AndLogsOnUnexpectedFailure(): void {
 		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->request->method('getParam')->with('primaryAssetId')->willReturn(self::VALID_ASSET_UUID);
 		$this->immichService->method('updateStack')
 			->willThrowException(new \RuntimeException('Upstream timeout'));
 		$this->logger->expects($this->once())->method('error');
 
-		$response = $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID);
+		$response = $this->controller->update(self::VALID_UUID);
 
 		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
 	}

@@ -721,6 +721,39 @@ async function setActiveAsStackCover() {
 	}
 }
 
+function reconcileRemovedStackMember(assetId) {
+	const stackId = currentStackId.value
+	const removedIdx = stackMembers.value.findIndex(m => m.id === assetId)
+	const remaining = stackMembers.value.filter(m => m.id !== assetId)
+	const nextMember = remaining[Math.min(removedIdx, remaining.length - 1)] ?? null
+
+	if (remaining.length <= 1) {
+		stackIdLoaded.value = null
+		stackMembers.value = []
+		stackPrimaryId.value = null
+		activeStackAssetId.value = null
+		if (remaining[0]) {
+			const updatedOuter = { ...remaining[0], stack: null }
+			loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
+			store.patchLightboxAsset(currentIndex.value, updatedOuter)
+		}
+		return
+	}
+
+	const newPrimaryId = stackPrimaryId.value === assetId ? remaining[0].id : stackPrimaryId.value
+	const ordered = orderStackAssets(remaining, newPrimaryId)
+	stackMembers.value = ordered
+	stackPrimaryId.value = newPrimaryId
+	activeStackAssetId.value = nextMember?.id ?? ordered[0].id
+	const newPrimary = ordered[0]
+	const updatedOuter = {
+		...newPrimary,
+		stack: stackId ? { id: stackId, assetCount: ordered.length, primaryAssetId: newPrimary.id } : null,
+	}
+	loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
+	store.patchLightboxAsset(currentIndex.value, updatedOuter)
+}
+
 async function removeActiveFromStack() {
 	const stackId = currentStackId.value
 	const asset = activeAsset.value
@@ -730,35 +763,7 @@ async function removeActiveFromStack() {
 	managingStack.value = true
 	try {
 		await removeStackAsset(stackId, asset.id)
-		const removedIdx = stackMembers.value.findIndex(m => m.id === asset.id)
-		const remaining = stackMembers.value.filter(m => m.id !== asset.id)
-		const nextMember = remaining[Math.min(removedIdx, remaining.length - 1)] ?? null
-
-		if (remaining.length <= 1) {
-			stackIdLoaded.value = null
-			stackMembers.value = []
-			stackPrimaryId.value = null
-			activeStackAssetId.value = null
-			if (remaining[0]) {
-				const updatedOuter = { ...remaining[0], stack: null }
-				loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
-				store.patchLightboxAsset(currentIndex.value, updatedOuter)
-			}
-		} else {
-			const newPrimaryId = stackPrimaryId.value === asset.id ? remaining[0].id : stackPrimaryId.value
-			const ordered = orderStackAssets(remaining, newPrimaryId)
-			stackMembers.value = ordered
-			stackPrimaryId.value = newPrimaryId
-			activeStackAssetId.value = nextMember?.id ?? ordered[0].id
-			const newPrimary = ordered[0]
-			const updatedOuter = {
-				...newPrimary,
-				stack: { id: stackId, assetCount: ordered.length, primaryAssetId: newPrimary.id },
-			}
-			loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
-			store.patchLightboxAsset(currentIndex.value, updatedOuter)
-		}
-
+		reconcileRemovedStackMember(asset.id)
 		store.notifyStacksChanged()
 		showSuccess(t('integration_immich', 'Removed from stack'))
 	} catch (e) {
@@ -1029,34 +1034,7 @@ async function deleteCurrent() {
 		await deleteAssets([assetId], isLocked.value)
 
 		if (isStackMemberDeletion) {
-			const deletedIdx = stackMembers.value.findIndex(m => m.id === assetId)
-			const remaining = stackMembers.value.filter(m => m.id !== assetId)
-			const nextMember = remaining[Math.min(deletedIdx, remaining.length - 1)] ?? null
-
-			stackMembers.value = remaining
-
-			if (remaining.length <= 1) {
-				stackPrimaryId.value = null
-				activeStackAssetId.value = remaining[0]?.id ?? null
-				if (remaining[0]) {
-					const updatedOuter = { ...remaining[0], stack: null }
-					loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
-					store.patchLightboxAsset(currentIndex.value, updatedOuter)
-				}
-			} else {
-				const newPrimaryId = stackPrimaryId.value === assetId ? remaining[0].id : stackPrimaryId.value
-				stackPrimaryId.value = newPrimaryId
-				activeStackAssetId.value = nextMember?.id ?? remaining[0].id
-				const newPrimary = remaining.find(m => m.id === newPrimaryId) ?? remaining[0]
-				const stackId = currentStackMeta.value?.id
-				const updatedOuter = {
-					...newPrimary,
-					stack: stackId ? { id: stackId, assetCount: remaining.length, primaryAssetId: newPrimary.id } : null,
-				}
-				loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
-				store.patchLightboxAsset(currentIndex.value, updatedOuter)
-			}
-
+			reconcileRemovedStackMember(assetId)
 			store.notifyStacksChanged()
 			showSuccess(t('integration_immich', 'File deleted'))
 			return
@@ -1192,6 +1170,7 @@ function findSimilar() {
 // Keyboard navigation via NC useHotKey (respects accessibility opt-out)
 useHotKey('Escape', () => {
 	if (!store.lightbox.visible) return
+	if (showUnstackConfirm.value) { onUnstackDialogAction(false); return }
 	if (showStackMenu.value) { showStackMenu.value = false; return }
 	if (showShareDialog.value) { showShareDialog.value = false; return }
 	if (creatingAlbum.value) { creatingAlbum.value = false; return }
@@ -1200,22 +1179,22 @@ useHotKey('Escape', () => {
 }, { prevent: true, allowInModal: true })
 
 useHotKey('ArrowLeft', () => {
-	if (!store.lightbox.visible || showShareDialog.value) return
+	if (!store.lightbox.visible || showShareDialog.value || showUnstackConfirm.value) return
 	navigate(-1)
 }, { prevent: true, allowInModal: true, shift: false })
 
 useHotKey('ArrowRight', () => {
-	if (!store.lightbox.visible || showShareDialog.value) return
+	if (!store.lightbox.visible || showShareDialog.value || showUnstackConfirm.value) return
 	navigate(1)
 }, { prevent: true, allowInModal: true, shift: false })
 
 useHotKey('ArrowLeft', () => {
-	if (!store.lightbox.visible || showShareDialog.value) return
+	if (!store.lightbox.visible || showShareDialog.value || showUnstackConfirm.value) return
 	navigateStack(-1)
 }, { prevent: true, allowInModal: true, shift: true })
 
 useHotKey('ArrowRight', () => {
-	if (!store.lightbox.visible || showShareDialog.value) return
+	if (!store.lightbox.visible || showShareDialog.value || showUnstackConfirm.value) return
 	navigateStack(1)
 }, { prevent: true, allowInModal: true, shift: true })
 

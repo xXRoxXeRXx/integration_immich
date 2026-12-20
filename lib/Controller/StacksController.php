@@ -72,141 +72,111 @@ class StacksController extends Controller {
         return $this->errorResponse($context, $e);
     }
 
-    #[NoAdminRequired]
-    #[NoCSRFRequired]
-    public function show(string $id): JSONResponse {
+    /**
+     * @param callable(): JSONResponse $action
+     */
+    private function execute(string $context, string $permission, callable $action): JSONResponse {
         if (!$this->immichService->isConfigured()) {
             return new JSONResponse(
                 ['error' => 'Immich is not configured'],
                 Http::STATUS_PRECONDITION_FAILED
             );
         }
-        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
-            return new JSONResponse(['error' => 'Invalid stack ID format'], Http::STATUS_BAD_REQUEST);
-        }
 
         try {
-            return new JSONResponse($this->immichService->getStack($id));
+            return $action();
         } catch (ImmichHttpException $e) {
-            return $this->mapHttpException('stack fetch', 'stack.read', $e);
+            return $this->mapHttpException($context, $permission, $e);
         } catch (\Exception $e) {
-            return $this->errorResponse('stack fetch', $e);
+            return $this->errorResponse($context, $e);
         }
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function show(string $id): JSONResponse {
+        return $this->execute('stack fetch', 'stack.read', function () use ($id): JSONResponse {
+            if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+                return new JSONResponse(['error' => 'Invalid stack ID format'], Http::STATUS_BAD_REQUEST);
+            }
+
+            return new JSONResponse($this->immichService->getStack($id));
+        });
     }
 
     #[NoAdminRequired]
     public function create(): JSONResponse {
-        if (!$this->immichService->isConfigured()) {
-            return new JSONResponse(
-                ['error' => 'Immich is not configured'],
-                Http::STATUS_PRECONDITION_FAILED
-            );
-        }
-
-        $assetIds = $this->request->getParam('assetIds', []);
-        if (!is_array($assetIds)) {
-            return new JSONResponse(['error' => 'assetIds must be an array'], Http::STATUS_BAD_REQUEST);
-        }
-        if (count($assetIds) > ImmichService::MAX_BATCH_ASSETS) {
-            return new JSONResponse(['error' => 'Too many assets requested'], Http::STATUS_BAD_REQUEST);
-        }
-
-        $uniqueIds = [];
-        $seen = [];
-        foreach ($assetIds as $assetId) {
-            if (!is_string($assetId) || !preg_match(ImmichService::UUID_PATTERN, $assetId)) {
-                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+        return $this->execute('stack creation', 'stack.create', function (): JSONResponse {
+            $assetIds = $this->request->getParam('assetIds', []);
+            if (!is_array($assetIds)) {
+                return new JSONResponse(['error' => 'assetIds must be an array'], Http::STATUS_BAD_REQUEST);
             }
-            if (!isset($seen[$assetId])) {
-                $seen[$assetId] = true;
-                $uniqueIds[] = $assetId;
+            if (count($assetIds) > ImmichService::MAX_BATCH_ASSETS) {
+                return new JSONResponse(['error' => 'Too many assets requested'], Http::STATUS_BAD_REQUEST);
             }
-        }
 
-        if (count($uniqueIds) < 2) {
-            return new JSONResponse(
-                ['error' => 'At least two unique asset IDs are required to create a stack'],
-                Http::STATUS_BAD_REQUEST
-            );
-        }
+            $uniqueIds = [];
+            $seen = [];
+            foreach ($assetIds as $assetId) {
+                if (!is_string($assetId) || !preg_match(ImmichService::UUID_PATTERN, $assetId)) {
+                    return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+                }
+                if (!isset($seen[$assetId])) {
+                    $seen[$assetId] = true;
+                    $uniqueIds[] = $assetId;
+                }
+            }
 
-        try {
+            if (count($uniqueIds) < 2) {
+                return new JSONResponse(
+                    ['error' => 'At least two unique asset IDs are required to create a stack'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
             return new JSONResponse($this->immichService->createStack($uniqueIds), Http::STATUS_CREATED);
-        } catch (ImmichHttpException $e) {
-            return $this->mapHttpException('stack creation', 'stack.create', $e);
-        } catch (\Exception $e) {
-            return $this->errorResponse('stack creation', $e);
-        }
+        });
     }
 
     #[NoAdminRequired]
-    public function update(string $id, string $primaryAssetId = ''): JSONResponse {
-        if (!$this->immichService->isConfigured()) {
-            return new JSONResponse(
-                ['error' => 'Immich is not configured'],
-                Http::STATUS_PRECONDITION_FAILED
-            );
-        }
-        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
-            return new JSONResponse(['error' => 'Invalid stack ID format'], Http::STATUS_BAD_REQUEST);
-        }
-        if (!preg_match(ImmichService::UUID_PATTERN, $primaryAssetId)) {
-            return new JSONResponse(['error' => 'Invalid primary asset ID format'], Http::STATUS_BAD_REQUEST);
-        }
+    public function update(string $id): JSONResponse {
+        return $this->execute('stack update', 'stack.update', function () use ($id): JSONResponse {
+            if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+                return new JSONResponse(['error' => 'Invalid stack ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            $primaryAssetId = $this->request->getParam('primaryAssetId');
+            if (!is_string($primaryAssetId) || !preg_match(ImmichService::UUID_PATTERN, $primaryAssetId)) {
+                return new JSONResponse(['error' => 'Invalid primary asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
 
-        try {
             return new JSONResponse($this->immichService->updateStack($id, $primaryAssetId));
-        } catch (ImmichHttpException $e) {
-            return $this->mapHttpException('stack update', 'stack.update', $e);
-        } catch (\Exception $e) {
-            return $this->errorResponse('stack update', $e);
-        }
+        });
     }
 
     #[NoAdminRequired]
     public function removeAsset(string $id, string $assetId): JSONResponse {
-        if (!$this->immichService->isConfigured()) {
-            return new JSONResponse(
-                ['error' => 'Immich is not configured'],
-                Http::STATUS_PRECONDITION_FAILED
-            );
-        }
-        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
-            return new JSONResponse(['error' => 'Invalid stack ID format'], Http::STATUS_BAD_REQUEST);
-        }
-        if (!preg_match(ImmichService::UUID_PATTERN, $assetId)) {
-            return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
-        }
+        return $this->execute('stack asset removal', 'stack.update', function () use ($id, $assetId): JSONResponse {
+            if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+                return new JSONResponse(['error' => 'Invalid stack ID format'], Http::STATUS_BAD_REQUEST);
+            }
+            if (!preg_match(ImmichService::UUID_PATTERN, $assetId)) {
+                return new JSONResponse(['error' => 'Invalid asset ID format'], Http::STATUS_BAD_REQUEST);
+            }
 
-        try {
             $this->immichService->removeStackAsset($id, $assetId);
             return new JSONResponse(['success' => true]);
-        } catch (ImmichHttpException $e) {
-            return $this->mapHttpException('stack asset removal', 'stack.update', $e);
-        } catch (\Exception $e) {
-            return $this->errorResponse('stack asset removal', $e);
-        }
+        });
     }
 
     #[NoAdminRequired]
     public function destroy(string $id): JSONResponse {
-        if (!$this->immichService->isConfigured()) {
-            return new JSONResponse(
-                ['error' => 'Immich is not configured'],
-                Http::STATUS_PRECONDITION_FAILED
-            );
-        }
-        if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
-            return new JSONResponse(['error' => 'Invalid stack ID format'], Http::STATUS_BAD_REQUEST);
-        }
+        return $this->execute('stack deletion', 'stack.delete', function () use ($id): JSONResponse {
+            if (!preg_match(ImmichService::UUID_PATTERN, $id)) {
+                return new JSONResponse(['error' => 'Invalid stack ID format'], Http::STATUS_BAD_REQUEST);
+            }
 
-        try {
             $this->immichService->deleteStack($id);
             return new JSONResponse(['success' => true]);
-        } catch (ImmichHttpException $e) {
-            return $this->mapHttpException('stack deletion', 'stack.delete', $e);
-        } catch (\Exception $e) {
-            return $this->errorResponse('stack deletion', $e);
-        }
+        });
     }
 }

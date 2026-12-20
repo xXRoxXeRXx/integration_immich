@@ -688,4 +688,96 @@ describe('LightboxView stack management (#265)', () => {
 		expect(store.stacksGeneration).toBe(prevStacksGen + 1)
 		expect(store.assetsMovedGeneration).toBe(prevMovedGen + 1)
 	})
+
+	it('blocks arrow hotkeys and closes only the unstack confirmation dialog on Escape', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'outer-0', ownerId: 'u-me', isImage: true, originalFileName: 'outer-0.jpg', stack: null },
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+			{ id: 'outer-2', ownerId: 'u-me', isImage: true, originalFileName: 'outer-2.jpg', stack: null },
+		], 1)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Select middle stack member a2 so all 4 arrow directions would otherwise navigate
+		await wrapper.findAll('.ic-lb-stack-thumb')[1].trigger('click')
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		const unstackBtn = wrapper.findAll('.ic-lb-stack-menu__item').find(b => b.text().includes('Unstack'))
+		await unstackBtn.trigger('click')
+		await flushPromises()
+
+		expect(wrapper.find('.nc-dialog-stub').exists()).toBe(true)
+
+		// ArrowLeft, ArrowRight, Shift+ArrowLeft, Shift+ArrowRight must all be blocked
+		fireHotKey('ArrowLeft', { shift: false })
+		await flushPromises()
+		expect(store.lightbox.currentIndex).toBe(1)
+
+		fireHotKey('ArrowRight', { shift: false })
+		await flushPromises()
+		expect(store.lightbox.currentIndex).toBe(1)
+
+		fireHotKey('ArrowLeft', { shift: true })
+		await flushPromises()
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a2')
+
+		fireHotKey('ArrowRight', { shift: true })
+		await flushPromises()
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a2')
+
+		// Escape closes only the unstack confirmation dialog, not the lightbox
+		fireHotKey('Escape')
+		await flushPromises()
+
+		expect(wrapper.find('.nc-dialog-stub').exists()).toBe(false)
+		expect(store.lightbox.visible).toBe(true)
+		expect(mockDeleteStack).not.toHaveBeenCalled()
+		expect(wrapper.findAll('.ic-lb-stack-thumb')).toHaveLength(3)
+	})
+
+	it('clears stale stack state and outer stack metadata when deleting stack members down to one', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+		mockDeleteAssets.mockResolvedValue({ data: {} })
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Delete primary a1 -> a2 becomes primary, strip has 2 items with a2 first
+		await wrapper.find('button[title="Delete"]').trigger('click')
+		await flushPromises()
+		await wrapper.findAll('.nc-dialog-actions button')[1].trigger('click')
+		await flushPromises()
+
+		expect(wrapper.findAll('.ic-lb-stack-thumb')).toHaveLength(2)
+		expect(wrapper.findAll('.ic-lb-stack-thumb')[0].classes()).toContain('ic-lb-stack-thumb--primary')
+		expect(wrapper.findAll('.ic-lb-stack-thumb')[0].find('img').attributes('src')).toBe('/thumb/a2')
+		expect(store.lightbox.assets[0].id).toBe('a2')
+		expect(store.lightbox.assets[0].stack).toEqual({ id: 'stack-1', assetCount: 2, primaryAssetId: 'a2' })
+
+		// Delete a3 -> only a2 remains -> stack state fully cleared and outer asset has stack: null
+		await wrapper.findAll('.ic-lb-stack-thumb')[1].trigger('click')
+		await wrapper.find('button[title="Delete"]').trigger('click')
+		await flushPromises()
+		await wrapper.findAll('.nc-dialog-actions button')[1].trigger('click')
+		await flushPromises()
+
+		expect(wrapper.find('.ic-lb-stack-strip').exists()).toBe(false)
+		expect(store.lightbox.assets[0].id).toBe('a2')
+		expect(store.lightbox.assets[0].stack).toBeNull()
+
+		// Active asset must now come from the outer lightbox asset (no stale stackMembers entry)
+		store.patchAssetFavorite(['a2'], true)
+		await flushPromises()
+		expect(wrapper.find('button[title="Remove from favorites"]').exists()).toBe(true)
+	})
 })
