@@ -36,25 +36,28 @@ Timeline, albums, people, map, explore — all seamlessly integrated.
 
 | Feature | Description |
 | --- | --- |
-| 🖼️ **Timeline** | Lazy-loaded photo & video timeline, grouped by date with smooth infinite scroll |
-| 📁 **Albums** | Browse all your Immich albums with cover thumbnails, create, rename and delete albums |
+| 🖼️ **Timeline & Years** | Lazy-loaded photo & video timeline grouped by date with smooth infinite scroll, square grid or masonry layout, and a **Timeline \| Years** mode (Years → Months → Month overview with two-way position keeping) |
+| 📁 **Albums** | Browse owned and shared Immich albums with cover thumbnails; create, rename and delete albums, and share them with other Immich users (Viewer / Editor roles) |
+| 🔗 **Sharing & Shared Links** | Create, copy, edit and revoke public Immich share links (expiration, password, custom slug, metadata/download/upload options) from the lightbox, selection toolbar, albums or the dedicated **Shared links** view |
+| 📚 **Photo Stacks** | Stack count badges on tiles, lightbox stack strip with `Shift+Arrow` navigation, create or unstack selections, set the stack cover, or remove individual assets from a stack |
 | 🗂️ **Folders** | Browse your library by original file-system folder structure (requires *Folder view* enabled in Immich settings) |
 | 👤 **People** | Face recognition — explore your library by recognized person |
+| 🤝 **Partners** | Browse libraries shared with you by Immich partners and optionally include them in your timeline |
 | 🗺️ **Map** | Interactive map of all geotagged photos with cluster markers |
 | 🕰️ **Memories** | Photos and videos from this day in earlier years, and birthdays of recognized people (Immich 3.3 or newer) |
-| 🔍 **Explore** | Browse by city, country, state, object or tag |
-| 🔎 **Search** | Find photos by describing them in your own words (Immich's smart search), by people, or both; narrow by date, album, folder, text in the photo, camera and photo/video, or find photos similar to one from the lightbox |
-| 🔎 **Lightbox** | Full-screen viewer with keyboard navigation, pinch-to-zoom and EXIF metadata panel |
+| 🔍 **Explore, Places & Recently added** | Discovery hub (**People**, **Places**, **Memories**, **Recently added**) with dedicated **Places** (cities grouped by country) and **Recently added** views |
+| 🔎 **Search** | Search by content (Immich's smart search), file name, description or text in the photo (OCR), by people, or both; narrow by date, place, album, tag, folder, camera and photo/video, with recent searches, or find similar photos from the lightbox |
+| 🖼️ **Lightbox** | Full-screen viewer with keyboard navigation, pinch-to-zoom, EXIF metadata panel, editable descriptions and stack navigation |
 | ⭐ **Favorites** | Mark and unmark photos as favorites directly from Nextcloud |
 | 🗄️ **Archive** | Browse archived photos and videos; archive or unarchive a selection |
 | 🔒 **Locked Folder** | Browse the Locked Folder after signing in to Immich and entering your PIN; move a selection in or out, or upload into it from Nextcloud Files (*Add to Immich Locked Folder*), which needs no PIN |
 | 🗑️ **Delete** | Delete files from Immich (moved to trash if enabled) via lightbox or selection menu |
 | ♻️ **Trash** | Browse deleted photos and videos and restore a selection or everything |
-| 💾 **Save to Nextcloud** | Select photos and videos and save the originals directly to your Nextcloud Files |
+| 💾 **Save to Nextcloud** | Select photos and videos and save the originals directly to your Nextcloud Files with progress and cancellation |
 | ⬆️ **Upload to Immich** | Send photos and videos from Nextcloud Files to Immich via the file action menu |
-| ☑️ **Multi-select** | Select multiple assets across any view for batch operations |
+| ☑️ **Multi-select** | Select multiple assets (including *Select all*) across views for batch operations |
 | 🌍 **Translations** | German, French, Spanish, Dutch, Portuguese and Polish included |
-| ⚙️ **Admin Settings** | Configure the Immich server URL per user, and sign in with the Immich account or an API key |
+| ⚙️ **Settings & Instance Defaults** | Configure the Immich server URL per user and sign in with the Immich account (password or OAuth SSO) or an API key, with optional instance defaults and local-address allowlist via `occ` |
 
 ---
 
