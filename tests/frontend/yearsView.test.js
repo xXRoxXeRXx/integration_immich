@@ -13,6 +13,7 @@ const apiMocks = vi.hoisted(() => ({
 	getThumbnailUrl: vi.fn(id => `/thumb/${id}`),
 }))
 const routerPush = vi.hoisted(() => vi.fn())
+const routerReplace = vi.hoisted(() => vi.fn())
 const storageMocks = vi.hoisted(() => ({
 	getItem: vi.fn(() => null),
 	setItem: vi.fn(),
@@ -21,7 +22,7 @@ const storageMocks = vi.hoisted(() => ({
 
 vi.mock('../../src/services/api.js', () => apiMocks)
 vi.mock('vue-router', () => ({
-	useRouter: () => ({ push: routerPush }),
+	useRouter: () => ({ push: routerPush, replace: routerReplace }),
 }))
 vi.mock('@nextcloud/initial-state', () => ({ loadState: () => ({}) }))
 vi.mock('@nextcloud/l10n', () => {
@@ -51,6 +52,25 @@ const MemoriesStripStub = {
 
 let store
 const originalIntersectionObserver = globalThis.IntersectionObserver
+const originalResizeObserver = globalThis.ResizeObserver
+
+function installMockResizeObserver() {
+	const instances = []
+	class MockResizeObserver {
+		constructor(callback) {
+			this.callback = callback
+			this.observe = vi.fn()
+			this.disconnect = vi.fn()
+			instances.push(this)
+		}
+
+		resize(target, width, height) {
+			this.callback([{ target, contentRect: { width, height } }])
+		}
+	}
+	globalThis.ResizeObserver = MockResizeObserver
+	return instances
+}
 
 function installMockIntersectionObserver() {
 	const instances = []
@@ -74,6 +94,7 @@ function installMockIntersectionObserver() {
 
 afterEach(() => {
 	globalThis.IntersectionObserver = originalIntersectionObserver
+	globalThis.ResizeObserver = originalResizeObserver
 })
 
 function mountYearsView() {
@@ -95,6 +116,7 @@ beforeEach(() => {
 	apiMocks.getMemories.mockReset().mockResolvedValue({ data: [] })
 	apiMocks.getThumbnailUrl.mockClear()
 	routerPush.mockReset()
+	routerReplace.mockReset()
 	setActivePinia(createPinia())
 	store = useImmichStore()
 })
@@ -483,5 +505,70 @@ describe('TimelineView browse mode toggle', () => {
 		expect(wrapper.find('button[aria-label="Timeline"]').exists()).toBe(false)
 		expect(wrapper.find('button[aria-label="Years"]').exists()).toBe(false)
 		expect(wrapper.find('button[aria-label="Square grid"]').exists()).toBe(true)
+	})
+
+	it('scrolls to a target bucket whose assets are not loaded yet, loads it, and clears the query once', async () => {
+		const resizeObservers = installMockResizeObserver()
+		const buckets = [
+			{ timeBucket: '2026-06-01T00:00:00.000Z', count: 24 },
+			{ timeBucket: '2025-12-01T00:00:00.000Z', count: 24 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 6 },
+			{ timeBucket: '2023-01-01T00:00:00.000Z', count: 12 },
+		]
+		apiMocks.getTimeline.mockImplementation(params => {
+			if (!params?.timeBucket) return Promise.resolve({ data: buckets })
+			return Promise.resolve({
+				data: [{ id: `asset-${params.timeBucket}`, type: 'IMAGE' }],
+			})
+		})
+
+		const wrapper = mountTimeline({ scrollToBucket: '2024-05-01T00:00:00.000Z' })
+		await flushPromises()
+
+		const scrollEl = wrapper.find('.timeline-view__scroll').element
+		resizeObservers[0].resize(scrollEl, 900, 600)
+		await flushPromises()
+
+		expect(scrollEl.scrollTop).toBeGreaterThan(0)
+		expect(wrapper.find('.timeline-view__sticky-label').text()).toContain('2024')
+		expect(apiMocks.getTimeline).toHaveBeenCalledWith(
+			{ timeBucket: '2024-05-01T00:00:00.000Z', withPartners: true },
+			expect.anything(),
+		)
+		expect(routerReplace).toHaveBeenCalledTimes(1)
+		expect(routerReplace).toHaveBeenCalledWith({ name: 'timeline' })
+
+		// Clearing the prop (simulating router.replace completing) and scrolling back to top does not re-jump
+		await wrapper.setProps({ scrollToBucket: null })
+		scrollEl.scrollTop = 0
+		resizeObservers[0].resize(scrollEl, 920, 600)
+		await flushPromises()
+		expect(scrollEl.scrollTop).toBe(0)
+		expect(routerReplace).toHaveBeenCalledTimes(1)
+	})
+
+	it('clears an unknown scroll target once buckets finish loading without scrolling', async () => {
+		const resizeObservers = installMockResizeObserver()
+		let resolveBuckets
+		apiMocks.getTimeline.mockImplementationOnce(() => new Promise(resolve => {
+			resolveBuckets = resolve
+		}))
+
+		const wrapper = mountTimeline({ scrollToBucket: '1999-01-01T00:00:00.000Z' })
+		await flushPromises()
+		expect(routerReplace).not.toHaveBeenCalled()
+
+		resolveBuckets({
+			data: [{ timeBucket: '2026-06-01T00:00:00.000Z', count: 5 }],
+		})
+		await flushPromises()
+
+		const scrollEl = wrapper.find('.timeline-view__scroll').element
+		resizeObservers[0]?.resize(scrollEl, 900, 600)
+		await flushPromises()
+
+		expect(scrollEl.scrollTop).toBe(0)
+		expect(routerReplace).toHaveBeenCalledTimes(1)
+		expect(routerReplace).toHaveBeenCalledWith({ name: 'timeline' })
 	})
 })

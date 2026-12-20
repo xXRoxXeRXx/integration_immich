@@ -49,6 +49,11 @@ const routes = [
 		path: '/',
 		name: 'timeline',
 		component: TimelineView,
+		props: route => ({
+			scrollToBucket: typeof route.query.bucket === 'string' && route.query.bucket !== ''
+				? route.query.bucket
+				: null,
+		}),
 		beforeEnter: () => {
 			if (readBrowseMode() === 'years') {
 				return { name: 'years' }

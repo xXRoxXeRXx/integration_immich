@@ -150,4 +150,16 @@ describe('Years routes and browse mode redirect', () => {
 		expect(router.currentRoute.value.name).toBe('timeline')
 		expect(router.currentRoute.value.path).toBe('/')
 	})
+
+	it('passes the bucket query parameter to TimelineView as scrollToBucket prop', async () => {
+		await router.push({ name: 'timeline', query: { bucket: '2024-05-01T00:00:00.000Z' } })
+		const route = router.currentRoute.value
+		expect(route.name).toBe('timeline')
+		const propsFn = route.matched[0].props.default
+		expect(typeof propsFn).toBe('function')
+		expect(propsFn(route)).toEqual({ scrollToBucket: '2024-05-01T00:00:00.000Z' })
+
+		await router.push({ name: 'timeline' })
+		expect(propsFn(router.currentRoute.value)).toEqual({ scrollToBucket: null })
+	})
 })

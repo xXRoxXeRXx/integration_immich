@@ -146,4 +146,27 @@ describe('useVirtualScroll', () => {
 		expect(scroll.contentOffset.value).toBe(174)
 		other.unmount()
 	})
+
+	it('scrolls programmatically to an offset without firing a large-scroll-jump callback', async () => {
+		const element = wrapper.element
+		Object.defineProperties(element, {
+			clientWidth: { configurable: true, value: 420 },
+			clientHeight: { configurable: true, value: 100 },
+		})
+		await nextTick()
+
+		virtualScroll.scrollToOffset(1200)
+		expect(element.scrollTop).toBe(1200)
+		expect(virtualScroll.scrollTop.value).toBe(1200)
+
+		// Resulting browser scroll event should not trigger onLargeScrollJump
+		await wrapper.trigger('scroll')
+		runNextFrame()
+		expect(onLargeScrollJump).not.toHaveBeenCalled()
+
+		// Negative offsets clamp to 0
+		virtualScroll.scrollToOffset(-50)
+		expect(element.scrollTop).toBe(0)
+		expect(virtualScroll.scrollTop.value).toBe(0)
+	})
 })
