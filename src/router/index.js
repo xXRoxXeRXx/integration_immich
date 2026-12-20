@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { readBrowseMode } from '../services/browseMode.js'
 import TimelineView from '../components/TimelineView.vue'
 import YearsView from '../components/YearsView.vue'
 import YearMonthsView from '../components/YearMonthsView.vue'
@@ -38,7 +39,16 @@ function isValidYearParam(year) {
 }
 
 const routes = [
-	{ path: '/', name: 'timeline', component: TimelineView },
+	{
+		path: '/',
+		name: 'timeline',
+		component: TimelineView,
+		beforeEnter: () => {
+			if (readBrowseMode() === 'years') {
+				return { name: 'years' }
+			}
+		},
+	},
 	{ path: '/years', name: 'years', component: YearsView },
 	{
 		path: '/years/:year',

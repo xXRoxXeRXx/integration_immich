@@ -15,7 +15,7 @@
 			<NcAppNavigationSpacer class="immich-navigation__spacer" />
 			<NcAppNavigationItem :name="t('integration_immich', 'All media')"
 				:to="{ name: 'timeline' }"
-				:active="$route.name === 'timeline' || $route.name === 'years' || $route.name === 'years-months'">
+				:active="isAllMediaRoute($route)">
 				<template #icon>
 					<ImageIcon :size="20" />
 				</template>
@@ -154,6 +154,13 @@ import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 const config = loadState('integration_immich', 'user-config', {})
 const rawUrl = config?.server_url || ''
 const immichUrl = rawUrl.startsWith('http://') || rawUrl.startsWith('https://') ? rawUrl : ''
+
+const ALL_MEDIA_ROUTE_NAMES = new Set(['timeline', 'years', 'years-months', 'years-month'])
+function isAllMediaRoute(route) {
+	return ALL_MEDIA_ROUTE_NAMES.has(route?.name)
+		|| route?.path === '/years'
+		|| Boolean(route?.path?.startsWith('/years/'))
+}
 </script>
 
 <style scoped>

@@ -174,7 +174,31 @@ describe('YearsView', () => {
 		expect(yearsBtn.attributes('aria-pressed')).toBe('true')
 
 		await timelineBtn.trigger('click')
+		expect(store.browseMode).toBe('timeline')
+		expect(storageMocks.setItem).toHaveBeenCalledWith('browse_mode', 'timeline')
 		expect(routerPush).toHaveBeenCalledWith({ name: 'timeline' })
+		expect(storageMocks.setItem.mock.invocationCallOrder[0])
+			.toBeLessThan(routerPush.mock.invocationCallOrder[0])
+	})
+})
+
+describe('browseMode persistence in store', () => {
+	it('defaults to timeline, restores persisted years mode, and persists changes', () => {
+		expect(store.browseMode).toBe('timeline')
+
+		store.setBrowseMode('years')
+		expect(store.browseMode).toBe('years')
+		expect(storageMocks.setItem).toHaveBeenCalledWith('browse_mode', 'years')
+
+		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? 'years' : null))
+		setActivePinia(createPinia())
+		const reloadedStore = useImmichStore()
+		expect(reloadedStore.browseMode).toBe('years')
+
+		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? 'invalid' : null))
+		setActivePinia(createPinia())
+		const fallbackStore = useImmichStore()
+		expect(fallbackStore.browseMode).toBe('timeline')
 	})
 
 	it('links each year tile to its months overview route', async () => {
@@ -225,6 +249,8 @@ describe('TimelineView browse mode toggle', () => {
 		expect(yearsBtn.attributes('aria-pressed')).toBe('false')
 
 		await yearsBtn.trigger('click')
+		expect(store.browseMode).toBe('years')
+		expect(storageMocks.setItem).toHaveBeenCalledWith('browse_mode', 'years')
 		expect(routerPush).toHaveBeenCalledWith({ name: 'years' })
 	})
 

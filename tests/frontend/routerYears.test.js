@@ -3,7 +3,15 @@
  * SPDX-FileCopyrightText: 2026 Marcel Meyer <gh@grenzallee.eu>
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+
+const storageMocks = vi.hoisted(() => ({
+	getItem: vi.fn(() => null),
+	setItem: vi.fn(),
+	removeItem: vi.fn(),
+}))
+
+vi.mock('../../src/services/storage.js', () => ({ appStorage: storageMocks }))
 
 // The views are not needed to resolve routes
 vi.mock('../../src/components/TimelineView.vue', () => ({ default: {} }))
@@ -27,7 +35,12 @@ vi.mock('../../src/components/SharedLinksView.vue', () => ({ default: {} }))
 
 const { default: router } = await import('../../src/router/index.js')
 
-describe('Years routes', () => {
+beforeEach(async () => {
+	storageMocks.getItem.mockReset().mockReturnValue(null)
+	await router.push('/albums')
+})
+
+describe('Years routes and browse mode redirect', () => {
 	it('resolves /years to the named years route', async () => {
 		await router.push('/years')
 		expect(router.currentRoute.value.name).toBe('years')
@@ -78,5 +91,22 @@ describe('Years routes', () => {
 
 		expect(router.currentRoute.value.name).toBe('years')
 		expect(router.currentRoute.value.path).toBe('/years')
+	})
+
+	it('redirects / to the years overview when the stored browse mode is years', async () => {
+		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? 'years' : null))
+		await router.push('/')
+		expect(router.currentRoute.value.name).toBe('years')
+		expect(router.currentRoute.value.path).toBe('/years')
+	})
+
+	it.each([
+		['timeline', 'timeline'],
+		['unset', null],
+	])('opens timeline at / when the stored browse mode is %s', async (_label, stored) => {
+		storageMocks.getItem.mockImplementation(key => (key === 'browse_mode' ? stored : null))
+		await router.push('/')
+		expect(router.currentRoute.value.name).toBe('timeline')
+		expect(router.currentRoute.value.path).toBe('/')
 	})
 })

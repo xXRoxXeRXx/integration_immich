@@ -194,6 +194,7 @@ describe('YearMonthsView', () => {
 		expect(yearsBtn.attributes('aria-pressed')).toBe('true')
 
 		await timelineBtn.trigger('click')
+		expect(storageMocks.setItem).toHaveBeenCalledWith('browse_mode', 'timeline')
 		expect(routerPush).toHaveBeenCalledWith({ name: 'timeline' })
 	})
 })
