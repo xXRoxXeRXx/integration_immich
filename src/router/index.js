@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { readBrowseMode } from '../services/browseMode.js'
 import TimelineView from '../components/TimelineView.vue'
 import YearsView from '../components/YearsView.vue'
 import AlbumsView from '../components/AlbumsView.vue'
@@ -31,7 +32,16 @@ const LEGACY_PLACE_FIELDS = {
 }
 
 const routes = [
-	{ path: '/', name: 'timeline', component: TimelineView },
+	{
+		path: '/',
+		name: 'timeline',
+		component: TimelineView,
+		beforeEnter: () => {
+			if (readBrowseMode() === 'years') {
+				return { name: 'years' }
+			}
+		},
+	},
 	{ path: '/years', name: 'years', component: YearsView },
 	// The former Photos and Videos pages: the search filters by media type now
 	{ path: '/photos', redirect: { name: 'search', query: { type: 'IMAGE' } } },

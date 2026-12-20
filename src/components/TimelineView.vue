@@ -135,6 +135,7 @@ const router = useRouter()
 
 function onSelectBrowseMode(mode) {
 	if (mode === 'years') {
+		store.setBrowseMode('years')
 		router?.push({ name: 'years' })
 	}
 }

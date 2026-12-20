@@ -8,6 +8,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { getTimeline, getMemories, getPartners, getAlbums, getAlbum, getPeople, getMapMarkers, searchSmart, getExplore, getRecentlyAdded, getMe, getFolderContent, getThumbnailUrl, isLockedAsset } from '../services/api.js'
 import { preloadImages } from '../services/preloadImages.js'
 import { appStorage } from '../services/storage.js'
+import { readBrowseMode, writeBrowseMode } from '../services/browseMode.js'
 import { getAssetStack } from '../services/stacks.js'
 
 const BUCKET_CACHE_KEY = includePartners => `timeline_buckets_${includePartners ? 'with_partners' : 'without_partners'}`
@@ -126,6 +127,8 @@ export const useImmichStore = defineStore('immich', {
 		isSelectionMode: false,
 		// Layout preference ('grid' | 'masonry') — persisted in localStorage
 		gridLayout: appStorage.getItem(LAYOUT_STORAGE_KEY) ?? 'grid',
+		// All media browse mode ('timeline' | 'years') — persisted in localStorage
+		browseMode: readBrowseMode(),
 		// Current Immich user — used to determine album ownership
 		currentUserId: null,
 	}),
@@ -136,6 +139,10 @@ export const useImmichStore = defineStore('immich', {
 		setGridLayout(layout) {
 			this.gridLayout = layout
 			appStorage.setItem(LAYOUT_STORAGE_KEY, layout)
+		},
+
+		setBrowseMode(mode) {
+			this.browseMode = writeBrowseMode(mode)
 		},
 
 		// ---- Timeline ----

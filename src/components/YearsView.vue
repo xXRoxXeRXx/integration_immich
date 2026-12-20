@@ -69,6 +69,7 @@ const years = computed(() => groupBucketsByYear(store.timelineBuckets))
 
 function onSelectBrowseMode(mode) {
 	if (mode === 'timeline') {
+		store.setBrowseMode('timeline')
 		router.push({ name: 'timeline' })
 	}
 }
