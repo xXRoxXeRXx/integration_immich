@@ -465,7 +465,18 @@ OC.L10N.register(
     "Stack of {count} items": "Stapel van {count} items",
     "Stack items": "Stapelitems",
     "Primary": "Primair",
-    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Stapelitems konden niet worden geladen omdat de API-sleutel de machtiging stack.read mist."
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Stapelitems konden niet worden geladen omdat de API-sleutel de machtiging stack.read mist.",
+    "Stack actions": "Stapelacties",
+    "Set as cover": "Als omslag instellen",
+    "Remove from stack": "Uit stapel verwijderen",
+    "Unstack": "Stapel opheffen",
+    "Are you sure you want to dissolve this stack? All photos and videos will remain in your library as individual items.": "Weet u zeker dat u deze stapel wilt opheffen? Alle foto's en video's blijven als afzonderlijke items in uw bibliotheek staan.",
+    "Cover photo updated": "Omslagfoto bijgewerkt",
+    "Error updating stack: {msg}": "Fout bij het bijwerken van de stapel: {msg}",
+    "Removed from stack": "Uit stapel verwijderd",
+    "Error removing from stack: {msg}": "Fout bij het verwijderen uit de stapel: {msg}",
+    "Stack dissolved": "Stapel opgeheven",
+    "Error unstacking: {msg}": "Fout bij het opheffen van de stapel: {msg}"
   },
   "nplurals=2; plural=(n != 1);"
 );

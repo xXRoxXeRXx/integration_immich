@@ -25,6 +25,7 @@ class StacksControllerTest extends TestCase {
 	private LoggerInterface&MockObject $logger;
 
 	private const VALID_UUID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+	private const VALID_ASSET_UUID = '11111111-2222-3333-4444-555555555555';
 	private const INVALID_UUID = 'not-a-valid-uuid';
 
 	protected function setUp(): void {
@@ -112,6 +113,189 @@ class StacksControllerTest extends TestCase {
 		$this->logger->expects($this->once())->method('error');
 
 		$response = $this->controller->show(self::VALID_UUID);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+	}
+
+	// --- update() ---
+
+	public function testUpdateReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID);
+
+		$this->assertSame(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testUpdateReturns400OnInvalidStackOrPrimaryAssetUuid(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->never())->method('updateStack');
+
+		$badStack = $this->controller->update(self::INVALID_UUID, self::VALID_ASSET_UUID);
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $badStack->getStatus());
+
+		$badAsset = $this->controller->update(self::VALID_UUID, self::INVALID_UUID);
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $badAsset->getStatus());
+
+		$emptyAsset = $this->controller->update(self::VALID_UUID, '');
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $emptyAsset->getStatus());
+	}
+
+	public function testUpdateReturns200WithUpdatedStack(): void {
+		$updated = [
+			'id' => self::VALID_UUID,
+			'primaryAssetId' => self::VALID_ASSET_UUID,
+			'assets' => [],
+		];
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->once())
+			->method('updateStack')
+			->with(self::VALID_UUID, self::VALID_ASSET_UUID)
+			->willReturn($updated);
+
+		$response = $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($updated, $response->getData());
+	}
+
+	public function testUpdateReturns403WithMissingPermission(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('updateStack')
+			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
+
+		$response = $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('stack.update', $response->getData()['missingPermission']);
+	}
+
+	public function testUpdateMaps404And400FromImmich(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('updateStack')
+			->willReturnOnConsecutiveCalls(
+				$this->throwException(new ImmichHttpException(404, 'Not found')),
+				$this->throwException(new ImmichHttpException(400, 'Bad request')),
+			);
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID)->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID)->getStatus());
+	}
+
+	public function testUpdateReturns500AndLogsOnUnexpectedFailure(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('updateStack')
+			->willThrowException(new \RuntimeException('Upstream timeout'));
+		$this->logger->expects($this->once())->method('error');
+
+		$response = $this->controller->update(self::VALID_UUID, self::VALID_ASSET_UUID);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+	}
+
+	// --- removeAsset() ---
+
+	public function testRemoveAssetReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->removeAsset(self::VALID_UUID, self::VALID_ASSET_UUID);
+
+		$this->assertSame(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testRemoveAssetReturns400OnInvalidUuids(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->never())->method('removeStackAsset');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->removeAsset(self::INVALID_UUID, self::VALID_ASSET_UUID)->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->removeAsset(self::VALID_UUID, self::INVALID_UUID)->getStatus());
+	}
+
+	public function testRemoveAssetReturns200OnSuccess(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->once())
+			->method('removeStackAsset')
+			->with(self::VALID_UUID, self::VALID_ASSET_UUID)
+			->willReturn([]);
+
+		$response = $this->controller->removeAsset(self::VALID_UUID, self::VALID_ASSET_UUID);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['success' => true], $response->getData());
+	}
+
+	public function testRemoveAssetReturns403WithMissingPermission(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('removeStackAsset')
+			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
+
+		$response = $this->controller->removeAsset(self::VALID_UUID, self::VALID_ASSET_UUID);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('stack.update', $response->getData()['missingPermission']);
+	}
+
+	public function testRemoveAssetReturns500AndLogsOnUnexpectedFailure(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('removeStackAsset')
+			->willThrowException(new \RuntimeException('Upstream timeout'));
+		$this->logger->expects($this->once())->method('error');
+
+		$response = $this->controller->removeAsset(self::VALID_UUID, self::VALID_ASSET_UUID);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+	}
+
+	// --- destroy() ---
+
+	public function testDestroyReturns412WhenNotConfigured(): void {
+		$this->immichService->method('isConfigured')->willReturn(false);
+
+		$response = $this->controller->destroy(self::VALID_UUID);
+
+		$this->assertSame(Http::STATUS_PRECONDITION_FAILED, $response->getStatus());
+	}
+
+	public function testDestroyReturns400OnInvalidUuid(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->never())->method('deleteStack');
+
+		$response = $this->controller->destroy(self::INVALID_UUID);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testDestroyReturns200OnSuccess(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->expects($this->once())
+			->method('deleteStack')
+			->with(self::VALID_UUID)
+			->willReturn([]);
+
+		$response = $this->controller->destroy(self::VALID_UUID);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['success' => true], $response->getData());
+	}
+
+	public function testDestroyReturns403WithMissingPermission(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('deleteStack')
+			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
+
+		$response = $this->controller->destroy(self::VALID_UUID);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('stack.delete', $response->getData()['missingPermission']);
+	}
+
+	public function testDestroyReturns500AndLogsOnUnexpectedFailure(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('deleteStack')
+			->willThrowException(new \RuntimeException('Upstream timeout'));
+		$this->logger->expects($this->once())->method('error');
+
+		$response = $this->controller->destroy(self::VALID_UUID);
 
 		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
 	}

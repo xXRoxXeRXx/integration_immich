@@ -618,6 +618,12 @@ watch(() => props.id, () => {
 	load()
 })
 
+watch(() => store.stacksGeneration, () => {
+	scheduler.setDataset(`album:${props.id}:${store.stacksGeneration}`)
+	resetScroll()
+	load()
+})
+
 onBeforeUnmount(() => {
 	scheduler.destroy()
 })

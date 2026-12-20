@@ -291,6 +291,12 @@ watch(() => props.id, (id) => {
 	load()
 })
 
+watch(() => store.stacksGeneration, () => {
+	scheduler.setDataset(`person:${props.id}:${store.stacksGeneration}`)
+	resetScroll()
+	load()
+})
+
 onBeforeUnmount(() => {
 	scheduler.destroy()
 })

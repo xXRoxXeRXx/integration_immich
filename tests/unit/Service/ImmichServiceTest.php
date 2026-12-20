@@ -2337,4 +2337,146 @@ class ImmichServiceTest extends TestCase {
 		$this->assertTrue($withStackRead['success']);
 		$this->assertNotContains('stack.read', $withStackRead['missing_permissions']);
 	}
+
+	// --- updateStack(), removeStackAsset(), deleteStack() & stack.update / stack.delete ---
+
+	public function testUpdateStackUsesPutWithPrimaryAssetId(): void {
+		$stackId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$primaryAssetId = '11111111-2222-3333-4444-555555555555';
+		$payload = [
+			'id' => $stackId,
+			'primaryAssetId' => $primaryAssetId,
+			'assets' => [],
+		];
+
+		$captured = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->never())->method('patch');
+		$client->expects($this->once())
+			->method('put')
+			->willReturnCallback(function (string $url, array $options) use (&$captured, $payload) {
+				$captured = ['url' => $url, 'options' => $options];
+				return $this->okResponse(json_encode($payload));
+			});
+
+		$result = $this->serviceWithClient($client)->updateStack($stackId, $primaryAssetId);
+
+		$this->assertSame('https://photos.example.com/api/stacks/' . $stackId, $captured['url']);
+		$this->assertSame(
+			['primaryAssetId' => $primaryAssetId],
+			json_decode((string) ($captured['options']['body'] ?? ''), true)
+		);
+		$this->assertSame($payload, $result);
+	}
+
+	public function testUpdateStackPropagates403AsImmichHttpException(): void {
+		$stackId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$primaryAssetId = '11111111-2222-3333-4444-555555555555';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: stack.update"}');
+		$client->expects($this->once())->method('put')->willReturn($forbidden);
+
+		try {
+			$this->serviceWithClient($client)->updateStack($stackId, $primaryAssetId);
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
+
+	public function testRemoveStackAssetCallsDeleteAssetEndpoint(): void {
+		$stackId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$assetId = '22222222-3333-4444-5555-666666666666';
+
+		$requestedUrls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('delete')
+			->willReturnCallback(function (string $url) use (&$requestedUrls) {
+				$requestedUrls[] = $url;
+				return $this->okResponse('');
+			});
+
+		$this->serviceWithClient($client)->removeStackAsset($stackId, $assetId);
+
+		$this->assertSame(
+			['https://photos.example.com/api/stacks/' . $stackId . '/assets/' . $assetId],
+			$requestedUrls
+		);
+	}
+
+	public function testRemoveStackAssetPropagates403AsImmichHttpException(): void {
+		$stackId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$assetId = '22222222-3333-4444-5555-666666666666';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: stack.update"}');
+		$client->expects($this->once())->method('delete')->willReturn($forbidden);
+
+		try {
+			$this->serviceWithClient($client)->removeStackAsset($stackId, $assetId);
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
+
+	public function testDeleteStackCallsDeleteEndpoint(): void {
+		$stackId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+
+		$requestedUrls = [];
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->expects($this->once())
+			->method('delete')
+			->willReturnCallback(function (string $url) use (&$requestedUrls) {
+				$requestedUrls[] = $url;
+				return $this->okResponse('');
+			});
+
+		$this->serviceWithClient($client)->deleteStack($stackId);
+
+		$this->assertSame(
+			['https://photos.example.com/api/stacks/' . $stackId],
+			$requestedUrls
+		);
+	}
+
+	public function testDeleteStackPropagates403AsImmichHttpException(): void {
+		$stackId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Missing required permission: stack.delete"}');
+		$client->expects($this->once())->method('delete')->willReturn($forbidden);
+
+		try {
+			$this->serviceWithClient($client)->deleteStack($stackId);
+			$this->fail('Expected ImmichHttpException on 403');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+		}
+	}
+
+	public function testValidateConnectionChecksStackUpdateAndDeletePermissions(): void {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('post')->willReturnOnConsecutiveCalls(
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['asset.read', 'stack.read']])),
+			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['asset.read', 'stack.read', 'stack.update', 'stack.delete']])),
+		);
+
+		$service = $this->serviceWithClient($client);
+
+		$withoutManage = $service->validateConnection();
+		$this->assertTrue($withoutManage['success']);
+		$this->assertContains('stack.update', $withoutManage['missing_permissions']);
+		$this->assertContains('stack.delete', $withoutManage['missing_permissions']);
+
+		$withManage = $service->validateConnection();
+		$this->assertTrue($withManage['success']);
+		$this->assertNotContains('stack.update', $withManage['missing_permissions']);
+		$this->assertNotContains('stack.delete', $withManage['missing_permissions']);
+	}
 }

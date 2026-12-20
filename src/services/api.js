@@ -86,6 +86,18 @@ export function getStack(id, signal = null) {
 	return axios.get(`${baseUrl}/stacks/${id}`, signal ? { signal } : {})
 }
 
+export function updateStack(id, primaryAssetId) {
+	return axios.put(`${baseUrl}/stacks/${id}`, { primaryAssetId })
+}
+
+export function removeStackAsset(id, assetId) {
+	return axios.delete(`${baseUrl}/stacks/${id}/assets/${assetId}`)
+}
+
+export function deleteStack(id) {
+	return axios.delete(`${baseUrl}/stacks/${id}`)
+}
+
 export function getUsers() {
 	return axios.get(`${baseUrl}/users`)
 }

@@ -57,6 +57,8 @@ export const useImmichStore = defineStore('immich', {
 		lockedFolderNeedsUnlock: false,
 		// Counts moves between the timeline, the archive and the Locked Folder: the open view reloads
 		assetsMovedGeneration: 0,
+		// Counts stack mutations (create, set cover, remove asset, unstack, delete member): active views reload
+		stacksGeneration: 0,
 		// Albums
 		albums: [],
 		currentAlbum: null,
@@ -379,6 +381,19 @@ export const useImmichStore = defineStore('immich', {
 		// After files came back from the trash, which may be to the timeline or the archive.
 		trashRestored() {
 			this.reloadTimelines()
+		},
+
+		// After any stack mutation (set cover, remove asset, unstack, create stack, or deleting a stack member):
+		// invalidates cached buckets across views so badges, covers, and standalone items update immediately.
+		notifyStacksChanged() {
+			this.albumBuckets = []
+			this.albumBucketAssets = {}
+			this.albumBucketsGeneration++
+			this.personBuckets = []
+			this.personBucketAssets = {}
+			this.personBucketsGeneration++
+			this.reloadTimelines()
+			this.stacksGeneration++
 		},
 
 		// Drops the loaded timelines, so that each loads afresh, the open one at once.

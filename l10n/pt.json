@@ -509,7 +509,18 @@
     "Stack of {count} items": "Pilha de {count} itens",
     "Stack items": "Itens da pilha",
     "Primary": "Principal",
-    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Não foi possível carregar os itens da pilha porque a chave de API não tem a permissão stack.read."
+    "Stack items could not be loaded because the API key lacks the stack.read permission.": "Não foi possível carregar os itens da pilha porque a chave de API não tem a permissão stack.read.",
+    "Stack actions": "Ações da pilha",
+    "Set as cover": "Definir como capa",
+    "Remove from stack": "Remover da pilha",
+    "Unstack": "Desempilhar",
+    "Are you sure you want to dissolve this stack? All photos and videos will remain in your library as individual items.": "Tem a certeza de que deseja dissolver esta pilha? Todas as fotos e vídeos permanecerão na sua biblioteca como itens individuais.",
+    "Cover photo updated": "Foto de capa atualizada",
+    "Error updating stack: {msg}": "Erro ao atualizar a pilha: {msg}",
+    "Removed from stack": "Removido da pilha",
+    "Error removing from stack: {msg}": "Erro ao remover da pilha: {msg}",
+    "Stack dissolved": "Pilha dissolvida",
+    "Error unstacking: {msg}": "Erro ao desempilhar: {msg}"
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

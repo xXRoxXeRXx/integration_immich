@@ -72,6 +72,54 @@
 						<NcLoadingIcon v-if="addingToAlbum" :size="20" />
 						<svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6h-8l-2-2H4c-1.11 0-2 .89-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2m-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3z" /></svg>
 					</button>
+					<div v-if="canManageStack" class="ic-lb-stack-menu-wrap" @click.stop>
+						<button
+							type="button"
+							class="ic-lb-btn"
+							:class="{ 'ic-lb-btn--active': showStackMenu, 'ic-lb-btn--loading': managingStack }"
+							:title="t('integration_immich', 'Stack actions')"
+							:aria-label="t('integration_immich', 'Stack actions')"
+							:aria-expanded="showStackMenu ? 'true' : 'false'"
+							aria-haspopup="menu"
+							:disabled="managingStack"
+							@click.stop="toggleStackMenu"
+						>
+							<NcLoadingIcon v-if="managingStack" :size="20" />
+							<svg v-else viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M12,16L19.36,10.27L21,9L12,2L3,9L4.63,10.27M12,18.54L4.62,12.81L3,14.07L12,21.07L21,14.07L19.37,12.8L12,18.54Z" />
+							</svg>
+						</button>
+						<div v-if="showStackMenu" class="ic-lb-stack-menu" role="menu">
+							<button
+								v-if="!isActiveStackPrimary"
+								type="button"
+								class="ic-lb-stack-menu__item"
+								role="menuitem"
+								:disabled="managingStack"
+								@click.stop="setActiveAsStackCover"
+							>
+								{{ t('integration_immich', 'Set as cover') }}
+							</button>
+							<button
+								type="button"
+								class="ic-lb-stack-menu__item"
+								role="menuitem"
+								:disabled="managingStack"
+								@click.stop="removeActiveFromStack"
+							>
+								{{ t('integration_immich', 'Remove from stack') }}
+							</button>
+							<button
+								type="button"
+								class="ic-lb-stack-menu__item ic-lb-stack-menu__item--danger"
+								role="menuitem"
+								:disabled="managingStack"
+								@click.stop="unstackCurrent"
+							>
+								{{ t('integration_immich', 'Unstack') }}
+							</button>
+						</div>
+					</div>
 					<button
 						v-if="isTrashed"
 						class="ic-lb-btn"
@@ -106,7 +154,7 @@
 						class="ic-lb-btn"
 						:class="{ 'ic-lb-btn--active': showInfo }"
 						:title="t('integration_immich', 'Info')"
-						@click.stop="showAlbumPanel = false; showInfo = !showInfo"
+						@click.stop="showStackMenu = false; showAlbumPanel = false; showInfo = !showInfo"
 					>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 9h-2V7h2m0 10h-2v-6h2m-1-9A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2z" /></svg>
 					</button>
@@ -131,7 +179,7 @@
 			<!-- Media -->
 			<div
 				class="ic-lb-stage"
-				@click.stop
+				@click.stop="showStackMenu = false"
 				@dblclick.stop="onDoubleTap"
 				@wheel.prevent="onWheel"
 				@touchstart.passive="onTouchStart"
@@ -325,6 +373,23 @@
 			</template>
 		</NcDialog>
 
+		<!-- Unstack confirmation dialog -->
+		<NcDialog v-if="showUnstackConfirm"
+			:name="t('integration_immich', 'Unstack')"
+			@closing="onUnstackDialogAction(false)">
+			<p style="padding: 8px 0">
+				{{ t('integration_immich', 'Are you sure you want to dissolve this stack? All photos and videos will remain in your library as individual items.') }}
+			</p>
+			<template #actions>
+				<NcButton variant="tertiary" @click="onUnstackDialogAction(false)">
+					{{ t('integration_immich', 'Cancel') }}
+				</NcButton>
+				<NcButton variant="primary" @click="onUnstackDialogAction(true)">
+					{{ t('integration_immich', 'Unstack') }}
+				</NcButton>
+			</template>
+		</NcDialog>
+
 		<!-- Share dialog -->
 		<SharedLinkDialog v-if="showShareDialog && activeAsset"
 			type="INDIVIDUAL"
@@ -338,7 +403,7 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useImmichStore } from '../store/immich.js'
 import { useRoute, useRouter } from 'vue-router'
-import { getThumbnailUrl, getPreviewUrl, getVideoUrl, getAssetInfo, getStack, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset } from '../services/api.js'
+import { getThumbnailUrl, getPreviewUrl, getVideoUrl, getAssetInfo, getStack, updateStack, removeStackAsset, deleteStack, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset } from '../services/api.js'
 import { getAssetStack, orderStackAssets } from '../services/stacks.js'
 import SharedLinkDialog from './SharedLinkDialog.vue'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
@@ -358,12 +423,15 @@ const deletingAsset = ref(false)
 const restoringAsset = ref(false)
 const showDeleteConfirm = ref(false)
 let pendingLbDeleteResolve = null
+const showUnstackConfirm = ref(false)
+let pendingUnstackResolve = null
 const showShareDialog = ref(false)
 
 function openShareDialog() {
 	if (!canOrganize.value || !activeAsset.value) return
 	showInfo.value = false
 	showAlbumPanel.value = false
+	showStackMenu.value = false
 	showShareDialog.value = true
 }
 const savingToNc = ref(false)
@@ -494,18 +562,23 @@ const currentIndex = computed(() => store.lightbox.currentIndex ?? 0)
 const currentAsset = computed(() => assets.value[currentIndex.value] ?? null)
 
 // --- Stack state ---
+const stackIdLoaded = ref(null)
 const stackMembers = ref([])
 const stackPrimaryId = ref(null)
 const activeStackAssetId = ref(null)
 const loadingStack = ref(false)
 const stackForbidden = ref(false)
+const showStackMenu = ref(false)
+const managingStack = ref(false)
 let stackLoadSeq = 0
 let stackAbortController = null
 let loadedForOuterKey = null
 
 const currentStackMeta = computed(() => getAssetStack(currentAsset.value))
+const currentStackId = computed(() => stackIdLoaded.value || currentStackMeta.value?.id || null)
 const hasStackStrip = computed(() => stackMembers.value.length > 1)
 const activeStackIndex = computed(() => stackMembers.value.findIndex(a => a.id === activeStackAssetId.value))
+const isActiveStackPrimary = computed(() => Boolean(stackPrimaryId.value && activeAsset.value?.id === stackPrimaryId.value))
 
 const activeAsset = computed(() => {
 	if (stackMembers.value.length > 0 && activeStackAssetId.value) {
@@ -530,11 +603,13 @@ function abortStackLoad() {
 function resetStackState() {
 	stackLoadSeq++
 	abortStackLoad()
+	stackIdLoaded.value = null
 	stackMembers.value = []
 	stackPrimaryId.value = null
 	activeStackAssetId.value = null
 	loadingStack.value = false
 	stackForbidden.value = false
+	showStackMenu.value = false
 }
 
 async function loadStack(stackId) {
@@ -553,10 +628,12 @@ async function loadStack(stackId) {
 		const primaryId = data.primaryAssetId || currentStackMeta.value?.primaryAssetId || currentAsset.value?.id || null
 		const ordered = orderStackAssets(data.assets, primaryId)
 		if (ordered.length > 1) {
+			stackIdLoaded.value = data.id || stackId
 			stackMembers.value = ordered
 			stackPrimaryId.value = primaryId || ordered[0].id
 			activeStackAssetId.value = ordered[0].id
 		} else {
+			stackIdLoaded.value = null
 			stackMembers.value = []
 			stackPrimaryId.value = null
 			activeStackAssetId.value = null
@@ -580,6 +657,7 @@ async function loadStack(stackId) {
 
 function selectStackAsset(assetId) {
 	if (!stackMembers.value.some(a => a.id === assetId)) return
+	showStackMenu.value = false
 	activeStackAssetId.value = assetId
 }
 
@@ -603,6 +681,123 @@ const isOwnedAsset = computed(() => {
 const isLocked = computed(() => isLockedAsset(activeAsset.value))
 const isTrashed = computed(() => activeAsset.value?.isTrashed === true)
 const canOrganize = computed(() => isOwnedAsset.value && !isLocked.value && !isTrashed.value)
+const canManageStack = computed(() => hasStackStrip.value && canOrganize.value && Boolean(currentStackId.value))
+
+function toggleStackMenu() {
+	if (!canManageStack.value || managingStack.value) return
+	showStackMenu.value = !showStackMenu.value
+}
+
+function onUnstackDialogAction(confirmed) {
+	showUnstackConfirm.value = false
+	pendingUnstackResolve?.(confirmed)
+	pendingUnstackResolve = null
+}
+
+async function setActiveAsStackCover() {
+	const stackId = currentStackId.value
+	const asset = activeAsset.value
+	if (!canManageStack.value || !stackId || !asset || isActiveStackPrimary.value || managingStack.value) return
+
+	showStackMenu.value = false
+	managingStack.value = true
+	try {
+		await updateStack(stackId, asset.id)
+		stackPrimaryId.value = asset.id
+		const ordered = orderStackAssets(stackMembers.value, asset.id)
+		stackMembers.value = ordered
+		const updatedOuter = {
+			...asset,
+			stack: { id: stackId, assetCount: ordered.length, primaryAssetId: asset.id },
+		}
+		loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
+		store.patchLightboxAsset(currentIndex.value, updatedOuter)
+		store.notifyStacksChanged()
+		showSuccess(t('integration_immich', 'Cover photo updated'))
+	} catch (e) {
+		showError(t('integration_immich', 'Error updating stack: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		managingStack.value = false
+	}
+}
+
+async function removeActiveFromStack() {
+	const stackId = currentStackId.value
+	const asset = activeAsset.value
+	if (!canManageStack.value || !stackId || !asset || managingStack.value) return
+
+	showStackMenu.value = false
+	managingStack.value = true
+	try {
+		await removeStackAsset(stackId, asset.id)
+		const removedIdx = stackMembers.value.findIndex(m => m.id === asset.id)
+		const remaining = stackMembers.value.filter(m => m.id !== asset.id)
+		const nextMember = remaining[Math.min(removedIdx, remaining.length - 1)] ?? null
+
+		if (remaining.length <= 1) {
+			stackIdLoaded.value = null
+			stackMembers.value = []
+			stackPrimaryId.value = null
+			activeStackAssetId.value = null
+			if (remaining[0]) {
+				const updatedOuter = { ...remaining[0], stack: null }
+				loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
+				store.patchLightboxAsset(currentIndex.value, updatedOuter)
+			}
+		} else {
+			const newPrimaryId = stackPrimaryId.value === asset.id ? remaining[0].id : stackPrimaryId.value
+			const ordered = orderStackAssets(remaining, newPrimaryId)
+			stackMembers.value = ordered
+			stackPrimaryId.value = newPrimaryId
+			activeStackAssetId.value = nextMember?.id ?? ordered[0].id
+			const newPrimary = ordered[0]
+			const updatedOuter = {
+				...newPrimary,
+				stack: { id: stackId, assetCount: ordered.length, primaryAssetId: newPrimary.id },
+			}
+			loadedForOuterKey = `${currentIndex.value}:${updatedOuter.id}`
+			store.patchLightboxAsset(currentIndex.value, updatedOuter)
+		}
+
+		store.notifyStacksChanged()
+		showSuccess(t('integration_immich', 'Removed from stack'))
+	} catch (e) {
+		showError(t('integration_immich', 'Error removing from stack: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		managingStack.value = false
+	}
+}
+
+async function unstackCurrent() {
+	const stackId = currentStackId.value
+	const asset = activeAsset.value
+	if (!canManageStack.value || !stackId || !asset || managingStack.value) return
+
+	showStackMenu.value = false
+	const confirmed = await new Promise((resolve) => {
+		pendingUnstackResolve = resolve
+		showUnstackConfirm.value = true
+	})
+	if (!confirmed) return
+
+	managingStack.value = true
+	try {
+		await deleteStack(stackId)
+		const standalone = { ...asset, stack: null }
+		loadedForOuterKey = `${currentIndex.value}:${standalone.id}`
+		store.patchLightboxAsset(currentIndex.value, standalone)
+		stackIdLoaded.value = null
+		stackMembers.value = []
+		stackPrimaryId.value = null
+		activeStackAssetId.value = null
+		store.notifyStacksChanged()
+		showSuccess(t('integration_immich', 'Stack dissolved'))
+	} catch (e) {
+		showError(t('integration_immich', 'Error unstacking: {msg}', { msg: e.response?.data?.error || e.message }))
+	} finally {
+		managingStack.value = false
+	}
+}
 const prevAsset = computed(() => currentIndex.value > 0 ? assets.value[currentIndex.value - 1] : null)
 const nextAsset = computed(() => currentIndex.value < assets.value.length - 1 ? assets.value[currentIndex.value + 1] : null)
 const previewSrc = computed(() => activeAsset.value ? getPreviewUrl(activeAsset.value.id, isLocked.value) : '')
@@ -862,6 +1057,7 @@ async function deleteCurrent() {
 				store.patchLightboxAsset(currentIndex.value, updatedOuter)
 			}
 
+			store.notifyStacksChanged()
 			showSuccess(t('integration_immich', 'File deleted'))
 			return
 		}
@@ -904,6 +1100,7 @@ async function refreshAssetAlbumIds() {
 
 async function openAlbumPanel() {
 	showInfo.value = false
+	showStackMenu.value = false
 	showAlbumPanel.value = true
 	creatingAlbum.value = false
 	newAlbumName.value = ''
@@ -995,6 +1192,7 @@ function findSimilar() {
 // Keyboard navigation via NC useHotKey (respects accessibility opt-out)
 useHotKey('Escape', () => {
 	if (!store.lightbox.visible) return
+	if (showStackMenu.value) { showStackMenu.value = false; return }
 	if (showShareDialog.value) { showShareDialog.value = false; return }
 	if (creatingAlbum.value) { creatingAlbum.value = false; return }
 	if (zoomLevel.value > 1) { resetZoom(); return }
@@ -1568,5 +1766,63 @@ onBeforeUnmount(() => {
 	height: 16px;
 	fill: #fff !important;
 	display: block;
+}
+
+/* ---- Stack action dropdown menu ---- */
+.ic-lb-stack-menu-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.ic-lb-stack-menu {
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	min-width: 190px;
+	padding: 6px;
+	background: rgba(20, 20, 24, 0.96);
+	backdrop-filter: blur(18px) saturate(160%);
+	-webkit-backdrop-filter: blur(18px) saturate(160%);
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 10px;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	z-index: 20;
+}
+
+.ic-lb-stack-menu__item {
+	all: unset;
+	box-sizing: border-box;
+	cursor: pointer;
+	width: 100%;
+	padding: 9px 12px;
+	border-radius: 6px;
+	font-size: 13px;
+	line-height: 1.35;
+	color: rgba(255, 255, 255, 0.9);
+	white-space: nowrap;
+	transition: background 0.15s, color 0.15s;
+}
+
+.ic-lb-stack-menu__item:hover {
+	background: rgba(255, 255, 255, 0.1);
+	color: #fff;
+}
+
+.ic-lb-stack-menu__item--danger {
+	color: #ff8a80;
+}
+
+.ic-lb-stack-menu__item--danger:hover {
+	background: rgba(255, 82, 82, 0.16);
+	color: #ffab91;
+}
+
+.ic-lb-stack-menu__item:disabled {
+	opacity: 0.4;
+	cursor: default;
 }
 </style>

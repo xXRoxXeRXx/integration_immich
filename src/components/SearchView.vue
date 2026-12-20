@@ -1189,6 +1189,9 @@ onMounted(() => {
 	if (!hasSearch.value) textField.value?.focus?.()
 })
 watch(() => JSON.stringify([props.query, props.people, props.filters]), load)
+watch(() => store.stacksGeneration, () => {
+	if (hasSearch.value) load()
+})
 
 // Route query for the current text field, people and filter fields.
 function currentRouteQuery() {

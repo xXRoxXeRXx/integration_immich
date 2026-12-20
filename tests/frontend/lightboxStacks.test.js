@@ -83,6 +83,9 @@ vi.mock('../../src/services/storage.js', () => ({
 
 // Mock API client boundary
 const mockGetStack = vi.fn()
+const mockUpdateStack = vi.fn()
+const mockRemoveStackAsset = vi.fn()
+const mockDeleteStack = vi.fn()
 const mockGetAssetInfo = vi.fn()
 const mockDownloadAssets = vi.fn()
 const mockSaveAssetsToNextcloud = vi.fn()
@@ -93,6 +96,9 @@ const mockDeleteAssets = vi.fn()
 
 vi.mock('../../src/services/api.js', () => ({
 	getStack: (...args) => mockGetStack(...args),
+	updateStack: (...args) => mockUpdateStack(...args),
+	removeStackAsset: (...args) => mockRemoveStackAsset(...args),
+	deleteStack: (...args) => mockDeleteStack(...args),
 	getAssetInfo: (...args) => mockGetAssetInfo(...args),
 	downloadAssets: (...args) => mockDownloadAssets(...args),
 	saveAssetsToNextcloud: (...args) => mockSaveAssetsToNextcloud(...args),
@@ -175,6 +181,9 @@ describe('LightboxView stack browsing and actions (#264)', () => {
 		mockShowError.mockReset()
 		mockPickerPick.mockReset()
 		mockGetStack.mockReset()
+		mockUpdateStack.mockReset()
+		mockRemoveStackAsset.mockReset()
+		mockDeleteStack.mockReset()
 		mockGetAssetInfo.mockReset()
 		mockDownloadAssets.mockReset()
 		mockSaveAssetsToNextcloud.mockReset()
@@ -450,7 +459,233 @@ describe('LightboxView stack browsing and actions (#264)', () => {
 		expect(wrapper.find('button[title="Add to favorites"]').exists()).toBe(false)
 		expect(wrapper.find('button[title="Add to album"]').exists()).toBe(false)
 		expect(wrapper.find('button[aria-label="Share"]').exists()).toBe(false)
+		expect(wrapper.find('button[title="Stack actions"]').exists()).toBe(false)
 		// Read-only actions stay available
 		expect(wrapper.find('button[title="Download"]').exists()).toBe(true)
+	})
+})
+
+describe('LightboxView stack management (#265)', () => {
+	const mountLightbox = () => mount(LightboxView, {
+		global: { stubs: { Teleport: true, Transition: false } },
+	})
+
+	beforeEach(() => {
+		setActivePinia(createPinia())
+		registeredHotKeys.length = 0
+		mockRoute.name = 'timeline'
+		mockRouterPush.mockReset()
+		mockShowSuccess.mockReset()
+		mockShowError.mockReset()
+		mockGetStack.mockReset()
+		mockUpdateStack.mockReset()
+		mockRemoveStackAsset.mockReset()
+		mockDeleteStack.mockReset()
+		mockGetAssetInfo.mockReset()
+		mockDeleteAssets.mockReset()
+		mockGetAssetInfo.mockResolvedValue({ data: {} })
+	})
+
+	it('hides stack actions menu for non-stacked, trashed, and locked assets', async () => {
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+
+		// Non-stacked
+		store.openLightbox([
+			{ id: 'solo', ownerId: 'u-me', isImage: true, stack: null },
+		], 0)
+		const wrapper = mountLightbox()
+		await flushPromises()
+		expect(wrapper.find('button[title="Stack actions"]').exists()).toBe(false)
+
+		// Trashed
+		mockGetStack.mockResolvedValue({
+			data: {
+				id: 'stack-t',
+				primaryAssetId: 't1',
+				assets: [
+					{ id: 't1', type: 'IMAGE', ownerId: 'u-me', isTrashed: true },
+					{ id: 't2', type: 'IMAGE', ownerId: 'u-me', isTrashed: true },
+				],
+			},
+		})
+		store.openLightbox([
+			{ id: 't1', ownerId: 'u-me', isImage: true, isTrashed: true, stack: ['stack-t', 2] },
+		], 0)
+		await flushPromises()
+		expect(wrapper.find('button[title="Stack actions"]').exists()).toBe(false)
+
+		// Locked Folder
+		mockGetStack.mockResolvedValue({
+			data: {
+				id: 'stack-l',
+				primaryAssetId: 'l1',
+				assets: [
+					{ id: 'l1', type: 'IMAGE', ownerId: 'u-me', visibility: 'locked' },
+					{ id: 'l2', type: 'IMAGE', ownerId: 'u-me', visibility: 'locked' },
+				],
+			},
+		})
+		store.openLightbox([
+			{ id: 'l1', ownerId: 'u-me', isImage: true, visibility: 'locked', stack: ['stack-l', 2] },
+		], 0)
+		await flushPromises()
+		expect(wrapper.find('button[title="Stack actions"]').exists()).toBe(false)
+	})
+
+	it('hides "Set as cover" on primary asset and promotes non-primary asset on click with view refresh', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+		mockUpdateStack.mockResolvedValue({ data: { id: 'stack-1', primaryAssetId: 'a2' } })
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Open stack menu while viewing primary asset a1 -> "Set as cover" is hidden
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		expect(wrapper.find('.ic-lb-stack-menu').exists()).toBe(true)
+		expect(wrapper.find('.ic-lb-stack-menu').text()).not.toContain('Set as cover')
+
+		// Switch to non-primary asset a2 and open stack menu
+		await wrapper.findAll('.ic-lb-stack-thumb')[1].trigger('click')
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		const setCoverBtn = wrapper.findAll('.ic-lb-stack-menu__item').find(b => b.text().includes('Set as cover'))
+		expect(setCoverBtn).toBeTruthy()
+
+		const prevStacksGen = store.stacksGeneration
+		const prevMovedGen = store.assetsMovedGeneration
+
+		await setCoverBtn.trigger('click')
+		await flushPromises()
+
+		expect(mockUpdateStack).toHaveBeenCalledWith('stack-1', 'a2')
+		// Strip reorders with a2 first and marked primary
+		const thumbs = wrapper.findAll('.ic-lb-stack-thumb')
+		expect(thumbs[0].find('img').attributes('src')).toBe('/thumb/a2')
+		expect(thumbs[0].classes()).toContain('ic-lb-stack-thumb--primary')
+		expect(store.stacksGeneration).toBe(prevStacksGen + 1)
+		expect(store.assetsMovedGeneration).toBe(prevMovedGen + 1)
+		expect(mockShowSuccess).toHaveBeenCalled()
+	})
+
+	it('removes active asset from stack, hides strip when <= 1 remains, and refreshes active view', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+		mockRemoveStackAsset.mockResolvedValue({ data: { success: true } })
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Select a2 and click "Remove from stack"
+		await wrapper.findAll('.ic-lb-stack-thumb')[1].trigger('click')
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		const removeBtn = wrapper.findAll('.ic-lb-stack-menu__item').find(b => b.text().includes('Remove from stack'))
+		expect(removeBtn).toBeTruthy()
+
+		const prevStacksGen = store.stacksGeneration
+		await removeBtn.trigger('click')
+		await flushPromises()
+
+		expect(mockRemoveStackAsset).toHaveBeenCalledWith('stack-1', 'a2')
+		expect(wrapper.findAll('.ic-lb-stack-thumb')).toHaveLength(2)
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a3')
+		expect(store.stacksGeneration).toBe(prevStacksGen + 1)
+		expect(mockShowSuccess).toHaveBeenCalled()
+
+		// Remove a3 -> only a1 remains -> strip auto-hides, a1 stays open
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		const removeBtn2 = wrapper.findAll('.ic-lb-stack-menu__item').find(b => b.text().includes('Remove from stack'))
+		await removeBtn2.trigger('click')
+		await flushPromises()
+
+		expect(mockRemoveStackAsset).toHaveBeenCalledWith('stack-1', 'a3')
+		expect(wrapper.find('.ic-lb-stack-strip').exists()).toBe(false)
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a1')
+		expect(store.lightbox.visible).toBe(true)
+	})
+
+	it('confirms before unstacking, dissolves stack while keeping active photo open, and refreshes active view', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+		mockDeleteStack.mockResolvedValue({ data: { success: true } })
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Switch to a2 so we verify active photo stays open after unstack
+		await wrapper.findAll('.ic-lb-stack-thumb')[1].trigger('click')
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		const unstackBtn = wrapper.findAll('.ic-lb-stack-menu__item').find(b => b.text().includes('Unstack'))
+		expect(unstackBtn).toBeTruthy()
+		await unstackBtn.trigger('click')
+		await flushPromises()
+
+		// Confirmation dialog appears; API not called yet
+		expect(mockDeleteStack).not.toHaveBeenCalled()
+		expect(wrapper.find('.nc-dialog-stub').exists()).toBe(true)
+
+		// Cancel keeps stack intact
+		await wrapper.findAll('.nc-dialog-actions button')[0].trigger('click')
+		await flushPromises()
+		expect(mockDeleteStack).not.toHaveBeenCalled()
+		expect(wrapper.findAll('.ic-lb-stack-thumb')).toHaveLength(3)
+
+		// Open again and confirm
+		await wrapper.find('button[title="Stack actions"]').trigger('click')
+		const unstackBtn2 = wrapper.findAll('.ic-lb-stack-menu__item').find(b => b.text().includes('Unstack'))
+		await unstackBtn2.trigger('click')
+		await flushPromises()
+
+		const prevStacksGen = store.stacksGeneration
+		await wrapper.findAll('.nc-dialog-actions button')[1].trigger('click')
+		await flushPromises()
+
+		expect(mockDeleteStack).toHaveBeenCalledWith('stack-1')
+		expect(wrapper.find('.ic-lb-stack-strip').exists()).toBe(false)
+		expect(wrapper.find('.ic-lb-img').attributes('src')).toBe('/preview/a2')
+		expect(store.lightbox.visible).toBe(true)
+		expect(store.stacksGeneration).toBe(prevStacksGen + 1)
+		expect(mockShowSuccess).toHaveBeenCalled()
+	})
+
+	it('triggers view refresh after deleting a stack member in the lightbox', async () => {
+		mockGetStack.mockResolvedValue(makeStackResponse('stack-1'))
+		mockDeleteAssets.mockResolvedValue({ data: {} })
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{ id: 'a1', ownerId: 'u-me', isImage: true, originalFileName: 'burst-1.jpg', stack: ['stack-1', 3] },
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		const prevStacksGen = store.stacksGeneration
+		const prevMovedGen = store.assetsMovedGeneration
+
+		await wrapper.findAll('.ic-lb-stack-thumb')[1].trigger('click')
+		await wrapper.find('button[title="Delete"]').trigger('click')
+		await flushPromises()
+		await wrapper.findAll('.nc-dialog-actions button')[1].trigger('click')
+		await flushPromises()
+
+		expect(store.stacksGeneration).toBe(prevStacksGen + 1)
+		expect(store.assetsMovedGeneration).toBe(prevMovedGen + 1)
 	})
 })

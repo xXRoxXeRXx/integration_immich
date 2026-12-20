@@ -46,7 +46,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
@@ -61,7 +61,7 @@ const store = useImmichStore()
 const loading = ref(true)
 const error = ref('')
 
-onMounted(async () => {
+async function loadMemories() {
 	try {
 		// The day in the person's own time zone, not the UTC day
 		await store.fetchMemories(formatDay(new Date()))
@@ -72,7 +72,10 @@ onMounted(async () => {
 	} finally {
 		loading.value = false
 	}
-})
+}
+
+onMounted(loadMemories)
+watch(() => store.stacksGeneration, loadMemories)
 </script>
 
 <style scoped>

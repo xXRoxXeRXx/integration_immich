@@ -74,6 +74,9 @@ return [
 
         // Stacks
         ['name' => 'stacks#show',            'url' => '/api/v1/stacks/{id}',                    'verb' => 'GET'],
+        ['name' => 'stacks#update',          'url' => '/api/v1/stacks/{id}',                    'verb' => 'PUT'],
+        ['name' => 'stacks#removeAsset',     'url' => '/api/v1/stacks/{id}/assets/{assetId}',   'verb' => 'DELETE'],
+        ['name' => 'stacks#destroy',         'url' => '/api/v1/stacks/{id}',                    'verb' => 'DELETE'],
 
         // People / Personen
         ['name' => 'people#index', 'url' => '/api/v1/people', 'verb' => 'GET'],
