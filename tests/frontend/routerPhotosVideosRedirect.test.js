@@ -9,6 +9,7 @@ import { describe, it, expect, vi } from 'vitest'
 vi.mock('../../src/components/TimelineView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/YearsView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/YearMonthsView.vue', () => ({ default: {} }))
+vi.mock('../../src/components/YearMonthView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/AlbumsView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/AlbumDetailView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/PeopleView.vue', () => ({ default: {} }))

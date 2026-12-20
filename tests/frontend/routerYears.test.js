@@ -17,6 +17,7 @@ vi.mock('../../src/services/storage.js', () => ({ appStorage: storageMocks }))
 vi.mock('../../src/components/TimelineView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/YearsView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/YearMonthsView.vue', () => ({ default: {} }))
+vi.mock('../../src/components/YearMonthView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/AlbumsView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/AlbumDetailView.vue', () => ({ default: {} }))
 vi.mock('../../src/components/PeopleView.vue', () => ({ default: {} }))
@@ -91,6 +92,46 @@ describe('Years routes and browse mode redirect', () => {
 
 		expect(router.currentRoute.value.name).toBe('years')
 		expect(router.currentRoute.value.path).toBe('/years')
+	})
+
+	it('resolves /years/:year/:month with valid 4-digit year and 2-digit month to years-month', async () => {
+		await router.push('/years/2024/05')
+		expect(router.currentRoute.value.name).toBe('years-month')
+		expect(router.currentRoute.value.path).toBe('/years/2024/05')
+		expect(router.currentRoute.value.params.year).toBe('2024')
+		expect(router.currentRoute.value.params.month).toBe('05')
+	})
+
+	it.each([
+		'/years/2024/00',
+		'/years/2024/13',
+		'/years/2024/5',
+		'/years/2024/abc',
+		'/years/abc/05',
+		'/years/0000/05',
+		'/years/20245/05',
+	])('redirects invalid year/month URL %s to the years overview', async (path) => {
+		await router.push(path)
+		expect(router.currentRoute.value.name).toBe('years')
+		expect(router.currentRoute.value.path).toBe('/years')
+	})
+
+	it('returns to the months overview on history back from a month page', async () => {
+		await router.push('/years/2024')
+		await router.push('/years/2024/05')
+		expect(router.currentRoute.value.name).toBe('years-month')
+
+		const navigated = new Promise(resolve => {
+			const removeAfterEach = router.afterEach(() => {
+				removeAfterEach()
+				resolve()
+			})
+		})
+		router.back()
+		await navigated
+
+		expect(router.currentRoute.value.name).toBe('years-months')
+		expect(router.currentRoute.value.path).toBe('/years/2024')
 	})
 
 	it('redirects / to the years overview when the stored browse mode is years', async () => {

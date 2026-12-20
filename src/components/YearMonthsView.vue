@@ -45,8 +45,9 @@
 
 		<div v-else class="year-months-view__content">
 			<div class="year-months-view__grid">
-				<div v-for="monthGroup in months"
+				<router-link v-for="monthGroup in months"
 					:key="monthGroup.timeBucket"
+					:to="{ name: 'years-month', params: { year: String(monthGroup.year), month: monthGroup.monthPadded } }"
 					class="year-months-view__tile">
 					<div class="year-months-view__tile-info">
 						<span class="year-months-view__tile-month">{{ monthGroup.label }}</span>
@@ -54,7 +55,7 @@
 							{{ n('integration_immich', '{count} photo', '{count} photos', monthGroup.count, { count: monthGroup.count }) }}
 						</span>
 					</div>
-				</div>
+				</router-link>
 			</div>
 		</div>
 	</div>
@@ -199,6 +200,19 @@ watch(() => store.assetsMovedGeneration, () => {
 	background: var(--color-background-dark);
 	padding: 12px;
 	box-sizing: border-box;
+	text-decoration: none;
+	color: inherit;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.year-months-view__tile:hover {
+	background: var(--color-background-hover);
+}
+
+.year-months-view__tile:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
 }
 
 .year-months-view__tile-info {

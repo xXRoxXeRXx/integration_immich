@@ -92,3 +92,56 @@ export function groupBucketsByYear(buckets) {
 	}
 	return years
 }
+
+/**
+ * Find the non-empty month bucket entry matching a UTC year and 1-based month.
+ *
+ * @param {Array<{ timeBucket: string, count: number }>} buckets
+ * @param {number} year
+ * @param {number} month 1-based month (1–12)
+ * @return {{ year: number, month: number, monthPadded: string, timeBucket: string, count: number } | null}
+ */
+export function findMonthBucket(buckets, year, month) {
+	const yearGroup = groupBucketsByYear(buckets).find(entry => entry.year === year)
+	if (!yearGroup) return null
+	return yearGroup.months.find(entry => entry.month === month) ?? null
+}
+
+/**
+ * Find the previous (older) and next (newer) non-empty month buckets relative
+ * to a given UTC year and 1-based month, skipping empty months and crossing
+ * year boundaries.
+ *
+ * @param {Array<{ timeBucket: string, count: number }>} buckets
+ * @param {number} year
+ * @param {number} month 1-based month (1–12)
+ * @return {{
+ *   previous: { year: number, month: number, monthPadded: string, timeBucket: string, count: number } | null,
+ *   next: { year: number, month: number, monthPadded: string, timeBucket: string, count: number } | null,
+ * }}
+ */
+export function findAdjacentMonthBuckets(buckets, year, month) {
+	const years = groupBucketsByYear(buckets)
+	if (years.length === 0 || !Number.isInteger(year) || !Number.isInteger(month)) {
+		return { previous: null, next: null }
+	}
+
+	// Flatten newest-first: index i - 1 is newer (next), index i + 1 is older (previous)
+	const targetKey = year * 12 + month
+	let previous = null
+	let next = null
+
+	for (const yearEntry of years) {
+		for (const entry of yearEntry.months) {
+			const entryKey = entry.year * 12 + entry.month
+			if (entryKey > targetKey) {
+				next = entry
+			} else if (entryKey < targetKey) {
+				previous = entry
+				return { previous, next }
+			}
+		}
+	}
+
+	return { previous, next }
+}
