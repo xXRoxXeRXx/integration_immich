@@ -174,12 +174,12 @@ class TagsControllerTest extends TestCase {
 		$this->assertSame('tag.create', $response->getData()['missingPermission']);
 	}
 
-	public function testUpdateValidatesUuidAndFieldsAndDelegates(): void {
+	public function testUpdateValidatesUuidAndColorAndDelegates(): void {
 		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
 		$updated = [
 			'id' => $id,
-			'name' => 'Kyoto',
-			'value' => 'Travel/Kyoto',
+			'name' => 'Japan',
+			'value' => 'Travel/Japan',
 			'color' => '#3b82f6',
 			'parentId' => 'a1b2c3d4-e5f6-7890-abcd-000000000001',
 		];
@@ -187,13 +187,12 @@ class TagsControllerTest extends TestCase {
 		$this->immichService->method('isConfigured')->willReturn(true);
 		$this->request->method('getParams')->willReturn([
 			'id' => $id,
-			'name' => '  Kyoto  ',
 			'color' => '#3B82F6',
 			'_route' => 'integration_immich.tags.update',
 		]);
 		$this->immichService->expects($this->once())
 			->method('updateTag')
-			->with($id, ['name' => 'Kyoto', 'color' => '#3b82f6'])
+			->with($id, ['color' => '#3b82f6'])
 			->willReturn($updated);
 
 		$response = $this->controller->update($id);
@@ -224,7 +223,7 @@ class TagsControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_OK, $this->controller->update($id)->getStatus());
 	}
 
-	public function testUpdateRejectsInvalidUuidUnknownFieldsInvalidNameAndInvalidColor(): void {
+	public function testUpdateRejectsInvalidUuidUnknownFieldsIncludingNameAndInvalidColor(): void {
 		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
 		$this->immichService->method('isConfigured')->willReturn(true);
 		$this->immichService->expects($this->never())->method('updateTag');
@@ -233,16 +232,15 @@ class TagsControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update('not-a-uuid')->getStatus());
 
 		$this->request->method('getParams')->willReturnOnConsecutiveCalls(
-			['name' => 'Kyoto', 'parentId' => 'a1b2c3d4-e5f6-7890-abcd-000000000001'], // unknown field
+			['color' => '#3b82f6', 'parentId' => 'a1b2c3d4-e5f6-7890-abcd-000000000001'], // unknown field
+			['name' => 'Kyoto', 'color' => '#3b82f6'], // name is not accepted by Immich TagUpdateDto
 			[], // empty payload
-			['name' => '   '], // empty name
-			['name' => 'Travel/Kyoto'], // slash not allowed in segment name
 			['color' => '#fff'], // 3-digit hex rejected
 			['color' => 'red'], // named color rejected
 			['color' => '#12345g'], // non-hex char rejected
 		);
 
-		for ($i = 0; $i < 7; $i++) {
+		for ($i = 0; $i < 6; $i++) {
 			$response = $this->controller->update($id);
 			$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus(), 'Case ' . $i);
 		}
@@ -251,7 +249,7 @@ class TagsControllerTest extends TestCase {
 	public function testUpdateReturns403WithTagUpdateMissingPermission(): void {
 		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
 		$this->immichService->method('isConfigured')->willReturn(true);
-		$this->request->method('getParams')->willReturn(['name' => 'Kyoto']);
+		$this->request->method('getParams')->willReturn(['color' => '#3b82f6']);
 		$this->immichService->method('updateTag')
 			->willThrowException(new ImmichHttpException(403, 'Forbidden'));
 

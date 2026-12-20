@@ -207,23 +207,31 @@ async function createInlineTag() {
 	}
 }
 
-function parseBulkResults(response, fallbackAssetIds) {
+function parseBulkResults(response, fallbackAssetIds, { treatNotFoundAsSuccess = false } = {}) {
 	const results = Array.isArray(response?.data) ? response.data : null
 	if (!results || results.length === 0) {
-		return { succeeded: fallbackAssetIds.length, failed: 0, succeededIds: [...fallbackAssetIds] }
+		return {
+			succeeded: fallbackAssetIds.length,
+			failed: 0,
+			changedIds: [...fallbackAssetIds],
+		}
 	}
 	let succeeded = 0
 	let failed = 0
-	const succeededIds = []
+	const changedIds = []
 	for (const item of results) {
 		if (item?.success !== false) {
 			succeeded += 1
-			if (typeof item?.id === 'string' && item.id) succeededIds.push(item.id)
+			if (typeof item?.id === 'string' && item.id) changedIds.push(item.id)
+		} else if (treatNotFoundAsSuccess && item?.error === 'not_found') {
+			// Immich returns { success: false, error: 'not_found' } for assets that did not
+			// directly carry this tag (mixed selection or descendant-only assets) — a no-op.
+			succeeded += 1
 		} else {
 			failed += 1
 		}
 	}
-	return { succeeded, failed, succeededIds }
+	return { succeeded, failed, changedIds }
 }
 
 async function apply() {
@@ -232,20 +240,19 @@ async function apply() {
 	const assetIds = [...props.assetIds]
 	const activeMode = mode.value
 	submitting.value = true
+	let totalSucceeded = 0
+	let totalFailed = 0
+	const allSucceededAssetIds = new Set()
 	try {
-		let totalSucceeded = 0
-		let totalFailed = 0
-		const allSucceededAssetIds = new Set()
-
 		if (activeMode === 'add') {
 			for (const tagChunk of chunkIds(tagIds, BULK_MUTATION_CHUNK_SIZE)) {
 				const tagObjects = tagChunk.map(id => tagsStore.byId[id]).filter(Boolean)
 				for (const assetChunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
 					const response = await tagAssets(tagChunk, assetChunk)
-					const { succeeded, failed, succeededIds } = parseBulkResults(response, assetChunk)
+					const { succeeded, failed, changedIds } = parseBulkResults(response, assetChunk)
 					totalSucceeded += succeeded
 					totalFailed += failed
-					const idsToPatch = succeededIds.length > 0 ? succeededIds : (failed === 0 ? assetChunk : [])
+					const idsToPatch = changedIds.length > 0 ? changedIds : (failed === 0 ? assetChunk : [])
 					if (idsToPatch.length > 0) {
 						idsToPatch.forEach(id => allSucceededAssetIds.add(id))
 						store.patchAssetsTags(idsToPatch, tagObjects, 'add')
@@ -265,22 +272,19 @@ async function apply() {
 			}
 		} else {
 			for (const tagId of tagIds) {
-				let tagFailed = 0
-				const tagRemovedIds = []
 				for (const assetChunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
 					const response = await untagAssets(tagId, assetChunk)
-					const { succeeded, failed, succeededIds } = parseBulkResults(response, assetChunk)
+					const { succeeded, failed, changedIds } = parseBulkResults(response, assetChunk, {
+						treatNotFoundAsSuccess: true,
+					})
 					totalSucceeded += succeeded
 					totalFailed += failed
-					tagFailed += failed
-					tagRemovedIds.push(...succeededIds)
-				}
-				const idsToRemove = tagRemovedIds.length > 0 ? tagRemovedIds : (tagFailed === 0 ? assetIds : [])
-				if (idsToRemove.length > 0) {
-					idsToRemove.forEach(id => allSucceededAssetIds.add(id))
-					store.patchAssetsTags(idsToRemove, [tagId], 'remove')
-					if (props.currentTagId && tagId === props.currentTagId) {
-						store.removeAssetsFromTagView(props.currentTagId, idsToRemove)
+					if (changedIds.length > 0) {
+						changedIds.forEach(id => allSucceededAssetIds.add(id))
+						store.patchAssetsTags(changedIds, [tagId], 'remove')
+						if (props.currentTagId && tagId === props.currentTagId) {
+							store.removeAssetsFromTagView(props.currentTagId, changedIds)
+						}
 					}
 				}
 			}
@@ -297,7 +301,13 @@ async function apply() {
 			}
 		}
 	} catch (e) {
-		showError(t('integration_immich', 'Error updating tags: {msg}', { msg: e.response?.data?.error || e.message }))
+		const msg = e.response?.data?.error || e.message
+		if (totalSucceeded > 0) {
+			showError(t('integration_immich', '{succeeded} updated before error: {msg}', { succeeded: totalSucceeded, msg }))
+			emit('applied', { mode: activeMode, tagIds, assetIds: [...allSucceededAssetIds] })
+		} else {
+			showError(t('integration_immich', 'Error updating tags: {msg}', { msg }))
+		}
 	} finally {
 		submitting.value = false
 	}

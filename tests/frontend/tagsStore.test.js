@@ -149,33 +149,31 @@ describe('useTagsStore', () => {
 		expect(store.byId['t-2025'].parentId).toBe('t-travel')
 	})
 
-	it('updates a tag name and color and refreshes the shared tag list', async () => {
+	it('updates a tag color and refreshes the shared tag list', async () => {
 		apiMocks.getTags
 			.mockResolvedValueOnce(sampleResponse)
 			.mockResolvedValueOnce({
 				data: {
 					tags: [
-						{ id: 't-travel', name: 'Trips', value: 'Trips', color: '#10b981', parentId: null },
-						{ id: 't-japan', name: 'Japan', value: 'Trips/Japan', color: '#ef4444', parentId: 't-travel' },
+						{ id: 't-travel', name: 'Travel', value: 'Travel', color: '#10b981', parentId: null },
+						{ id: 't-japan', name: 'Japan', value: 'Travel/Japan', color: '#ef4444', parentId: 't-travel' },
 						{ id: 't-family', name: 'Family', value: 'Family', color: null, parentId: null },
 					],
 					capabilities: sampleResponse.data.capabilities,
 				},
 			})
 		apiMocks.updateTag.mockResolvedValueOnce({
-			data: { id: 't-travel', name: 'Trips', value: 'Trips', color: '#10b981', parentId: null },
+			data: { id: 't-travel', name: 'Travel', value: 'Travel', color: '#10b981', parentId: null },
 		})
 
 		const store = useTagsStore()
 		await store.fetchTags()
 
-		await store.updateTag('t-travel', { name: 'Trips', color: '#10b981' })
+		await store.updateTag('t-travel', { color: '#10b981' })
 
-		expect(apiMocks.updateTag).toHaveBeenCalledWith('t-travel', { name: 'Trips', color: '#10b981' })
+		expect(apiMocks.updateTag).toHaveBeenCalledWith('t-travel', { color: '#10b981' })
 		expect(apiMocks.getTags).toHaveBeenCalledTimes(2)
-		expect(store.byId['t-travel'].name).toBe('Trips')
 		expect(store.byId['t-travel'].color).toBe('#10b981')
-		expect(store.byId['t-japan'].value).toBe('Trips/Japan')
 	})
 
 	it('deletes a tag and refreshes the shared tag list so descendants are removed too', async () => {
@@ -201,5 +199,38 @@ describe('useTagsStore', () => {
 		expect(store.byId['t-travel']).toBeUndefined()
 		expect(store.byId['t-japan']).toBeUndefined()
 		expect(store.tags.map(t => t.id)).toEqual(['t-family'])
+	})
+
+	it('fetchTags({ force: true }) starts a fresh request even when an older fetch is in flight and ignores stale responses', async () => {
+		let resolveSlowInitial
+		const slowInitial = new Promise((resolve) => {
+			resolveSlowInitial = resolve
+		})
+
+		const freshTag = { id: 't-ab', name: 'B', value: 'A/B', color: null, parentId: 't-a' }
+		const parentTag = { id: 't-a', name: 'A', value: 'A', color: null, parentId: null }
+
+		apiMocks.getTags
+			.mockReturnValueOnce(slowInitial)
+			.mockResolvedValueOnce({
+				data: {
+					tags: [...sampleResponse.data.tags, parentTag, freshTag],
+					capabilities: sampleResponse.data.capabilities,
+				},
+			})
+		apiMocks.upsertTags.mockResolvedValueOnce({ data: { tags: [parentTag, freshTag] } })
+
+		const store = useTagsStore()
+		const initialPromise = store.fetchTags()
+
+		// Create a tag while the initial GET /tags is still in flight
+		await store.createTag('A/B')
+		expect(apiMocks.getTags).toHaveBeenCalledTimes(2)
+		expect(store.byId['t-ab']?.value).toBe('A/B')
+
+		// When the older slow initial response finally arrives, it must not overwrite the newer list
+		resolveSlowInitial(sampleResponse)
+		await initialPromise
+		expect(store.byId['t-ab']?.value).toBe('A/B')
 	})
 })

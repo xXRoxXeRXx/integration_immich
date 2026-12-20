@@ -1798,20 +1798,6 @@ class ImmichService {
     }
 
     /**
-     * Normalize and validate a single tag segment name (no "/" allowed).
-     */
-    public static function normalizeTagSegmentName(string $raw): ?string {
-        $trimmed = trim($raw);
-        if ($trimmed === '' || mb_strlen($trimmed) > self::MAX_TAG_NAME_LENGTH) {
-            return null;
-        }
-        if (str_contains($trimmed, '/') || preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
-            return null;
-        }
-        return $trimmed;
-    }
-
-    /**
      * Validate a tag color: null/empty clears color; otherwise must be a 6-digit hex color (#rrggbb).
      *
      * @return array{valid: bool, value: ?string}
@@ -1923,10 +1909,10 @@ class ImmichService {
     }
 
     /**
-     * Update a tag's own segment name and/or color (PUT /tags/{id}).
-     * Fails closed on unknown fields, invalid UUID, invalid segment name, or invalid color.
+     * Update a tag's color (PUT /tags/{id}).
+     * Immich's TagUpdateDto only accepts `color` (hex string or null); renaming is not supported.
      *
-     * @param array<string, mixed> $data
+     * @param array<string, mixed> $data Allowed keys: color
      * @return array{id: string, name: string, value: string, color: ?string, parentId: ?string}
      * @throws \InvalidArgumentException on invalid input
      * @throws ImmichHttpException with status 403 when the API key lacks tag.update
@@ -1936,35 +1922,23 @@ class ImmichService {
             throw new \InvalidArgumentException('Invalid tag ID format');
         }
 
-        $allowedKeys = ['name', 'color'];
+        $allowedKeys = ['color'];
         foreach (array_keys($data) as $key) {
             if (!in_array($key, $allowedKeys, true)) {
                 throw new \InvalidArgumentException('Unknown tag update field');
             }
         }
 
-        $payload = [];
-        if (array_key_exists('name', $data)) {
-            if (!is_string($data['name'])) {
-                throw new \InvalidArgumentException('Tag name must be a string');
-            }
-            $name = self::normalizeTagSegmentName($data['name']);
-            if ($name === null) {
-                throw new \InvalidArgumentException('Invalid tag name');
-            }
-            $payload['name'] = $name;
-        }
-        if (array_key_exists('color', $data)) {
-            $colorResult = self::normalizeTagColor($data['color']);
-            if (!$colorResult['valid']) {
-                throw new \InvalidArgumentException('Invalid tag color');
-            }
-            $payload['color'] = $colorResult['value'];
+        if (!array_key_exists('color', $data)) {
+            throw new \InvalidArgumentException('Tag color must be provided');
         }
 
-        if ($payload === []) {
-            throw new \InvalidArgumentException('At least one of name or color must be provided');
+        $colorResult = self::normalizeTagColor($data['color']);
+        if (!$colorResult['valid']) {
+            throw new \InvalidArgumentException('Invalid tag color');
         }
+
+        $payload = ['color' => $colorResult['value']];
 
         $result = $this->request('PUT', '/tags/' . $id, [
             'body' => $payload,
@@ -1977,9 +1951,9 @@ class ImmichService {
         }
         return [
             'id' => $id,
-            'name' => (string)($payload['name'] ?? ''),
-            'value' => (string)($payload['name'] ?? ''),
-            'color' => $payload['color'] ?? null,
+            'name' => '',
+            'value' => '',
+            'color' => $payload['color'],
             'parentId' => null,
         ];
     }
@@ -2069,15 +2043,17 @@ class ImmichService {
     }
 
     /**
-     * Detect per-user tag write capabilities from Immich token validation.
-     * Account sign-ins, pre-v1.98 unscoped keys (no `permissions` key), and keys
-     * with the `all` wildcard grant all capabilities. Cached per user and server URL.
+     * Detect per-user tag write capabilities.
+     * Account sessions have full user permissions. API keys are inspected via
+     * GET /api-keys/me (`permissions` array); wildcard `all` grants everything,
+     * and missing/invalid responses fail closed. Cached per user, server URL, and credential.
      *
      * @return array{canCreate: bool, canUpdate: bool, canDelete: bool, canTagAssets: bool}
      */
     public function getTagCapabilities(): array {
         $cache = $this->cacheFactory->createLocal(Application::APP_ID);
-        $authFingerprint = $this->usesAccount() ? 'account' : hash('sha256', $this->getApiKey());
+        $isAccount = $this->usesAccount();
+        $authFingerprint = $isAccount ? 'account' : hash('sha256', $this->getApiKey());
         $cacheKey = 'tag_capabilities_' . $this->getUserId() . '_' . md5($this->getServerUrl()) . '_' . substr($authFingerprint, 0, 16);
         $cached = $cache->get($cacheKey);
         if (is_array($cached)
@@ -2091,8 +2067,19 @@ class ImmichService {
             ];
         }
 
+        if ($isAccount) {
+            $capabilities = [
+                'canCreate' => true,
+                'canUpdate' => true,
+                'canDelete' => true,
+                'canTagAssets' => true,
+            ];
+            $cache->set($cacheKey, $capabilities, self::TAG_CAPABILITIES_CACHE_TTL);
+            return $capabilities;
+        }
+
         try {
-            $tokenResponse = $this->request('POST', '/auth/validateToken');
+            $keyInfo = $this->request('GET', '/api-keys/me', ['throw_forbidden' => true]);
         } catch (\Exception $e) {
             $this->logger->warning('Immich tag capability detection failed: ' . $e->getMessage(), [
                 'app' => Application::APP_ID,
@@ -2105,8 +2092,17 @@ class ImmichService {
             ];
         }
 
-        $granted = $tokenResponse['permissions'] ?? null;
-        if ($granted === null || in_array('all', (array)$granted, true)) {
+        $granted = $keyInfo['permissions'] ?? null;
+        if (!is_array($granted)) {
+            return [
+                'canCreate' => false,
+                'canUpdate' => false,
+                'canDelete' => false,
+                'canTagAssets' => false,
+            ];
+        }
+
+        if (in_array('all', $granted, true)) {
             $capabilities = [
                 'canCreate' => true,
                 'canUpdate' => true,
@@ -2114,7 +2110,7 @@ class ImmichService {
                 'canTagAssets' => true,
             ];
         } else {
-            $grantedSet = array_flip((array)$granted);
+            $grantedSet = array_flip(array_filter($granted, 'is_string'));
             $capabilities = [
                 'canCreate' => isset($grantedSet['tag.create']),
                 'canUpdate' => isset($grantedSet['tag.update']),

@@ -20,6 +20,7 @@ const DEFAULT_CAPABILITIES = {
 }
 
 let inFlightFetch = null
+let fetchGeneration = 0
 
 function normalizeCapabilities(raw) {
 	if (!raw || typeof raw !== 'object') {
@@ -58,8 +59,9 @@ export const useTagsStore = defineStore('tags', {
 	actions: {
 		async fetchTags({ force = false } = {}) {
 			if (this.loaded && !force) return
-			if (inFlightFetch) return inFlightFetch
+			if (!force && inFlightFetch) return inFlightFetch
 
+			const myGen = ++fetchGeneration
 			this.loading = true
 			this.error = null
 			this.missingPermission = null
@@ -67,6 +69,7 @@ export const useTagsStore = defineStore('tags', {
 			const request = (async () => {
 				try {
 					const response = await getTags()
+					if (myGen !== fetchGeneration) return
 					const data = response?.data ?? {}
 					const rawTags = Array.isArray(data.tags) ? data.tags : []
 					this.tags = rawTags
@@ -81,6 +84,7 @@ export const useTagsStore = defineStore('tags', {
 					this.capabilities = normalizeCapabilities(data.capabilities)
 					this.loaded = true
 				} catch (e) {
+					if (myGen !== fetchGeneration) return
 					const responseData = e?.response?.data
 					this.missingPermission = typeof responseData?.missingPermission === 'string'
 						? responseData.missingPermission
@@ -89,8 +93,10 @@ export const useTagsStore = defineStore('tags', {
 						? responseData.error
 						: (e?.message || t('integration_immich', 'Failed to load tags'))
 				} finally {
-					this.loading = false
-					inFlightFetch = null
+					if (myGen === fetchGeneration) {
+						this.loading = false
+						inFlightFetch = null
+					}
 				}
 			})()
 
@@ -113,10 +119,10 @@ export const useTagsStore = defineStore('tags', {
 			return Array.isArray(response?.data?.tags) ? response.data.tags : []
 		},
 
-		async updateTag(id, { name, color } = {}) {
-			const payload = {}
-			if (name !== undefined) payload.name = String(name).trim()
-			if (color !== undefined) payload.color = color ? String(color).trim() : null
+		async updateTag(id, { color } = {}) {
+			const payload = {
+				color: color ? String(color).trim() : null,
+			}
 			const response = await apiUpdateTag(id, payload)
 			this.invalidate()
 			await this.fetchTags({ force: true })

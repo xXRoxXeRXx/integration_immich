@@ -311,15 +311,15 @@ describe('BatchTagDialog', () => {
 			assetIds: [ASSET_1],
 		})
 
-		// Now test total failure in Remove mode: nothing patched, not removed from tagAssets, dialog stays open
+		// Now test total failure in Remove mode (real error, not 'not_found'): nothing patched, dialog stays open
 		wrapper.unmount()
 		vi.clearAllMocks()
 		store.currentTagId = TAG_FOOD.id
 		store.tagAssets = [{ id: ASSET_1, tags: [TAG_FOOD] }, { id: ASSET_2, tags: [TAG_FOOD] }]
 		apiMocks.untagAssets.mockResolvedValueOnce({
 			data: [
-				{ id: ASSET_1, success: false, error: 'not_found' },
-				{ id: ASSET_2, success: false, error: 'not_found' },
+				{ id: ASSET_1, success: false, error: 'no_permission' },
+				{ id: ASSET_2, success: false, error: 'no_permission' },
 			],
 		})
 
@@ -340,5 +340,66 @@ describe('BatchTagDialog', () => {
 		expect(dialogMocks.showError).toHaveBeenCalledWith('Error updating tags')
 		expect(wrapper.emitted('applied')).toBeFalsy()
 		expect(wrapper.emitted('close')).toBeFalsy()
+	})
+
+	it('treats not_found as a no-op success when removing tags from a mixed selection', async () => {
+		const store = useImmichStore()
+		store.currentTagId = TAG_TRAVEL.id
+		store.tagAssets = [
+			{ id: ASSET_1, tags: [TAG_TRAVEL] },
+			{ id: ASSET_2, tags: [TAG_JAPAN] },
+		]
+		apiMocks.untagAssets.mockResolvedValueOnce({
+			data: [
+				{ id: ASSET_1, success: true },
+				{ id: ASSET_2, success: false, error: 'not_found' },
+			],
+		})
+
+		wrapper = mount(BatchTagDialog, {
+			props: { assetIds: [ASSET_1, ASSET_2], currentTagId: TAG_TRAVEL.id },
+		})
+		await flushPromises()
+
+		await wrapper.find('button[data-mode="remove"]').trigger('click')
+		await flushPromises()
+		await wrapper.find(`[data-tag-id="${TAG_TRAVEL.id}"] input[type="checkbox"]`).setValue(true)
+		await wrapper.find('.nc-dialog__actions button[data-variant="error"]').trigger('click')
+		await flushPromises()
+
+		// ASSET_1 removed; ASSET_2 (descendant-only, not_found) stays in parent grid, and zero failures reported
+		expect(store.tagAssets.map(a => a.id)).toEqual([ASSET_2])
+		expect(dialogMocks.showError).not.toHaveBeenCalled()
+		expect(dialogMocks.showSuccess).toHaveBeenCalledWith('Tags removed from 2 photo(s)')
+		expect(wrapper.emitted('close')).toBeTruthy()
+	})
+
+	it('patches store after each successful tag/chunk in Remove mode when a later request throws', async () => {
+		const store = useImmichStore()
+		store.currentTagId = TAG_TRAVEL.id
+		store.tagAssets = [{ id: ASSET_1, tags: [TAG_TRAVEL, TAG_FOOD] }]
+		apiMocks.untagAssets
+			.mockResolvedValueOnce({ data: [{ id: ASSET_1, success: true }] })
+			.mockRejectedValueOnce(new Error('Network timeout'))
+
+		wrapper = mount(BatchTagDialog, {
+			props: { assetIds: [ASSET_1], currentTagId: TAG_TRAVEL.id },
+		})
+		await flushPromises()
+
+		await wrapper.find('button[data-mode="remove"]').trigger('click')
+		await flushPromises()
+		await wrapper.find(`[data-tag-id="${TAG_TRAVEL.id}"] input[type="checkbox"]`).setValue(true)
+		await wrapper.find(`[data-tag-id="${TAG_FOOD.id}"] input[type="checkbox"]`).setValue(true)
+		await wrapper.find('.nc-dialog__actions button[data-variant="error"]').trigger('click')
+		await flushPromises()
+
+		// First tag (TAG_TRAVEL) was already patched into the store before the second tag failed
+		expect(store.tagAssets).toEqual([])
+		expect(dialogMocks.showError).toHaveBeenCalledWith('1 updated before error: Network timeout')
+		expect(wrapper.emitted('applied')?.[0]?.[0]).toMatchObject({
+			mode: 'remove',
+			assetIds: [ASSET_1],
+		})
 	})
 })

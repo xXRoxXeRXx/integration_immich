@@ -180,47 +180,28 @@ class TagsController extends Controller {
             }
 
             $params = $this->request->getParams();
-            if ($error = $this->rejectUnknownFields($params, ['name', 'color', 'id', '_route'])) {
+            if ($error = $this->rejectUnknownFields($params, ['color', 'id', '_route'])) {
                 return $error;
             }
 
-            $payload = [];
-            if (array_key_exists('name', $params)) {
-                if (!is_string($params['name'])) {
-                    return new JSONResponse(
-                        ['error' => 'Tag name must be a string'],
-                        Http::STATUS_BAD_REQUEST
-                    );
-                }
-                $name = ImmichService::normalizeTagSegmentName($params['name']);
-                if ($name === null) {
-                    return new JSONResponse(
-                        ['error' => 'Invalid tag name'],
-                        Http::STATUS_BAD_REQUEST
-                    );
-                }
-                $payload['name'] = $name;
-            }
-
-            if (array_key_exists('color', $params)) {
-                $colorResult = ImmichService::normalizeTagColor($params['color']);
-                if (!$colorResult['valid']) {
-                    return new JSONResponse(
-                        ['error' => 'Invalid tag color'],
-                        Http::STATUS_BAD_REQUEST
-                    );
-                }
-                $payload['color'] = $colorResult['value'];
-            }
-
-            if ($payload === []) {
+            if (!array_key_exists('color', $params)) {
                 return new JSONResponse(
-                    ['error' => 'At least one of name or color must be provided'],
+                    ['error' => 'Tag color must be provided'],
                     Http::STATUS_BAD_REQUEST
                 );
             }
 
-            return new JSONResponse($this->immichService->updateTag($id, $payload));
+            $colorResult = ImmichService::normalizeTagColor($params['color']);
+            if (!$colorResult['valid']) {
+                return new JSONResponse(
+                    ['error' => 'Invalid tag color'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+
+            return new JSONResponse($this->immichService->updateTag($id, [
+                'color' => $colorResult['value'],
+            ]));
         });
     }
 

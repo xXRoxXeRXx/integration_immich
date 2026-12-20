@@ -30,18 +30,14 @@
 			</template>
 		</NcDialog>
 
-		<!-- Edit Tag Dialog -->
+		<!-- Edit Tag Color Dialog (Immich PUT /tags/{id} TagUpdateDto only accepts color) -->
 		<NcDialog v-else-if="props.mode === 'edit' && props.targetTag"
-			:name="t('integration_immich', 'Edit tag')"
+			:name="t('integration_immich', 'Edit tag color')"
 			@closing="close">
 			<form class="tag-dialog__form" @submit.prevent="submitEdit">
-				<NcTextField
-					v-model="editName"
-					:label="t('integration_immich', 'Tag name')"
-					:placeholder="t('integration_immich', 'Tag name')"
-					:helper-text="editNameError || ''"
-					:error="Boolean(editNameError)"
-					:disabled="submitting" />
+				<p class="tag-dialog__target-name">
+					{{ props.targetTag.value || props.targetTag.name }}
+				</p>
 
 				<div class="tag-dialog__color-section">
 					<span class="tag-dialog__color-label">{{ t('integration_immich', 'Color') }}</span>
@@ -157,7 +153,6 @@ const emit = defineEmits(['close', 'created', 'updated', 'deleted'])
 const tagsStore = useTagsStore()
 
 const createPath = ref('')
-const editName = ref('')
 const editColorInput = ref('')
 const submitting = ref(false)
 const submitError = ref('')
@@ -171,7 +166,6 @@ watch(
 			const prefix = target?.value || target?.name || ''
 			createPath.value = prefix ? `${prefix}/` : ''
 		} else if (mode === 'edit' && target) {
-			editName.value = target.name || ''
 			editColorInput.value = target.color ? target.color.toLowerCase() : ''
 		}
 	},
@@ -194,17 +188,6 @@ const isCreateValid = computed(() => {
 	return !createValidationError.value
 })
 
-const editNameError = computed(() => {
-	const trimmed = editName.value.trim()
-	if (!trimmed) {
-		return t('integration_immich', 'Tag name cannot be empty.')
-	}
-	if (trimmed.includes('/')) {
-		return t('integration_immich', 'Tag name cannot contain “/”.')
-	}
-	return ''
-})
-
 const editColorError = computed(() => {
 	const trimmed = editColorInput.value.trim()
 	if (!trimmed) return ''
@@ -220,7 +203,7 @@ const normalizedEditColor = computed(() => {
 	return HEX_COLOR_RE.test(trimmed) ? trimmed.toLowerCase() : null
 })
 
-const isEditValid = computed(() => !editNameError.value && !editColorError.value)
+const isEditValid = computed(() => !editColorError.value)
 
 const descendantCount = computed(() => {
 	if (!props.targetTag?.id) return 0
@@ -273,7 +256,6 @@ async function submitEdit() {
 	submitError.value = ''
 	try {
 		const updated = await tagsStore.updateTag(props.targetTag.id, {
-			name: editName.value.trim(),
 			color: normalizedEditColor.value,
 		})
 		showSuccess(t('integration_immich', 'Tag updated'))
@@ -316,6 +298,13 @@ async function submitDelete() {
 	gap: 14px;
 	padding: 8px 0;
 	min-width: 320px;
+}
+
+.tag-dialog__target-name {
+	margin: 0;
+	font-weight: 600;
+	color: var(--color-main-text);
+	word-break: break-word;
 }
 
 .tag-dialog__color-section {

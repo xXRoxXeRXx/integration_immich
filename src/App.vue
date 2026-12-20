@@ -873,33 +873,35 @@ async function removeFromCurrentTag() {
 	const tagId = String(route.params.id || '')
 	if (!tagId) return
 	removingFromCurrentTag.value = true
+	let succeeded = 0
+	let failed = 0
 	try {
 		const assetIds = [...store.selectedAssetIds]
-		let succeeded = 0
-		let failed = 0
-		const removedIds = []
 		for (const chunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
 			const response = await untagAssets(tagId, chunk)
 			const results = Array.isArray(response?.data) ? response.data : null
+			const chunkRemovedIds = []
 			if (results && results.length > 0) {
 				for (const item of results) {
 					if (item?.success !== false) {
 						succeeded += 1
-						if (typeof item?.id === 'string' && item.id) removedIds.push(item.id)
+						if (typeof item?.id === 'string' && item.id) chunkRemovedIds.push(item.id)
+					} else if (item?.error === 'not_found') {
+						// Assets in a parent tag view that only carry a descendant tag return not_found;
+						// treat as a no-op rather than an error, and keep them in the grid since the child tag remains.
+						succeeded += 1
 					} else {
 						failed += 1
 					}
 				}
 			} else {
 				succeeded += chunk.length
-				removedIds.push(...chunk)
+				chunkRemovedIds.push(...chunk)
 			}
-		}
-
-		const idsToRemove = removedIds.length > 0 ? removedIds : (failed === 0 ? assetIds : [])
-		if (idsToRemove.length > 0) {
-			store.removeAssetsFromTagView(tagId, idsToRemove)
-			store.patchAssetsTags(idsToRemove, [tagId], 'remove')
+			if (chunkRemovedIds.length > 0) {
+				store.removeAssetsFromTagView(tagId, chunkRemovedIds)
+				store.patchAssetsTags(chunkRemovedIds, [tagId], 'remove')
+			}
 		}
 
 		if (failed === 0) {
@@ -911,7 +913,13 @@ async function removeFromCurrentTag() {
 		}
 		store.clearSelection()
 	} catch (e) {
-		showError(t('integration_immich', 'Error removing from tag: {msg}', { msg: e.response?.data?.error || e.message }))
+		const msg = e.response?.data?.error || e.message
+		if (succeeded > 0) {
+			showError(t('integration_immich', '{succeeded} removed before error: {msg}', { succeeded, msg }))
+			store.clearSelection()
+		} else {
+			showError(t('integration_immich', 'Error removing from tag: {msg}', { msg }))
+		}
 	} finally {
 		removingFromCurrentTag.value = false
 	}

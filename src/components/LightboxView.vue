@@ -413,12 +413,18 @@
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" /></svg>
 					</button>
 					<p class="ic-lb-album-panel__title">{{ t('integration_immich', 'Tags') }}</p>
-					<div v-if="tagsStore.loading && !tagsStore.loaded" class="ic-lb-album-panel__loading">
+					<div v-if="(tagsStore.loading && !tagsStore.loaded) || (!activeAssetTagsHydrated && fetchingAssetTags)" class="ic-lb-album-panel__loading">
 						<NcLoadingIcon :size="24" />
 					</div>
 					<div v-else-if="tagsStore.error" class="ic-lb-tag-panel__error">
 						<p class="ic-lb-info__empty">{{ tagsStore.error }}</p>
 						<NcButton variant="secondary" @click="tagsStore.fetchTags({ force: true })">
+							{{ t('integration_immich', 'Try again') }}
+						</NcButton>
+					</div>
+					<div v-else-if="!activeAssetTagsHydrated" class="ic-lb-tag-panel__error">
+						<p class="ic-lb-info__empty">{{ t('integration_immich', 'Could not load photo tags') }}</p>
+						<NcButton variant="secondary" @click="ensureExifInfo">
 							{{ t('integration_immich', 'Try again') }}
 						</NcButton>
 					</div>
@@ -491,7 +497,7 @@
 									:class="{ 'ic-lb-tag-panel__row-btn--assigned': activeAssetTagIds.has(row.node.id) }"
 									:title="row.node.value || row.node.name"
 									:aria-pressed="activeAssetTagIds.has(row.node.id) ? 'true' : 'false'"
-									:disabled="mutatingTagIds.has(row.node.id)"
+									:disabled="!activeAssetTagsHydrated || mutatingTagIds.has(row.node.id)"
 									@click.stop="toggleTagForActiveAsset(row.node)"
 								>
 									<span
@@ -1062,6 +1068,9 @@ const assetTags = computed(() => {
 })
 
 const mutatingTagIds = ref(new Set())
+const fetchingAssetTags = ref(false)
+const activeAssetTagsHydrated = computed(() => Array.isArray(activeAsset.value?.tags))
+const assetTagMutationSeq = new Map()
 
 function setTagMutating(tagId, busy) {
 	const next = new Set(mutatingTagIds.value)
@@ -1071,6 +1080,7 @@ function setTagMutating(tagId, busy) {
 }
 
 function patchActiveAssetTags(assetId, nextTags, { mode = null, tag = null } = {}) {
+	assetTagMutationSeq.set(assetId, (assetTagMutationSeq.get(assetId) || 0) + 1)
 	const memberIdx = stackMembers.value.findIndex(m => m.id === assetId)
 	if (memberIdx !== -1) {
 		stackMembers.value = stackMembers.value.map((m, idx) => idx === memberIdx ? { ...m, tags: nextTags } : m)
@@ -1119,7 +1129,7 @@ function cancelCreateTag() {
 async function createAndAssignTag() {
 	const asset = activeAsset.value
 	const normalized = normalizeTagPath(newTagPath.value)
-	if (!canCreateTags.value || !asset || !normalized || creatingNewTag.value) return
+	if (!canCreateTags.value || !asset || !activeAssetTagsHydrated.value || !normalized || creatingNewTag.value) return
 	creatingNewTag.value = true
 	try {
 		const created = await tagsStore.createTag(normalized)
@@ -1162,11 +1172,14 @@ function toggleTagPanel() {
 	if (!tagsStore.loaded && !tagsStore.loading) {
 		tagsStore.fetchTags()
 	}
+	if (!activeAssetTagsHydrated.value && !fetchingAssetTags.value) {
+		ensureExifInfo()
+	}
 }
 
 async function toggleTagForActiveAsset(node) {
 	const asset = activeAsset.value
-	if (!canTagActiveAsset.value || !asset || !node?.id || mutatingTagIds.value.has(node.id)) return
+	if (!canTagActiveAsset.value || !asset || !activeAssetTagsHydrated.value || !node?.id || mutatingTagIds.value.has(node.id)) return
 	if (activeAssetTagIds.value.has(node.id)) {
 		await removeTagFromActiveAsset(node)
 		return
@@ -1205,22 +1218,28 @@ async function ensureExifInfo() {
 	if (!needsExif && !needsTags) return
 	const seq = ++exifFetchSeq
 	const targetIndex = currentIndex.value
+	const startTagMutSeq = assetTagMutationSeq.get(asset.id) || 0
 	if (needsExif) {
 		fetchingInfo.value = true
+	}
+	if (needsTags) {
+		fetchingAssetTags.value = true
 	}
 	try {
 		const response = await getAssetInfo(asset.id, isLockedAsset(asset))
 		if (seq !== exifFetchSeq || activeAsset.value?.id !== asset.id) return
 		const full = response?.data
 		if (full && typeof full === 'object') {
-			const mergedTags = Array.isArray(full.tags)
-				? full.tags
-				: (Array.isArray(asset.tags) ? asset.tags : [])
+			const tagsMutatedDuringFetch = (assetTagMutationSeq.get(asset.id) || 0) !== startTagMutSeq
+			const latestAsset = activeAsset.value
+			const mergedTags = tagsMutatedDuringFetch
+				? (Array.isArray(latestAsset?.tags) ? latestAsset.tags : [])
+				: (Array.isArray(full.tags) ? full.tags : (Array.isArray(latestAsset?.tags) ? latestAsset.tags : []))
 			const merged = {
-				...asset,
+				...latestAsset,
 				...full,
 				tags: mergedTags,
-				isImage: asset.isImage !== undefined ? asset.isImage : full.type !== 'VIDEO',
+				isImage: latestAsset?.isImage !== undefined ? latestAsset.isImage : full.type !== 'VIDEO',
 			}
 			const memberIdx = stackMembers.value.findIndex(m => m.id === asset.id)
 			if (memberIdx !== -1) {
@@ -1237,6 +1256,7 @@ async function ensureExifInfo() {
 	} finally {
 		if (seq === exifFetchSeq) {
 			fetchingInfo.value = false
+			fetchingAssetTags.value = false
 		}
 	}
 }

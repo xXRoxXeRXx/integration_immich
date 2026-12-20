@@ -273,9 +273,9 @@ describe('TagsView', () => {
 		expect(wrapper.find('.nc-dialog[data-name="Create sub-tag"]').exists()).toBe(true)
 		expect(wrapper.find('input[aria-label="Tag name or path"]').element.value).toBe('Travel/')
 
-		// Click Edit -> opens Edit tag dialog for Travel
+		// Click Edit -> opens Edit tag color dialog for Travel
 		await travelRow.findAll('.nc-action-button')[1].trigger('click')
-		expect(wrapper.find('.nc-dialog[data-name="Edit tag"]').exists()).toBe(true)
-		expect(wrapper.find('input[aria-label="Tag name"]').element.value).toBe('Travel')
+		expect(wrapper.find('.nc-dialog[data-name="Edit tag color"]').exists()).toBe(true)
+		expect(wrapper.find('.tag-dialog__target-name').text()).toBe('Travel')
 	})
 })

@@ -558,7 +558,11 @@ OC.L10N.register(
     "Error removing from tag: {msg}": "Fehler beim Entfernen aus dem Schlagwort: {msg}",
     "Failed to load tags": "Schlagwörter konnten nicht geladen werden",
     "{succeeded} updated, {failed} failed": "{succeeded} aktualisiert, {failed} fehlgeschlagen",
-    "Error updating tags": "Fehler beim Aktualisieren der Schlagwörter"
+    "Error updating tags": "Fehler beim Aktualisieren der Schlagwörter",
+    "Edit tag color": "Schlagwort-Farbe bearbeiten",
+    "{succeeded} updated before error: {msg}": "{succeeded} aktualisiert vor Fehler: {msg}",
+    "{succeeded} removed before error: {msg}": "{succeeded} entfernt vor Fehler: {msg}",
+    "Could not load photo tags": "Schlagwörter des Fotos konnten nicht geladen werden"
   },
   "nplurals=2; plural=(n != 1);"
 );

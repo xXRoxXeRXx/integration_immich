@@ -2651,14 +2651,13 @@ class ImmichServiceTest extends TestCase {
 		}
 	}
 
-	public function testGetTagCapabilitiesGrantsAllForUnscopedTokenAndAllWildcard(): void {
+	public function testGetTagCapabilitiesGrantsAllForAccountSessionAndAllWildcardApiKey(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
-		$client->method('post')->willReturnOnConsecutiveCalls(
-			$this->okResponse(json_encode(['authStatus' => true])),
-			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['all']])),
-		);
+		$client->expects($this->once())
+			->method('get')
+			->with('https://photos.example.com/api/api-keys/me', $this->anything())
+			->willReturn($this->okResponse(json_encode(['id' => 'key-1', 'permissions' => ['all']])));
 
-		$service = $this->serviceWithClient($client);
 		$expectedAll = [
 			'canCreate' => true,
 			'canUpdate' => true,
@@ -2666,16 +2665,29 @@ class ImmichServiceTest extends TestCase {
 			'canTagAssets' => true,
 		];
 
-		$this->assertSame($expectedAll, $service->getTagCapabilities());
-		$this->assertSame($expectedAll, $service->getTagCapabilities());
+		// Account session grants all without calling /api-keys/me
+		$accountService = $this->serviceWithClient($client, ['account_token' => 'session-token-1']);
+		$this->assertSame($expectedAll, $accountService->getTagCapabilities());
+
+		// API key with 'all' wildcard grants all via GET /api-keys/me
+		$apiKeyService = $this->serviceWithClient($client);
+		$this->assertSame($expectedAll, $apiKeyService->getTagCapabilities());
 	}
 
-	public function testGetTagCapabilitiesReflectsGranularApiKeyPermissions(): void {
+	public function testGetTagCapabilitiesReflectsGranularApiKeyPermissionsAndFailsClosed(): void {
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
-		$client->method('post')->willReturnOnConsecutiveCalls(
-			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['tag.read']])),
-			$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['tag.read', 'tag.create', 'tag.asset']])),
-		);
+		$forbidden = $this->createMock(\OCP\Http\Client\IResponse::class);
+		$forbidden->method('getStatusCode')->willReturn(403);
+		$forbidden->method('getBody')->willReturn('{"message":"Forbidden"}');
+
+		$client->method('get')
+			->with('https://photos.example.com/api/api-keys/me', $this->anything())
+			->willReturnOnConsecutiveCalls(
+				$this->okResponse(json_encode(['id' => 'key-1', 'permissions' => ['tag.read']])),
+				$this->okResponse(json_encode(['id' => 'key-1', 'permissions' => ['tag.read', 'tag.create', 'tag.asset']])),
+				$this->okResponse(json_encode(['id' => 'key-1'])),
+				$forbidden,
+			);
 
 		$service = $this->serviceWithClient($client);
 
@@ -2692,6 +2704,22 @@ class ImmichServiceTest extends TestCase {
 			'canDelete' => false,
 			'canTagAssets' => true,
 		], $service->getTagCapabilities());
+
+		// Missing permissions array fails closed
+		$this->assertSame([
+			'canCreate' => false,
+			'canUpdate' => false,
+			'canDelete' => false,
+			'canTagAssets' => false,
+		], $service->getTagCapabilities());
+
+		// 403 from /api-keys/me fails closed
+		$this->assertSame([
+			'canCreate' => false,
+			'canUpdate' => false,
+			'canDelete' => false,
+			'canTagAssets' => false,
+		], $service->getTagCapabilities());
 	}
 
 	public function testGetTagCapabilitiesCachesPerUserAndServerUrl(): void {
@@ -2707,10 +2735,10 @@ class ImmichServiceTest extends TestCase {
 
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->expects($this->exactly(2))
-			->method('post')
+			->method('get')
 			->willReturnOnConsecutiveCalls(
-				$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['tag.read', 'tag.create']])),
-				$this->okResponse(json_encode(['authStatus' => true, 'permissions' => ['all']])),
+				$this->okResponse(json_encode(['id' => 'key-a', 'permissions' => ['tag.read', 'tag.create']])),
+				$this->okResponse(json_encode(['id' => 'key-b', 'permissions' => ['all']])),
 			);
 
 		$serviceA = $this->serviceWithClient($client, ['server_url' => 'https://photos-a.example.com'], $cache);
@@ -2777,7 +2805,7 @@ class ImmichServiceTest extends TestCase {
 		$service->upsertTags(['Travel//Japan']);
 	}
 
-	public function testUpdateTagCallsPutTagIdWithWhitelistedFields(): void {
+	public function testUpdateTagCallsPutTagIdWithColorOnly(): void {
 		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->expects($this->once())
@@ -2785,30 +2813,30 @@ class ImmichServiceTest extends TestCase {
 			->with(
 				'https://photos.example.com/api/tags/' . $id,
 				$this->callback(function (array $options): bool {
-					return ($options['body'] ?? null) === json_encode(['name' => 'Kyoto', 'color' => '#3b82f6']);
+					return ($options['body'] ?? null) === json_encode(['color' => '#3b82f6']);
 				})
 			)
 			->willReturn($this->okResponse(json_encode([
 				'id' => $id,
-				'name' => 'Kyoto',
-				'value' => 'Travel/Kyoto',
+				'name' => 'Japan',
+				'value' => 'Travel/Japan',
 				'color' => '#3b82f6',
 				'parentId' => null,
 			])));
 
-		$updated = $this->serviceWithClient($client)->updateTag($id, ['name' => ' Kyoto ', 'color' => '#3B82F6']);
+		$updated = $this->serviceWithClient($client)->updateTag($id, ['color' => '#3B82F6']);
 
-		$this->assertSame('Kyoto', $updated['name']);
+		$this->assertSame('Japan', $updated['name']);
 		$this->assertSame('#3b82f6', $updated['color']);
 	}
 
-	public function testUpdateTagFailsClosedOnUnknownField(): void {
+	public function testUpdateTagFailsClosedOnUnknownFieldIncludingName(): void {
 		$id = 'a1b2c3d4-e5f6-7890-abcd-000000000002';
 		$client = $this->createMock(\OCP\Http\Client\IClient::class);
 		$client->expects($this->never())->method('put');
 
 		$this->expectException(\InvalidArgumentException::class);
-		$this->serviceWithClient($client)->updateTag($id, ['name' => 'Kyoto', 'parentId' => $id]);
+		$this->serviceWithClient($client)->updateTag($id, ['name' => 'Kyoto', 'color' => '#3b82f6']);
 	}
 
 	public function testDeleteTagCallsDeleteTagIdAndPropagates403(): void {

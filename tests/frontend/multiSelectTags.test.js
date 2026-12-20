@@ -252,4 +252,60 @@ describe('multi-select tag actions in App toolbar', () => {
 		// On timeline route, Remove from this tag must not appear
 		expect(findButton('Remove from this tag')).toBeUndefined()
 	})
+
+	it('treats not_found as no-op in Remove from this tag and patches earlier chunks when a later chunk fails', async () => {
+		route.name = 'tag-detail'
+		route.params = { id: TAG_TRAVEL.id }
+		route.fullPath = `/tags/${TAG_TRAVEL.id}`
+
+		const store = useImmichStore()
+		store.currentUserId = 'me'
+		store.currentTagId = TAG_TRAVEL.id
+		store.tagAssets = [ownA, ownB]
+		store.enterSelectionMode()
+		store.toggleAssetSelection(ownA.id)
+		store.toggleAssetSelection(ownB.id)
+
+		apiMocks.untagAssets.mockResolvedValueOnce({
+			data: [
+				{ id: ownA.id, success: true },
+				{ id: ownB.id, success: false, error: 'not_found' },
+			],
+		})
+
+		wrapper = mount(App, { global: { stubs: { RouterView: true } } })
+		await flushPromises()
+
+		await findButton('Remove from this tag').trigger('click')
+		await flushPromises()
+
+		expect(store.tagAssets.map(a => a.id)).toEqual([ownB.id])
+		expect(dialogMocks.showError).not.toHaveBeenCalled()
+		expect(dialogMocks.showSuccess).toHaveBeenCalled()
+
+		// Now test chunked partial failure (>500 assets): chunk 1 succeeds, chunk 2 throws
+		vi.clearAllMocks()
+		const manyAssets = Array.from({ length: 502 }, (_, i) => ({
+			id: `11111111-1111-1111-1111-${String(i + 1).padStart(12, '0')}`,
+			ownerId: 'me',
+		}))
+		store.tagAssets = [...manyAssets]
+		store.enterSelectionMode()
+		manyAssets.forEach(a => store.toggleAssetSelection(a.id))
+		await flushPromises()
+
+		apiMocks.untagAssets
+			.mockResolvedValueOnce({
+				data: manyAssets.slice(0, 500).map(a => ({ id: a.id, success: true })),
+			})
+			.mockRejectedValueOnce(new Error('Timeout'))
+
+		await findButton('Remove from this tag').trigger('click')
+		await flushPromises()
+
+		// First 500 assets were removed from the grid even though chunk 2 failed
+		expect(store.tagAssets).toHaveLength(2)
+		expect(dialogMocks.showError).toHaveBeenCalledWith('500 removed before error: Timeout')
+		expect(store.isSelectionMode).toBe(false)
+	})
 })

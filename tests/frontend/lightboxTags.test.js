@@ -53,6 +53,7 @@ vi.mock('@nextcloud/dialogs', () => ({
 vi.mock('@nextcloud/vue', () => ({
 	NcButton: {
 		props: ['variant', 'disabled'],
+		emits: ['click'],
 		template: '<button type="button" :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>',
 	},
 	NcDialog: {
@@ -619,5 +620,90 @@ describe('LightboxView tags', () => {
 		await flushPromises()
 
 		expect(store.searchAssets[0].tags.map(t => t.id)).toEqual([TAG_TRAVEL.id, TAG_FAMILY.id])
+	})
+
+	it('gates tag picker while asset tags are loading or failed to load, and retries on Try again', async () => {
+		mockGetAssetInfo.mockRejectedValueOnce(new Error('Network blip'))
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.openLightbox([
+			{
+				id: ASSET_1,
+				type: 'IMAGE',
+				isImage: true,
+				ownerId: 'u-me',
+				visibility: 'timeline',
+				exifInfo: { make: 'Sony' },
+				// tags intentionally undefined (unhydrated)
+			},
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Opening Tags panel retries getAssetInfo; simulate it failing again so panel shows retry state
+		mockGetAssetInfo.mockRejectedValueOnce(new Error('Still offline'))
+		await wrapper.find('button[title="Tags"]').trigger('click')
+		await flushPromises()
+
+		// Picker rows must NOT be rendered while tags are unhydrated
+		expect(wrapper.find('.ic-lb-tag-panel__row-btn').exists()).toBe(false)
+		expect(wrapper.find('.ic-lb-tag-panel').text()).toContain('Could not load photo tags')
+
+		// Retry succeeds with existing tags -> picker becomes usable with accurate checkmarks
+		mockGetAssetInfo.mockResolvedValueOnce({
+			data: { id: ASSET_1, exifInfo: { make: 'Sony' }, tags: [TAG_TRAVEL, TAG_JAPAN] },
+		})
+		const retryBtn = wrapper.findAll('.ic-lb-tag-panel button').find(b => b.text().includes('Try again'))
+		await retryBtn.trigger('click')
+		await flushPromises()
+
+		const rowBtns = wrapper.findAll('.ic-lb-tag-panel__row-btn')
+		expect(rowBtns.length).toBeGreaterThan(0)
+		expect(store.lightbox.assets[0].tags.map(t => t.id)).toEqual([TAG_TRAVEL.id, TAG_JAPAN.id])
+	})
+
+	it('does not overwrite an optimistic tag mutation when a slower /info response arrives', async () => {
+		let resolveSlowInfo
+		mockGetAssetInfo.mockReturnValueOnce(new Promise((resolve) => {
+			resolveSlowInfo = resolve
+		}))
+		mockTagAssets.mockResolvedValueOnce({ data: [{ id: ASSET_1, success: true }] })
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		// exifInfo missing (triggers ensureExifInfo), tags already hydrated as []
+		store.openLightbox([
+			{
+				id: ASSET_1,
+				type: 'IMAGE',
+				isImage: true,
+				ownerId: 'u-me',
+				visibility: 'timeline',
+				tags: [],
+			},
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Open Tags panel and add TAG_TRAVEL while slow /info is still pending
+		await wrapper.find('button[title="Tags"]').trigger('click')
+		await flushPromises()
+
+		const travelRowBtn = wrapper.findAll('.ic-lb-tag-panel__row-btn').find(b => b.text().includes('Travel'))
+		await travelRowBtn.trigger('click')
+		await flushPromises()
+		expect(store.lightbox.assets[0].tags.map(t => t.id)).toEqual([TAG_TRAVEL.id])
+
+		// Pre-mutation /info response (with empty tags) now arrives -> must NOT clobber TAG_TRAVEL
+		resolveSlowInfo({
+			data: { id: ASSET_1, exifInfo: { make: 'Nikon' }, tags: [] },
+		})
+		await flushPromises()
+
+		expect(store.lightbox.assets[0].exifInfo?.make).toBe('Nikon')
+		expect(store.lightbox.assets[0].tags.map(t => t.id)).toEqual([TAG_TRAVEL.id])
 	})
 })

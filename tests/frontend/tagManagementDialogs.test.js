@@ -119,7 +119,7 @@ describe('TagManagementDialogs', () => {
 		expect(apiMocks.upsertTags).toHaveBeenCalledWith(['Travel/2025/Kyoto'])
 	})
 
-	it('edits segment name and color via palette, No color, and custom hex input', async () => {
+	it('edits tag color via palette, No color, and custom hex input without sending name', async () => {
 		apiMocks.updateTag.mockResolvedValue({ data: {} })
 		apiMocks.getTags.mockResolvedValue({
 			data: { tags: sampleTags, capabilities: tagsStore.capabilities },
@@ -129,18 +129,15 @@ describe('TagManagementDialogs', () => {
 			props: { mode: 'edit', targetTag: sampleTags[2] },
 		})
 
-		const nameInput = wrapper.find('input[aria-label="Tag name"]')
+		// Displays tag path read-only (Immich TagUpdateDto only accepts color)
+		expect(wrapper.find('input[aria-label="Tag name"]').exists()).toBe(false)
+		expect(wrapper.find('.tag-dialog__target-name').text()).toBe('Travel/2025/Japan')
+
 		const hexInput = wrapper.find('input[aria-label="Custom hex color"]')
-		expect(nameInput.element.value).toBe('Japan')
 		expect(hexInput.element.value).toBe('#dc2626')
 
-		// Rejects slash in segment name
-		await nameInput.setValue('Travel/Kyoto')
+		// Invalid hex disables save
 		let saveBtn = wrapper.findAll('button').find(b => b.text().trim() === 'Save')
-		expect(saveBtn.attributes('disabled')).toBeDefined()
-
-		// Valid segment name + invalid hex disables save
-		await nameInput.setValue('Kyoto')
 		await hexInput.setValue('#123')
 		expect(saveBtn.attributes('disabled')).toBeDefined()
 
@@ -158,7 +155,7 @@ describe('TagManagementDialogs', () => {
 		await saveBtn.trigger('click')
 		await flushPromises()
 
-		expect(apiMocks.updateTag).toHaveBeenCalledWith('t-japan', { name: 'Kyoto', color: '#16a34a' })
+		expect(apiMocks.updateTag).toHaveBeenCalledWith('t-japan', { color: '#16a34a' })
 		expect(dialogMocks.showSuccess).toHaveBeenCalled()
 		expect(wrapper.emitted('updated')).toBeTruthy()
 		expect(wrapper.emitted('close')).toBeTruthy()
