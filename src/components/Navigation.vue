@@ -15,7 +15,7 @@
 			<NcAppNavigationSpacer class="immich-navigation__spacer" />
 			<NcAppNavigationItem :name="t('integration_immich', 'All media')"
 				:to="{ name: 'timeline' }"
-				:active="$route.name === 'timeline'">
+				:active="$route.name === 'timeline' || $route.name === 'years'">
 				<template #icon>
 					<ImageIcon :size="20" />
 				</template>

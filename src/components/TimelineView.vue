@@ -37,8 +37,17 @@
 			<div ref="stickyDate" class="timeline-view__sticky-date">
 				<span class="timeline-view__sticky-label">{{ currentBucketLabel }}</span>
 				<span class="timeline-view__sticky-count">{{ currentBucketCount }}</span>
-				<!-- Layout toggle: square grid vs. masonry -->
-				<LayoutToggle class="timeline-view__layout-toggle" />
+				<div class="timeline-view__controls">
+					<!-- Browse mode toggle: Timeline vs. Years (All media only) -->
+					<template v-if="isMainTimeline">
+						<BrowseModeToggle
+							mode="timeline"
+							@select="onSelectBrowseMode" />
+						<span class="timeline-view__controls-divider" aria-hidden="true" />
+					</template>
+					<!-- Layout toggle: square grid vs. masonry -->
+					<LayoutToggle class="timeline-view__layout-toggle" />
+				</div>
 			</div>
 			<!-- Scroll-to-top button -->
 			<Transition name="timeline-fab">
@@ -87,6 +96,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
@@ -105,6 +115,7 @@ import {
 	getWindowPriority,
 	getVirtualWindowIndices,
 } from '../services/virtualScrollGeometry.js'
+import BrowseModeToggle from './BrowseModeToggle.vue'
 import LayoutToggle from './LayoutToggle.vue'
 import MemoriesStrip from './MemoriesStrip.vue'
 import PhotoGrid from './PhotoGrid.vue'
@@ -120,6 +131,13 @@ const props = defineProps({
 })
 
 const store = useImmichStore()
+const router = useRouter()
+
+function onSelectBrowseMode(mode) {
+	if (mode === 'years') {
+		router?.push({ name: 'years' })
+	}
+}
 
 const emptyDescription = computed(() => {
 	if (props.visibility === 'archive') return t('integration_immich', 'Archived photos and videos are hidden from the timeline and show up here.')
@@ -439,10 +457,19 @@ function scrollToTop() {
 	border-bottom: 1px solid var(--color-border-dark);
 }
 
-/* ---- Layout toggle ---- */
-.timeline-view__layout-toggle {
+/* ---- Sticky bar controls (mode toggle + layout toggle) ---- */
+.timeline-view__controls {
 	margin-left: auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
 	pointer-events: auto; /* re-enable clicks, parent has pointer-events: none */
+}
+
+.timeline-view__controls-divider {
+	width: 1px;
+	height: 18px;
+	background: var(--color-border-dark);
 }
 
 .timeline-view__sticky-label {

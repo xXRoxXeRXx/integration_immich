@@ -1,0 +1,230 @@
+/** @vitest-environment jsdom */
+/**
+ * SPDX-FileCopyrightText: 2026 Marcel Meyer <gh@grenzallee.eu>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const apiMocks = vi.hoisted(() => ({
+	getTimeline: vi.fn(),
+	getMemories: vi.fn(),
+}))
+const routerPush = vi.hoisted(() => vi.fn())
+const storageMocks = vi.hoisted(() => ({
+	getItem: vi.fn(() => null),
+	setItem: vi.fn(),
+	removeItem: vi.fn(),
+}))
+
+vi.mock('../../src/services/api.js', () => apiMocks)
+vi.mock('vue-router', () => ({
+	useRouter: () => ({ push: routerPush }),
+}))
+vi.mock('@nextcloud/initial-state', () => ({ loadState: () => ({}) }))
+vi.mock('@nextcloud/l10n', () => {
+	const fill = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, key) => vars[key])
+	return {
+		translate: (_app, text, vars) => fill(text, vars),
+		translatePlural: (_app, one, many, count, vars) => fill(count === 1 ? one : many, vars),
+	}
+})
+vi.mock('../../src/services/storage.js', () => ({ appStorage: storageMocks }))
+vi.mock('@nextcloud/vue', () => ({
+	NcEmptyContent: {
+		props: ['name', 'description'],
+		template: '<div class="empty">{{ name }}|{{ description }}</div>',
+	},
+	NcLoadingIcon: { template: '<i class="loading" />' },
+}))
+
+import YearsView from '../../src/components/YearsView.vue'
+import TimelineView from '../../src/components/TimelineView.vue'
+import { useImmichStore } from '../../src/store/immich.js'
+
+const MemoriesStripStub = {
+	name: 'MemoriesStrip',
+	template: '<div class="memories-strip-stub" />',
+}
+
+let store
+
+function mountYearsView() {
+	return mount(YearsView, {
+		global: {
+			stubs: { MemoriesStrip: MemoriesStripStub },
+		},
+	})
+}
+
+beforeEach(() => {
+	storageMocks.getItem.mockReset().mockReturnValue(null)
+	storageMocks.setItem.mockReset()
+	storageMocks.removeItem.mockReset()
+	apiMocks.getTimeline.mockReset()
+	apiMocks.getMemories.mockReset().mockResolvedValue({ data: [] })
+	routerPush.mockReset()
+	setActivePinia(createPinia())
+	store = useImmichStore()
+})
+
+describe('YearsView', () => {
+	it('renders one tile per non-empty year sorted newest first with photo counts and memories strip', async () => {
+		apiMocks.getTimeline.mockResolvedValueOnce({
+			data: [
+				{ timeBucket: '2024-03-01T00:00:00.000Z', count: 1 },
+				{ timeBucket: '2025-05-01T00:00:00.000Z', count: 0 },
+				{ timeBucket: '2026-12-01T00:00:00.000Z', count: 10 },
+				{ timeBucket: '2026-01-01T00:00:00.000Z', count: 5 },
+			],
+		})
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).toHaveBeenCalledTimes(1)
+		const tiles = wrapper.findAll('.years-view__tile')
+		expect(tiles).toHaveLength(2)
+		expect(tiles[0].text()).toContain('2026')
+		expect(tiles[0].text()).toContain('15 photos')
+		expect(tiles[1].text()).toContain('2024')
+		expect(tiles[1].text()).toContain('1 photo')
+		expect(wrapper.text()).not.toContain('2025')
+		expect(wrapper.find('.memories-strip-stub').exists()).toBe(true)
+		expect(wrapper.find('button[aria-label="Square grid"]').exists()).toBe(false)
+		expect(wrapper.find('button[aria-label="Masonry grid"]').exists()).toBe(false)
+	})
+
+	it('reuses cached monthly buckets from the store without making a new Immich request', async () => {
+		store.timelineBuckets = [
+			{ timeBucket: '2026-06-01T00:00:00.000Z', count: 4 },
+			{ timeBucket: '2023-09-01T00:00:00.000Z', count: 9 },
+		]
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
+		const tiles = wrapper.findAll('.years-view__tile')
+		expect(tiles).toHaveLength(2)
+		expect(tiles[0].text()).toContain('2026')
+		expect(tiles[0].text()).toContain('4 photos')
+		expect(tiles[1].text()).toContain('2023')
+		expect(tiles[1].text()).toContain('9 photos')
+	})
+
+	it('shows a loading indicator while buckets are being fetched', async () => {
+		let resolveRequest
+		apiMocks.getTimeline.mockImplementationOnce(() => new Promise(resolve => {
+			resolveRequest = resolve
+		}))
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		expect(wrapper.find('.loading').exists()).toBe(true)
+
+		resolveRequest({ data: [{ timeBucket: '2026-01-01T00:00:00.000Z', count: 3 }] })
+		await flushPromises()
+
+		expect(wrapper.find('.loading').exists()).toBe(false)
+		expect(wrapper.findAll('.years-view__tile')).toHaveLength(1)
+	})
+
+	it('shows an empty state when the library has no photos', async () => {
+		apiMocks.getTimeline.mockResolvedValueOnce({ data: [] })
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		expect(wrapper.find('.empty').text()).toContain('No photos')
+		expect(wrapper.findAll('.years-view__tile')).toHaveLength(0)
+	})
+
+	it('shows an error state when loading buckets fails', async () => {
+		apiMocks.getTimeline.mockRejectedValueOnce({
+			response: { data: { error: 'Immich unavailable' } },
+		})
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		expect(wrapper.find('.empty').text()).toContain('Error')
+		expect(wrapper.find('.empty').text()).toContain('Immich unavailable')
+	})
+
+	it('shows the Timeline / Years mode toggle with Years active and navigates to timeline on click', async () => {
+		store.timelineBuckets = [{ timeBucket: '2026-01-01T00:00:00.000Z', count: 2 }]
+
+		const wrapper = mountYearsView()
+		await flushPromises()
+
+		const timelineBtn = wrapper.find('button[aria-label="Timeline"]')
+		const yearsBtn = wrapper.find('button[aria-label="Years"]')
+
+		expect(timelineBtn.exists()).toBe(true)
+		expect(yearsBtn.exists()).toBe(true)
+		expect(timelineBtn.attributes('title')).toBe('Timeline')
+		expect(yearsBtn.attributes('title')).toBe('Years')
+		expect(timelineBtn.attributes('aria-pressed')).toBe('false')
+		expect(yearsBtn.attributes('aria-pressed')).toBe('true')
+
+		await timelineBtn.trigger('click')
+		expect(routerPush).toHaveBeenCalledWith({ name: 'timeline' })
+	})
+})
+
+describe('TimelineView browse mode toggle', () => {
+	function mountTimeline(props = {}) {
+		return mount(TimelineView, {
+			props,
+			global: {
+				stubs: {
+					MemoriesStrip: MemoriesStripStub,
+					PhotoGrid: { template: '<div class="photo-grid-stub" />' },
+				},
+			},
+		})
+	}
+
+	it('shows the Timeline / Years mode toggle next to the layout toggle on All media and navigates to years', async () => {
+		apiMocks.getTimeline.mockResolvedValue({
+			data: [{ timeBucket: '2026-06-01T00:00:00.000Z', count: 3 }],
+		})
+
+		const wrapper = mountTimeline()
+		await flushPromises()
+
+		const timelineBtn = wrapper.find('button[aria-label="Timeline"]')
+		const yearsBtn = wrapper.find('button[aria-label="Years"]')
+		const gridBtn = wrapper.find('button[aria-label="Square grid"]')
+
+		expect(timelineBtn.exists()).toBe(true)
+		expect(yearsBtn.exists()).toBe(true)
+		expect(gridBtn.exists()).toBe(true)
+		expect(timelineBtn.attributes('aria-pressed')).toBe('true')
+		expect(yearsBtn.attributes('aria-pressed')).toBe('false')
+
+		await yearsBtn.trigger('click')
+		expect(routerPush).toHaveBeenCalledWith({ name: 'years' })
+	})
+
+	it.each([
+		['Favorites', { isFavorite: true }],
+		['Archive', { visibility: 'archive' }],
+		['Partner timeline', { userId: 'partner-1' }],
+		['Trash', { visibility: 'trash' }],
+	])('hides the browse mode toggle on %s', async (_label, props) => {
+		apiMocks.getTimeline.mockResolvedValue({
+			data: [{ timeBucket: '2026-06-01T00:00:00.000Z', count: 3 }],
+		})
+
+		const wrapper = mountTimeline(props)
+		await flushPromises()
+
+		expect(wrapper.find('button[aria-label="Timeline"]').exists()).toBe(false)
+		expect(wrapper.find('button[aria-label="Years"]').exists()).toBe(false)
+		expect(wrapper.find('button[aria-label="Square grid"]').exists()).toBe(true)
+	})
+})

@@ -481,7 +481,11 @@ OC.L10N.register(
     "Stack created": "Stapel gemaakt",
     "Error creating stack: {msg}": "Fout bij het maken van de stapel: {msg}",
     "{count} stacks dissolved": "{count} stapels opgeheven",
-    "Error dissolving stack: {msg}": "Fout bij het opheffen van de stapel: {msg}"
+    "Error dissolving stack: {msg}": "Fout bij het opheffen van de stapel: {msg}",
+    "Browse mode": "Weergavemodus",
+    "Timeline": "Tijdlijn",
+    "Years": "Jaren",
+    "All years": "Alle jaren"
   },
   "nplurals=2; plural=(n != 1);"
 );

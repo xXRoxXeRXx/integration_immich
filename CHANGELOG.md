@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Years** browsing mode overview (`/#/years`) and **Timeline | Years** mode toggle in the **All media** header, grouping cached monthly buckets by year with photo counts, newest first, plus Memories strip (#277, #279)
+
 ## [1.12.0] - 2026-12-20
 
 ### Added

@@ -481,7 +481,11 @@ OC.L10N.register(
     "Stack created": "Stos utworzony",
     "Error creating stack: {msg}": "Błąd tworzenia stosu: {msg}",
     "{count} stacks dissolved": "Rozdzielono stosy: {count}",
-    "Error dissolving stack: {msg}": "Błąd rozdzielania stosu: {msg}"
+    "Error dissolving stack: {msg}": "Błąd rozdzielania stosu: {msg}",
+    "Browse mode": "Tryb przeglądania",
+    "Timeline": "Oś czasu",
+    "Years": "Lata",
+    "All years": "Wszystkie lata"
   },
   "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 );
