@@ -234,7 +234,8 @@ describe('TagDetailView', () => {
 		// Sorted alphabetically: Italy (no color), Japan (#ef4444)
 		expect(chips.map(c => c.text().trim())).toEqual(['Italy', 'Japan'])
 
-		expect(chips[0].find('.tag-detail__chip-dot').exists()).toBe(false)
+		expect(chips[0].find('.tag-detail__chip-dot').exists()).toBe(true)
+		expect(chips[0].find('.tag-detail__chip-dot').classes()).toContain('tag-detail__chip-dot--neutral')
 		expect(chips[1].find('.tag-detail__chip-dot').exists()).toBe(true)
 		expect(chips[1].find('.tag-detail__chip-dot').attributes('style')).toContain('background-color')
 

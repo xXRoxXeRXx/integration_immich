@@ -37,6 +37,23 @@ const withIsImage = asset => (asset && typeof asset.isImage !== 'boolean' && ass
 	? { ...asset, isImage: asset.type !== 'VIDEO' }
 	: asset
 
+function forEachAssetCacheList(state, callback) {
+	for (const key of Object.keys(state.timelineAssets)) callback(state.timelineAssets[key])
+	for (const key of Object.keys(state.favoriteAssets)) callback(state.favoriteAssets[key])
+	for (const cache of Object.values(state.visibilityAssets)) {
+		for (const key of Object.keys(cache)) callback(cache[key])
+	}
+	for (const key of Object.keys(state.personBucketAssets)) callback(state.personBucketAssets[key])
+	for (const key of Object.keys(state.albumBucketAssets)) callback(state.albumBucketAssets[key])
+	if (state.currentAlbum?.assets) callback(state.currentAlbum.assets)
+	state.memories.forEach(memory => callback(memory.assets))
+	callback(state.searchAssets)
+	callback(state.recentlyAddedAssets)
+	callback(state.tagAssets)
+	callback(state.folderAssets)
+	callback(state.lightbox.assets)
+}
+
 export const useImmichStore = defineStore('immich', {
 	state: () => ({
 		// Timeline
@@ -1080,6 +1097,7 @@ export const useImmichStore = defineStore('immich', {
 			const idSet = new Set(ids)
 
 			const patchList = (list) => {
+				if (!Array.isArray(list)) return
 				for (let i = 0; i < list.length; i++) {
 					if (idSet.has(list[i].id)) {
 						list[i] = { ...list[i], isFavorite }
@@ -1087,44 +1105,7 @@ export const useImmichStore = defineStore('immich', {
 				}
 			}
 
-			// Timeline
-			for (const key of Object.keys(this.timelineAssets)) {
-				patchList(this.timelineAssets[key])
-			}
-			// Favorites
-			for (const key of Object.keys(this.favoriteAssets)) {
-				patchList(this.favoriteAssets[key])
-			}
-			// Archive
-			for (const cache of Object.values(this.visibilityAssets)) {
-				for (const key of Object.keys(cache)) {
-					patchList(cache[key])
-				}
-			}
-			// Person detail
-			for (const key of Object.keys(this.personBucketAssets)) {
-				patchList(this.personBucketAssets[key])
-			}
-			// Album bucket detail
-			for (const key of Object.keys(this.albumBucketAssets)) {
-				patchList(this.albumBucketAssets[key])
-			}
-			// Album flat assets (used by AssetPicker)
-			if (this.currentAlbum?.assets) {
-				patchList(this.currentAlbum.assets)
-			}
-			// Memories
-			this.memories.forEach(memory => patchList(memory.assets))
-			// Search results
-			patchList(this.searchAssets)
-			// Recently added
-			patchList(this.recentlyAddedAssets)
-			// Tag detail
-			patchList(this.tagAssets)
-			// Open folder files
-			patchList(this.folderAssets)
-			// Lightbox assets
-			patchList(this.lightbox.assets)
+			forEachAssetCacheList(this, patchList)
 		},
 
 		removeAssetsFromTagView(tagId, assetIds) {
@@ -1179,20 +1160,7 @@ export const useImmichStore = defineStore('immich', {
 				}
 			}
 
-			for (const key of Object.keys(this.timelineAssets)) patchList(this.timelineAssets[key])
-			for (const key of Object.keys(this.favoriteAssets)) patchList(this.favoriteAssets[key])
-			for (const cache of Object.values(this.visibilityAssets)) {
-				for (const key of Object.keys(cache)) patchList(cache[key])
-			}
-			for (const key of Object.keys(this.personBucketAssets)) patchList(this.personBucketAssets[key])
-			for (const key of Object.keys(this.albumBucketAssets)) patchList(this.albumBucketAssets[key])
-			if (this.currentAlbum?.assets) patchList(this.currentAlbum.assets)
-			this.memories.forEach(memory => patchList(memory.assets))
-			patchList(this.searchAssets)
-			patchList(this.recentlyAddedAssets)
-			patchList(this.tagAssets)
-			patchList(this.folderAssets)
-			patchList(this.lightbox.assets)
+			forEachAssetCacheList(this, patchList)
 		},
 	},
 

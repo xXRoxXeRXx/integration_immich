@@ -54,6 +54,19 @@ vi.mock('@nextcloud/vue', () => ({
 		emits: ['click'],
 		template: '<button type="button" :disabled="disabled" :data-variant="variant" @click="$emit(\'click\')"><slot /></button>',
 	},
+	NcCheckboxRadioSwitch: {
+		props: ['modelValue', 'disabled'],
+		emits: ['update:modelValue'],
+		template: `<label class="nc-checkbox-radio-switch">
+			<input
+				type="checkbox"
+				:checked="modelValue"
+				:disabled="disabled"
+				@change="$emit('update:modelValue', $event.target.checked)"
+			/>
+			<slot />
+		</label>`,
+	},
 	NcLoadingIcon: { template: '<span class="nc-loading" />' },
 	NcTextField: {
 		props: ['modelValue', 'label', 'placeholder', 'disabled', 'showTrailingButton', 'trailingButtonLabel'],
@@ -132,13 +145,15 @@ describe('BatchTagDialog', () => {
 		expect(wrapper.text()).not.toContain('Food')
 
 		// Check Japan
-		const japanCheckbox = wrapper.find(`input[type="checkbox"][data-tag-id="${TAG_JAPAN.id}"]`)
+		const japanCheckbox = wrapper.find(`[data-tag-id="${TAG_JAPAN.id}"] input[type="checkbox"]`)
 		await japanCheckbox.setValue(true)
 
-		// Clear filter and also check Food
+		// Clear filter and also check Food (neutral dot when color is unset)
 		await filterInput.setValue('')
 		await flushPromises()
-		const foodCheckbox = wrapper.find(`input[type="checkbox"][data-tag-id="${TAG_FOOD.id}"]`)
+		const foodRow = wrapper.find(`[data-tag-id="${TAG_FOOD.id}"]`)
+		expect(foodRow.find('.batch-tag-dialog__dot').classes()).toContain('batch-tag-dialog__dot--neutral')
+		const foodCheckbox = foodRow.find('input[type="checkbox"]')
 		await foodCheckbox.setValue(true)
 
 		// Submit in Add tags mode
@@ -181,8 +196,8 @@ describe('BatchTagDialog', () => {
 		await flushPromises()
 
 		// Select Travel and Food
-		await wrapper.find(`input[type="checkbox"][data-tag-id="${TAG_TRAVEL.id}"]`).setValue(true)
-		await wrapper.find(`input[type="checkbox"][data-tag-id="${TAG_FOOD.id}"]`).setValue(true)
+		await wrapper.find(`[data-tag-id="${TAG_TRAVEL.id}"] input[type="checkbox"]`).setValue(true)
+		await wrapper.find(`[data-tag-id="${TAG_FOOD.id}"] input[type="checkbox"]`).setValue(true)
 
 		// Submit in Remove tags mode
 		const submitBtn = wrapper.find('.nc-dialog__actions button[data-variant="error"]')
@@ -242,7 +257,7 @@ describe('BatchTagDialog', () => {
 
 		expect(apiMocks.upsertTags).toHaveBeenCalledWith(['Travel/Kyoto'])
 		// Newly created tag is visible (Travel auto-expanded) and pre-selected
-		const kyotoCheckbox = wrapper.find(`input[type="checkbox"][data-tag-id="${TAG_KYOTO.id}"]`)
+		const kyotoCheckbox = wrapper.find(`[data-tag-id="${TAG_KYOTO.id}"] input[type="checkbox"]`)
 		expect(kyotoCheckbox.exists()).toBe(true)
 		expect(kyotoCheckbox.element.checked).toBe(true)
 
@@ -262,5 +277,68 @@ describe('BatchTagDialog', () => {
 		await flushPromises()
 
 		expect(wrapper.find('input[aria-label="Create new tag"]').exists()).toBe(false)
+	})
+
+	it('handles per-item success: false responses in Add and Remove modes without claiming full success', async () => {
+		const store = useImmichStore()
+		store.lightbox.assets = [
+			{ id: ASSET_1, tags: [] },
+			{ id: ASSET_2, tags: [] },
+		]
+		apiMocks.tagAssets.mockResolvedValueOnce({
+			data: [
+				{ id: ASSET_1, success: true },
+				{ id: ASSET_2, success: false, error: 'duplicate' },
+			],
+		})
+
+		wrapper = mount(BatchTagDialog, {
+			props: { assetIds: [ASSET_1, ASSET_2] },
+		})
+		await flushPromises()
+
+		await wrapper.find(`[data-tag-id="${TAG_FOOD.id}"] input[type="checkbox"]`).setValue(true)
+		await wrapper.find('.nc-dialog__actions button[data-variant="primary"]').trigger('click')
+		await flushPromises()
+
+		// Only ASSET_1 patched, ASSET_2 left untouched, partial-failure error toast shown
+		expect(store.lightbox.assets[0].tags.map(t => t.id)).toEqual([TAG_FOOD.id])
+		expect(store.lightbox.assets[1].tags).toEqual([])
+		expect(dialogMocks.showSuccess).not.toHaveBeenCalled()
+		expect(dialogMocks.showError).toHaveBeenCalledWith('1 updated, 1 failed')
+		expect(wrapper.emitted('applied')[0][0]).toMatchObject({
+			mode: 'add',
+			assetIds: [ASSET_1],
+		})
+
+		// Now test total failure in Remove mode: nothing patched, not removed from tagAssets, dialog stays open
+		wrapper.unmount()
+		vi.clearAllMocks()
+		store.currentTagId = TAG_FOOD.id
+		store.tagAssets = [{ id: ASSET_1, tags: [TAG_FOOD] }, { id: ASSET_2, tags: [TAG_FOOD] }]
+		apiMocks.untagAssets.mockResolvedValueOnce({
+			data: [
+				{ id: ASSET_1, success: false, error: 'not_found' },
+				{ id: ASSET_2, success: false, error: 'not_found' },
+			],
+		})
+
+		wrapper = mount(BatchTagDialog, {
+			props: { assetIds: [ASSET_1, ASSET_2], currentTagId: TAG_FOOD.id },
+		})
+		await flushPromises()
+
+		await wrapper.find('button[data-mode="remove"]').trigger('click')
+		await flushPromises()
+		await wrapper.find(`[data-tag-id="${TAG_FOOD.id}"] input[type="checkbox"]`).setValue(true)
+		await wrapper.find('.nc-dialog__actions button[data-variant="error"]').trigger('click')
+		await flushPromises()
+
+		expect(store.tagAssets.map(a => a.id)).toEqual([ASSET_1, ASSET_2])
+		expect(store.tagAssets[0].tags.map(t => t.id)).toEqual([TAG_FOOD.id])
+		expect(dialogMocks.showSuccess).not.toHaveBeenCalled()
+		expect(dialogMocks.showError).toHaveBeenCalledWith('Error updating tags')
+		expect(wrapper.emitted('applied')).toBeFalsy()
+		expect(wrapper.emitted('close')).toBeFalsy()
 	})
 })

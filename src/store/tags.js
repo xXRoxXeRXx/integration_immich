@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { defineStore } from 'pinia'
+import { translate as t } from '@nextcloud/l10n'
 import {
 	deleteTag as apiDeleteTag,
 	getTags,
 	updateTag as apiUpdateTag,
 	upsertTags as apiUpsertTags,
 } from '../services/api.js'
-import { buildTagTree } from '../services/tagTree.js'
+import { buildTagTree, normalizeTagPath } from '../services/tagTree.js'
 
 const DEFAULT_CAPABILITIES = {
 	canCreate: false,
@@ -86,7 +87,7 @@ export const useTagsStore = defineStore('tags', {
 						: null
 					this.error = typeof responseData?.error === 'string'
 						? responseData.error
-						: (e?.message || 'Failed to load tags')
+						: (e?.message || t('integration_immich', 'Failed to load tags'))
 				} finally {
 					this.loading = false
 					inFlightFetch = null
@@ -102,11 +103,7 @@ export const useTagsStore = defineStore('tags', {
 		},
 
 		async createTag(path) {
-			const normalized = String(path ?? '')
-				.split('/')
-				.map(segment => segment.trim())
-				.filter(Boolean)
-				.join('/')
+			const normalized = normalizeTagPath(path)
 			if (!normalized) {
 				throw new Error('Tag path cannot be empty')
 			}

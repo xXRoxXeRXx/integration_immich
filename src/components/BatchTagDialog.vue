@@ -89,21 +89,22 @@
 							<ChevronRightIcon v-else :size="18" />
 						</button>
 						<span v-else class="batch-tag-dialog__toggle-spacer" aria-hidden="true" />
-						<label class="batch-tag-dialog__label" :title="row.node.value || row.node.name">
-							<input
-								type="checkbox"
-								class="batch-tag-dialog__checkbox"
-								:data-tag-id="row.node.id"
-								:checked="selectedTagIds.has(row.node.id)"
-								:disabled="submitting"
-								@change="toggleTagSelection(row.node.id, $event.target.checked)" />
-							<span
-								v-if="row.node.color"
-								class="batch-tag-dialog__dot"
-								:style="{ backgroundColor: row.node.color }"
-								aria-hidden="true" />
-							<span class="batch-tag-dialog__name">{{ row.node.name }}</span>
-						</label>
+						<NcCheckboxRadioSwitch
+							class="batch-tag-dialog__checkbox"
+							:data-tag-id="row.node.id"
+							:model-value="selectedTagIds.has(row.node.id)"
+							:disabled="submitting"
+							:title="row.node.value || row.node.name"
+							@update:model-value="checked => toggleTagSelection(row.node.id, Boolean(checked))">
+							<span class="batch-tag-dialog__label-content">
+								<span
+									class="batch-tag-dialog__dot"
+									:class="{ 'batch-tag-dialog__dot--neutral': !row.node.color }"
+									:style="row.node.color ? { backgroundColor: row.node.color } : null"
+									aria-hidden="true" />
+								<span class="batch-tag-dialog__name">{{ row.node.name }}</span>
+							</span>
+						</NcCheckboxRadioSwitch>
 					</div>
 				</div>
 			</template>
@@ -126,15 +127,16 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { NcButton, NcDialog, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
+import { onMounted, ref } from 'vue'
+import { NcButton, NcCheckboxRadioSwitch, NcDialog, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
 import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import { tagAssets, untagAssets } from '../services/api.js'
 import { BULK_MUTATION_CHUNK_SIZE, chunkIds } from '../services/bulkGuardrails.js'
-import { filterTagTree, flattenVisibleTree, getTagAncestors } from '../services/tagTree.js'
+import { findTagByPath, getTagAncestors, normalizeTagPath } from '../services/tagTree.js'
+import { useTagTree } from '../composables/useTagTree.js'
 import { useImmichStore } from '../store/immich.js'
 import { useTagsStore } from '../store/tags.js'
 
@@ -149,37 +151,18 @@ const store = useImmichStore()
 const tagsStore = useTagsStore()
 
 const mode = ref('add')
-const searchQuery = ref('')
 const newTagPath = ref('')
 const creatingTag = ref(false)
-const expandedIds = ref(new Set())
 const selectedTagIds = ref(new Set())
 const submitting = ref(false)
 
-const filteredResult = computed(() => filterTagTree(tagsStore.tree, searchQuery.value))
-
-const effectiveExpandedIds = computed(() => {
-	if (!searchQuery.value.trim()) return expandedIds.value
-	return new Set([...expandedIds.value, ...filteredResult.value.autoExpandedIds])
-})
-
-const visibleRows = computed(() => flattenVisibleTree(filteredResult.value.nodes, effectiveExpandedIds.value))
+const { searchQuery, visibleRows, toggleExpand, expandIds } = useTagTree(() => tagsStore.tree)
 
 onMounted(() => {
 	if (!tagsStore.loaded && !tagsStore.loading) {
 		tagsStore.fetchTags()
 	}
 })
-
-function toggleExpand(tagId) {
-	const next = new Set(expandedIds.value)
-	if (next.has(tagId)) {
-		next.delete(tagId)
-	} else {
-		next.add(tagId)
-	}
-	expandedIds.value = next
-}
 
 function toggleTagSelection(tagId, checked) {
 	const next = new Set(selectedTagIds.value)
@@ -197,23 +180,13 @@ function close() {
 }
 
 async function createInlineTag() {
-	const raw = newTagPath.value.trim()
-	if (!raw || creatingTag.value || submitting.value || !tagsStore.capabilities.canCreate) return
-	const normalized = raw
-		.split('/')
-		.map(segment => segment.trim())
-		.filter(Boolean)
-		.join('/')
-	if (!normalized) return
+	const normalized = normalizeTagPath(newTagPath.value)
+	if (!normalized || creatingTag.value || submitting.value || !tagsStore.capabilities.canCreate) return
 
 	creatingTag.value = true
 	try {
 		const created = await tagsStore.createTag(normalized)
-		const needle = normalized.toLocaleLowerCase()
-		const matched = created.find(tag => (tag?.value || tag?.name || '').toLocaleLowerCase() === needle)
-			?? tagsStore.tags.find(tag => (tag?.value || tag?.name || '').toLocaleLowerCase() === needle)
-			?? created[created.length - 1]
-			?? null
+		const matched = findTagByPath(normalized, created, tagsStore.tags)
 
 		if (matched?.id) {
 			const nextSelected = new Set(selectedTagIds.value)
@@ -222,11 +195,7 @@ async function createInlineTag() {
 
 			const ancestors = getTagAncestors(matched.id, tagsStore.byId)
 			if (ancestors.length > 1) {
-				const nextExpanded = new Set(expandedIds.value)
-				for (let i = 0; i < ancestors.length - 1; i++) {
-					nextExpanded.add(ancestors[i].id)
-				}
-				expandedIds.value = nextExpanded
+				expandIds(ancestors.slice(0, -1).map(a => a.id))
 			}
 		}
 		newTagPath.value = ''
@@ -238,6 +207,25 @@ async function createInlineTag() {
 	}
 }
 
+function parseBulkResults(response, fallbackAssetIds) {
+	const results = Array.isArray(response?.data) ? response.data : null
+	if (!results || results.length === 0) {
+		return { succeeded: fallbackAssetIds.length, failed: 0, succeededIds: [...fallbackAssetIds] }
+	}
+	let succeeded = 0
+	let failed = 0
+	const succeededIds = []
+	for (const item of results) {
+		if (item?.success !== false) {
+			succeeded += 1
+			if (typeof item?.id === 'string' && item.id) succeededIds.push(item.id)
+		} else {
+			failed += 1
+		}
+	}
+	return { succeeded, failed, succeededIds }
+}
+
 async function apply() {
 	if (submitting.value || selectedTagIds.value.size === 0 || props.assetIds.length === 0) return
 	const tagIds = [...selectedTagIds.value]
@@ -245,29 +233,69 @@ async function apply() {
 	const activeMode = mode.value
 	submitting.value = true
 	try {
+		let totalSucceeded = 0
+		let totalFailed = 0
+		const allSucceededAssetIds = new Set()
+
 		if (activeMode === 'add') {
 			for (const tagChunk of chunkIds(tagIds, BULK_MUTATION_CHUNK_SIZE)) {
+				const tagObjects = tagChunk.map(id => tagsStore.byId[id]).filter(Boolean)
 				for (const assetChunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
-					await tagAssets(tagChunk, assetChunk)
+					const response = await tagAssets(tagChunk, assetChunk)
+					const { succeeded, failed, succeededIds } = parseBulkResults(response, assetChunk)
+					totalSucceeded += succeeded
+					totalFailed += failed
+					const idsToPatch = succeededIds.length > 0 ? succeededIds : (failed === 0 ? assetChunk : [])
+					if (idsToPatch.length > 0) {
+						idsToPatch.forEach(id => allSucceededAssetIds.add(id))
+						store.patchAssetsTags(idsToPatch, tagObjects, 'add')
+					}
 				}
 			}
-			const tagObjects = tagIds.map(id => tagsStore.byId[id]).filter(Boolean)
-			store.patchAssetsTags(assetIds, tagObjects, 'add')
-			showSuccess(t('integration_immich', 'Tags added to {count} photo(s)', { count: assetIds.length }))
+			if (totalFailed === 0) {
+				showSuccess(t('integration_immich', 'Tags added to {count} photo(s)', { count: assetIds.length }))
+				emit('applied', { mode: activeMode, tagIds, assetIds })
+				emit('close')
+			} else if (totalSucceeded > 0) {
+				showError(t('integration_immich', '{succeeded} updated, {failed} failed', { succeeded: totalSucceeded, failed: totalFailed }))
+				emit('applied', { mode: activeMode, tagIds, assetIds: [...allSucceededAssetIds] })
+				emit('close')
+			} else {
+				showError(t('integration_immich', 'Error updating tags'))
+			}
 		} else {
 			for (const tagId of tagIds) {
+				let tagFailed = 0
+				const tagRemovedIds = []
 				for (const assetChunk of chunkIds(assetIds, BULK_MUTATION_CHUNK_SIZE)) {
-					await untagAssets(tagId, assetChunk)
+					const response = await untagAssets(tagId, assetChunk)
+					const { succeeded, failed, succeededIds } = parseBulkResults(response, assetChunk)
+					totalSucceeded += succeeded
+					totalFailed += failed
+					tagFailed += failed
+					tagRemovedIds.push(...succeededIds)
+				}
+				const idsToRemove = tagRemovedIds.length > 0 ? tagRemovedIds : (tagFailed === 0 ? assetIds : [])
+				if (idsToRemove.length > 0) {
+					idsToRemove.forEach(id => allSucceededAssetIds.add(id))
+					store.patchAssetsTags(idsToRemove, [tagId], 'remove')
+					if (props.currentTagId && tagId === props.currentTagId) {
+						store.removeAssetsFromTagView(props.currentTagId, idsToRemove)
+					}
 				}
 			}
-			store.patchAssetsTags(assetIds, tagIds, 'remove')
-			if (props.currentTagId && tagIds.includes(props.currentTagId)) {
-				store.removeAssetsFromTagView(props.currentTagId, assetIds)
+			if (totalFailed === 0) {
+				showSuccess(t('integration_immich', 'Tags removed from {count} photo(s)', { count: assetIds.length }))
+				emit('applied', { mode: activeMode, tagIds, assetIds })
+				emit('close')
+			} else if (totalSucceeded > 0) {
+				showError(t('integration_immich', '{succeeded} updated, {failed} failed', { succeeded: totalSucceeded, failed: totalFailed }))
+				emit('applied', { mode: activeMode, tagIds, assetIds: [...allSucceededAssetIds] })
+				emit('close')
+			} else {
+				showError(t('integration_immich', 'Error updating tags'))
 			}
-			showSuccess(t('integration_immich', 'Tags removed from {count} photo(s)', { count: assetIds.length }))
 		}
-		emit('applied', { mode: activeMode, tagIds, assetIds })
-		emit('close')
 	} catch (e) {
 		showError(t('integration_immich', 'Error updating tags: {msg}', { msg: e.response?.data?.error || e.message }))
 	} finally {
@@ -371,20 +399,17 @@ async function apply() {
 	flex-shrink: 0;
 }
 
-.batch-tag-dialog__label {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+.batch-tag-dialog__checkbox {
 	flex: 1;
 	min-width: 0;
-	padding: 4px 8px 4px 2px;
-	cursor: pointer;
-	user-select: none;
+	margin: 0;
 }
 
-.batch-tag-dialog__checkbox {
-	flex-shrink: 0;
-	cursor: pointer;
+.batch-tag-dialog__label-content {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
 }
 
 .batch-tag-dialog__dot {
@@ -393,6 +418,12 @@ async function apply() {
 	border-radius: 50%;
 	flex-shrink: 0;
 	border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.batch-tag-dialog__dot--neutral {
+	background-color: var(--color-text-maxcontrast);
+	opacity: 0.45;
+	border-color: transparent;
 }
 
 .batch-tag-dialog__name {

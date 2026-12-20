@@ -151,13 +151,12 @@ import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import TagMultipleOutlineIcon from 'vue-material-design-icons/TagMultipleOutline.vue'
 import TagManagementDialogs from './TagManagementDialogs.vue'
 import { useTagsStore } from '../store/tags.js'
-import { filterTagTree, flattenVisibleTree } from '../services/tagTree.js'
+import { useTagTree } from '../composables/useTagTree.js'
 
 const router = useRouter()
 const tagsStore = useTagsStore()
 
-const searchQuery = ref('')
-const expandedIds = ref(new Set())
+const { searchQuery, visibleRows, toggleExpand } = useTagTree(() => tagsStore.tree)
 const dialogMode = ref(null)
 const dialogTag = ref(null)
 
@@ -167,35 +166,12 @@ const hasRowActions = computed(() => (
 	|| tagsStore.capabilities.canDelete
 ))
 
-const filtered = computed(() => filterTagTree(tagsStore.tree, searchQuery.value))
-
-const effectiveExpandedIds = computed(() => {
-	if (!searchQuery.value.trim()) return expandedIds.value
-	const combined = new Set(expandedIds.value)
-	for (const id of filtered.value.autoExpandedIds) {
-		combined.add(id)
-	}
-	return combined
-})
-
-const visibleRows = computed(() => flattenVisibleTree(filtered.value.nodes, effectiveExpandedIds.value))
-
 const errorDescription = computed(() => {
 	if (tagsStore.missingPermission === 'tag.read') {
 		return t('integration_immich', 'Your Immich API key lacks the permission “tag.read”. Add it to the key in Immich (Account Settings → API Keys).')
 	}
 	return tagsStore.error || ''
 })
-
-function toggleExpand(tagId) {
-	const next = new Set(expandedIds.value)
-	if (next.has(tagId)) {
-		next.delete(tagId)
-	} else {
-		next.add(tagId)
-	}
-	expandedIds.value = next
-}
 
 function openTag(tag) {
 	router.push({ name: 'tag-detail', params: { id: tag.id } })

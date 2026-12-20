@@ -250,9 +250,11 @@ describe('LightboxView tags', () => {
 		expect(dot.exists()).toBe(true)
 		expect(dot.attributes('style')).toContain('background-color')
 
-		// Travel has no color -> no color dot
+		// Travel has no color -> renders neutral fallback dot
 		const travelLink = chips.find(c => c.text().trim() === 'Travel' || c.find('.ic-lb-tag-chip__link').text() === 'Travel').find('.ic-lb-tag-chip__link')
-		expect(travelLink.find('.ic-lb-tag-chip__dot').exists()).toBe(false)
+		const travelDot = travelLink.find('.ic-lb-tag-chip__dot')
+		expect(travelDot.exists()).toBe(true)
+		expect(travelDot.classes()).toContain('ic-lb-tag-chip__dot--neutral')
 	})
 
 	it('closes lightbox and navigates to /tags/:id when clicking a tag chip', async () => {
@@ -566,5 +568,56 @@ describe('LightboxView tags', () => {
 		await flushPromises()
 		expect(wrapper.find('.ic-lb-tag-panel').exists()).toBe(false)
 		expect(wrapper.find('button[title="Tags"]').exists()).toBe(false)
+	})
+
+	it('syncs tag removal and addition in the lightbox with backing store caches and removes asset from active tagAssets view', async () => {
+		const ASSET_2 = '11111111-2222-3333-4444-555555555552'
+		mockUntagAssets.mockResolvedValue({ data: [{ id: ASSET_1, success: true }] })
+		mockTagAssets.mockResolvedValue({ data: [{ id: ASSET_1, success: true }] })
+
+		const store = useImmichStore()
+		store.currentUserId = 'u-me'
+		store.currentTagId = TAG_JAPAN.id
+		store.tagAssets = [
+			{ id: ASSET_1, type: 'IMAGE', isImage: true, ownerId: 'u-me', tags: [TAG_TRAVEL, TAG_JAPAN] },
+			{ id: ASSET_2, type: 'IMAGE', isImage: true, ownerId: 'u-me', tags: [TAG_JAPAN] },
+		]
+		store.searchAssets = [
+			{ id: ASSET_1, type: 'IMAGE', isImage: true, ownerId: 'u-me', tags: [TAG_TRAVEL, TAG_JAPAN] },
+		]
+		store.openLightbox([
+			{
+				id: ASSET_1,
+				type: 'IMAGE',
+				isImage: true,
+				ownerId: 'u-me',
+				visibility: 'timeline',
+				exifInfo: { make: 'Sony' },
+				tags: [TAG_TRAVEL, TAG_JAPAN],
+			},
+		], 0)
+
+		const wrapper = mountLightbox()
+		await flushPromises()
+
+		// Open info panel and remove TAG_JAPAN
+		await wrapper.find('button[title="Info"]').trigger('click')
+		await flushPromises()
+
+		const japanChip = wrapper.findAll('.ic-lb-tag-chip').find(c => c.text().includes('Travel/Japan'))
+		await japanChip.find('.ic-lb-tag-chip__remove').trigger('click')
+		await flushPromises()
+
+		expect(store.searchAssets[0].tags.map(t => t.id)).toEqual([TAG_TRAVEL.id])
+		expect(store.tagAssets.map(a => a.id)).toEqual([ASSET_2])
+
+		// Open tag picker panel and add TAG_FAMILY -> synced to searchAssets too
+		await wrapper.find('button[title="Tags"]').trigger('click')
+		await flushPromises()
+		const familyRowBtn = wrapper.findAll('.ic-lb-tag-panel__row-btn').find(b => b.text().includes('Family'))
+		await familyRowBtn.trigger('click')
+		await flushPromises()
+
+		expect(store.searchAssets[0].tags.map(t => t.id)).toEqual([TAG_TRAVEL.id, TAG_FAMILY.id])
 	})
 })

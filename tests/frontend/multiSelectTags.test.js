@@ -82,7 +82,19 @@ vi.mock('@nextcloud/vue', () => ({
 	NcListItem: { template: '<div />' },
 	NcEmptyContent: { template: '<div><slot /></div>' },
 	NcLoadingIcon: { template: '<span />' },
-	NcCheckboxRadioSwitch: { template: '<input type="checkbox" />' },
+	NcCheckboxRadioSwitch: {
+		props: ['modelValue', 'disabled'],
+		emits: ['update:modelValue'],
+		template: `<label class="nc-checkbox-radio-switch">
+			<input
+				type="checkbox"
+				:checked="modelValue"
+				:disabled="disabled"
+				@change="$emit('update:modelValue', $event.target.checked)"
+			/>
+			<slot />
+		</label>`,
+	},
 	NcTextField: {
 		props: ['modelValue', 'label', 'placeholder', 'disabled', 'showTrailingButton', 'trailingButtonLabel'],
 		emits: ['update:modelValue', 'keyup', 'trailing-button-click'],
@@ -164,7 +176,7 @@ describe('multi-select tag actions in App toolbar', () => {
 		await flushPromises()
 		expect(wrapper.find('.nc-dialog[data-name="Edit tags"]').exists()).toBe(true)
 
-		await wrapper.find(`input[type="checkbox"][data-tag-id="${TAG_TRAVEL.id}"]`).setValue(true)
+		await wrapper.find(`[data-tag-id="${TAG_TRAVEL.id}"] input[type="checkbox"]`).setValue(true)
 		await wrapper.find('.nc-dialog__actions button[data-variant="primary"]').trigger('click')
 		await flushPromises()
 

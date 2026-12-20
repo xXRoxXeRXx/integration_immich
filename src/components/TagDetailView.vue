@@ -121,9 +121,10 @@
 					type="button"
 					class="tag-detail__chip"
 					@click="openTag(child.id)">
-					<span v-if="child.color"
+					<span
 						class="tag-detail__chip-dot"
-						:style="{ backgroundColor: child.color }"
+						:class="{ 'tag-detail__chip-dot--neutral': !child.color }"
+						:style="child.color ? { backgroundColor: child.color } : null"
 						aria-hidden="true" />
 					<span class="tag-detail__chip-label">{{ child.name }}</span>
 				</button>
@@ -489,6 +490,12 @@ onBeforeUnmount(() => {
 	border-radius: 50%;
 	flex: 0 0 8px;
 	border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.tag-detail__chip-dot--neutral {
+	background-color: var(--color-text-maxcontrast);
+	opacity: 0.45;
+	border-color: transparent;
 }
 
 .tag-detail__chip-label {

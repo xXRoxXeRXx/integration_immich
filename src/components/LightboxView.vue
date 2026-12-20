@@ -331,9 +331,9 @@
 										@click.stop="openTagFromLightbox(tag.id)"
 									>
 										<span
-											v-if="tag.color"
 											class="ic-lb-tag-chip__dot"
-											:style="{ backgroundColor: tag.color }"
+											:class="{ 'ic-lb-tag-chip__dot--neutral': !tag.color }"
+											:style="tag.color ? { backgroundColor: tag.color } : null"
 											aria-hidden="true"
 										/>
 										<span class="ic-lb-tag-chip__label">{{ tag.value || tag.name }}</span>
@@ -495,9 +495,9 @@
 									@click.stop="toggleTagForActiveAsset(row.node)"
 								>
 									<span
-										v-if="row.node.color"
 										class="ic-lb-tag-chip__dot"
-										:style="{ backgroundColor: row.node.color }"
+										:class="{ 'ic-lb-tag-chip__dot--neutral': !row.node.color }"
+										:style="row.node.color ? { backgroundColor: row.node.color } : null"
 										aria-hidden="true"
 									/>
 									<span class="ic-lb-tag-panel__name">{{ row.node.name }}</span>
@@ -566,7 +566,8 @@ import { useTagsStore } from '../store/tags.js'
 import { useRoute, useRouter } from 'vue-router'
 import { getThumbnailUrl, getPreviewUrl, getVideoUrl, getAssetInfo, getStack, updateStack, removeStackAsset, deleteStack, downloadAssets, saveAssetsToNextcloud, getAlbums, addAssetsToAlbum, updateAsset, createAlbum, deleteAssets, restoreAssets, isLockedAsset, tagAssets, untagAssets } from '../services/api.js'
 import { getAssetStack, orderStackAssets } from '../services/stacks.js'
-import { filterTagTree, flattenVisibleTree } from '../services/tagTree.js'
+import { findTagByPath, normalizeTagPath } from '../services/tagTree.js'
+import { useTagTree } from '../composables/useTagTree.js'
 import SharedLinkDialog from './SharedLinkDialog.vue'
 import { showSuccess, showError, getFilePickerBuilder, FilePickerClosed } from '@nextcloud/dialogs'
 import { translate as t, getCanonicalLocale } from '@nextcloud/l10n'
@@ -602,8 +603,7 @@ const savingToNc = ref(false)
 const pickerOpen = ref(false)
 const showAlbumPanel = ref(false)
 const showTagPanel = ref(false)
-const tagSearchQuery = ref('')
-const expandedTagIds = ref(new Set())
+const { searchQuery: tagSearchQuery, visibleRows: visibleTagRows, toggleExpand: toggleTagExpanded } = useTagTree(() => tagsStore.tree)
 const creatingTag = ref(false)
 const newTagPath = ref('')
 const newTagInputEl = ref(null)
@@ -1070,13 +1070,19 @@ function setTagMutating(tagId, busy) {
 	mutatingTagIds.value = next
 }
 
-function patchActiveAssetTags(assetId, nextTags) {
+function patchActiveAssetTags(assetId, nextTags, { mode = null, tag = null } = {}) {
 	const memberIdx = stackMembers.value.findIndex(m => m.id === assetId)
 	if (memberIdx !== -1) {
 		stackMembers.value = stackMembers.value.map((m, idx) => idx === memberIdx ? { ...m, tags: nextTags } : m)
 	}
 	if (currentAsset.value?.id === assetId) {
 		store.patchLightboxAsset(currentIndex.value, { ...currentAsset.value, tags: nextTags })
+	}
+	if (mode === 'add' && tag) {
+		store.patchAssetsTags([assetId], [tag], 'add')
+	} else if (mode === 'remove' && tag?.id) {
+		store.patchAssetsTags([assetId], [tag.id], 'remove')
+		store.removeAssetsFromTagView(tag.id, [assetId])
 	}
 }
 
@@ -1087,7 +1093,7 @@ async function removeTagFromActiveAsset(tag) {
 	try {
 		await untagAssets(tag.id, [asset.id])
 		const nextTags = assetTags.value.filter(t => t.id !== tag.id)
-		patchActiveAssetTags(asset.id, nextTags)
+		patchActiveAssetTags(asset.id, nextTags, { mode: 'remove', tag })
 		showSuccess(t('integration_immich', 'Tag removed'))
 	} catch (e) {
 		showError(t('integration_immich', 'Error removing tag: {msg}', { msg: e.response?.data?.error || e.message }))
@@ -1097,24 +1103,6 @@ async function removeTagFromActiveAsset(tag) {
 }
 
 const activeAssetTagIds = computed(() => new Set(assetTags.value.map(t => t.id)))
-
-const filteredTagTree = computed(() => filterTagTree(tagsStore.tree, tagSearchQuery.value))
-
-const effectiveExpandedTagIds = computed(() => {
-	if (filteredTagTree.value.autoExpandedIds.size === 0) {
-		return expandedTagIds.value
-	}
-	return new Set([...expandedTagIds.value, ...filteredTagTree.value.autoExpandedIds])
-})
-
-const visibleTagRows = computed(() => flattenVisibleTree(filteredTagTree.value.nodes, effectiveExpandedTagIds.value))
-
-function toggleTagExpanded(tagId) {
-	const next = new Set(expandedTagIds.value)
-	if (next.has(tagId)) next.delete(tagId)
-	else next.add(tagId)
-	expandedTagIds.value = next
-}
 
 function closeTagPanel() {
 	showTagPanel.value = false
@@ -1130,34 +1118,23 @@ function cancelCreateTag() {
 
 async function createAndAssignTag() {
 	const asset = activeAsset.value
-	const normalized = newTagPath.value
-		.split('/')
-		.map(s => s.trim())
-		.filter(Boolean)
-		.join('/')
+	const normalized = normalizeTagPath(newTagPath.value)
 	if (!canCreateTags.value || !asset || !normalized || creatingNewTag.value) return
 	creatingNewTag.value = true
 	try {
 		const created = await tagsStore.createTag(normalized)
-		const needle = normalized.toLocaleLowerCase()
-		const targetTag = created.find(tag => (tag.value || tag.name || '').toLocaleLowerCase() === needle)
-			|| tagsStore.tags.find(tag => (tag.value || tag.name || '').toLocaleLowerCase() === needle)
-			|| created[created.length - 1]
-			|| null
+		const targetTag = findTagByPath(normalized, created, tagsStore.tags)
 		if (targetTag?.id) {
 			if (!activeAssetTagIds.value.has(targetTag.id)) {
 				await tagAssets([targetTag.id], [asset.id])
-				const nextTags = [
-					...assetTags.value,
-					{
-						id: targetTag.id,
-						name: targetTag.name || targetTag.value || normalized,
-						value: targetTag.value || targetTag.name || normalized,
-						color: targetTag.color || null,
-						parentId: targetTag.parentId || null,
-					},
-				]
-				patchActiveAssetTags(asset.id, nextTags)
+				const addedTag = {
+					id: targetTag.id,
+					name: targetTag.name || targetTag.value || normalized,
+					value: targetTag.value || targetTag.name || normalized,
+					color: targetTag.color || null,
+					parentId: targetTag.parentId || null,
+				}
+				patchActiveAssetTags(asset.id, [...assetTags.value, addedTag], { mode: 'add', tag: addedTag })
 			}
 			showSuccess(t('integration_immich', 'Tag created and added'))
 		} else {
@@ -1197,17 +1174,14 @@ async function toggleTagForActiveAsset(node) {
 	setTagMutating(node.id, true)
 	try {
 		await tagAssets([node.id], [asset.id])
-		const nextTags = [
-			...assetTags.value,
-			{
-				id: node.id,
-				name: node.name,
-				value: node.value || node.name,
-				color: node.color || null,
-				parentId: node.parentId || null,
-			},
-		]
-		patchActiveAssetTags(asset.id, nextTags)
+		const addedTag = {
+			id: node.id,
+			name: node.name,
+			value: node.value || node.name,
+			color: node.color || null,
+			parentId: node.parentId || null,
+		}
+		patchActiveAssetTags(asset.id, [...assetTags.value, addedTag], { mode: 'add', tag: addedTag })
 		showSuccess(t('integration_immich', 'Tag added'))
 	} catch (e) {
 		showError(t('integration_immich', 'Error adding tag: {msg}', { msg: e.response?.data?.error || e.message }))
@@ -2065,6 +2039,11 @@ onBeforeUnmount(() => {
 	border-radius: 50%;
 	flex-shrink: 0;
 	border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.ic-lb-tag-chip__dot--neutral {
+	background-color: rgba(255, 255, 255, 0.45);
+	border-color: transparent;
 }
 
 .ic-lb-tag-chip__label {

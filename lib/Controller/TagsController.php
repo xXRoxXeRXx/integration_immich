@@ -92,6 +92,22 @@ class TagsController extends Controller {
         }
     }
 
+    /**
+     * @param array<string, mixed> $params
+     * @param list<string> $allowedKeys
+     */
+    private function rejectUnknownFields(array $params, array $allowedKeys): ?JSONResponse {
+        foreach (array_keys($params) as $key) {
+            if (!in_array($key, $allowedKeys, true)) {
+                return new JSONResponse(
+                    ['error' => 'Unknown field in request'],
+                    Http::STATUS_BAD_REQUEST
+                );
+            }
+        }
+        return null;
+    }
+
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function index(): JSONResponse {
@@ -107,14 +123,8 @@ class TagsController extends Controller {
     public function upsert(): JSONResponse {
         return $this->execute('tag creation', 'tag.create', function (): JSONResponse {
             $params = $this->request->getParams();
-            $allowedKeys = ['tags', '_route'];
-            foreach (array_keys($params) as $key) {
-                if (!in_array($key, $allowedKeys, true)) {
-                    return new JSONResponse(
-                        ['error' => 'Unknown field in request'],
-                        Http::STATUS_BAD_REQUEST
-                    );
-                }
+            if ($error = $this->rejectUnknownFields($params, ['tags', '_route'])) {
+                return $error;
             }
 
             $rawTags = $params['tags'] ?? null;
@@ -170,14 +180,8 @@ class TagsController extends Controller {
             }
 
             $params = $this->request->getParams();
-            $allowedKeys = ['name', 'color', 'id', '_route'];
-            foreach (array_keys($params) as $key) {
-                if (!in_array($key, $allowedKeys, true)) {
-                    return new JSONResponse(
-                        ['error' => 'Unknown field in request'],
-                        Http::STATUS_BAD_REQUEST
-                    );
-                }
+            if ($error = $this->rejectUnknownFields($params, ['name', 'color', 'id', '_route'])) {
+                return $error;
             }
 
             $payload = [];
@@ -263,14 +267,8 @@ class TagsController extends Controller {
     public function tagAssets(): JSONResponse {
         return $this->execute('asset tagging', 'tag.asset', function (): JSONResponse {
             $params = $this->request->getParams();
-            $allowedKeys = ['tagIds', 'assetIds', '_route'];
-            foreach (array_keys($params) as $key) {
-                if (!in_array($key, $allowedKeys, true)) {
-                    return new JSONResponse(
-                        ['error' => 'Unknown field in request'],
-                        Http::STATUS_BAD_REQUEST
-                    );
-                }
+            if ($error = $this->rejectUnknownFields($params, ['tagIds', 'assetIds', '_route'])) {
+                return $error;
             }
 
             $tagIds = $this->validateUuidArray($params['tagIds'] ?? null, 'tagIds');
@@ -306,14 +304,8 @@ class TagsController extends Controller {
             }
 
             $params = $this->request->getParams();
-            $allowedKeys = ['assetIds', 'id', '_route'];
-            foreach (array_keys($params) as $key) {
-                if (!in_array($key, $allowedKeys, true)) {
-                    return new JSONResponse(
-                        ['error' => 'Unknown field in request'],
-                        Http::STATUS_BAD_REQUEST
-                    );
-                }
+            if ($error = $this->rejectUnknownFields($params, ['assetIds', 'id', '_route'])) {
+                return $error;
             }
 
             $assetIds = $this->validateUuidArray($params['assetIds'] ?? null, 'assetIds');

@@ -176,3 +176,37 @@ export function getTagDescendantIds(tagId, tags) {
 	}
 	return result
 }
+
+/**
+ * Normalize a hierarchical tag path by trimming segments and dropping empty ones.
+ *
+ * @param {string} rawPath
+ * @return {string}
+ */
+export function normalizeTagPath(rawPath) {
+	return String(rawPath ?? '')
+		.split('/')
+		.map(segment => segment.trim())
+		.filter(Boolean)
+		.join('/')
+}
+
+/**
+ * Locate the target tag matching a normalized path from an upsert response or store list.
+ *
+ * @param {string} normalizedPath
+ * @param {Array<object>} createdTags
+ * @param {Array<object>} allTags
+ * @return {object|null}
+ */
+export function findTagByPath(normalizedPath, createdTags = [], allTags = []) {
+	const needle = normalizeTagPath(normalizedPath).toLocaleLowerCase()
+	if (!needle) return null
+	const matches = tag => (tag?.value || tag?.name || '').toLocaleLowerCase() === needle
+	const created = Array.isArray(createdTags) ? createdTags : []
+	const all = Array.isArray(allTags) ? allTags : []
+	return created.find(matches)
+		?? all.find(matches)
+		?? (created.length > 0 ? created[created.length - 1] : null)
+		?? null
+}

@@ -602,7 +602,10 @@
     "Error updating tags: {msg}": "Fehler beim Aktualisieren der Schlagwörter: {msg}",
     "{count} photo(s) removed from tag": "{count} Foto(s) aus dem Schlagwort entfernt",
     "Error removing from tag": "Fehler beim Entfernen aus dem Schlagwort",
-    "Error removing from tag: {msg}": "Fehler beim Entfernen aus dem Schlagwort: {msg}"
+    "Error removing from tag: {msg}": "Fehler beim Entfernen aus dem Schlagwort: {msg}",
+    "Failed to load tags": "Schlagwörter konnten nicht geladen werden",
+    "{succeeded} updated, {failed} failed": "{succeeded} aktualisiert, {failed} fehlgeschlagen",
+    "Error updating tags": "Fehler beim Aktualisieren der Schlagwörter"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }
