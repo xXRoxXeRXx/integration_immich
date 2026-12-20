@@ -4,6 +4,15 @@
 -->
 <template>
 	<div class="timeline-view">
+		<div v-if="isMainTimeline && (store.error || buckets.length === 0)"
+			class="timeline-view__empty-header">
+			<div class="timeline-view__controls">
+				<BrowseModeToggle
+					mode="timeline"
+					@select="onSelectBrowseMode" />
+			</div>
+		</div>
+
 		<NcEmptyContent v-if="store.error"
 			:name="t('integration_immich', 'Error')"
 			:description="store.error">
@@ -102,7 +111,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { useImmichStore } from '../store/immich.js'
 import { useVirtualScroll } from '../composables/useVirtualScroll.js'
 import { BucketRequestScheduler } from '../services/BucketRequestScheduler.js'
-import { formatTimeBucket as formatBucketDate } from '../services/timeBuckets.js'
+import { formatTimeBucket as formatBucketDate, parseTimeBucket } from '../services/timeBuckets.js'
 import {
 	estimateGridBucketHeight,
 	estimateMasonryBucketHeight,
@@ -136,7 +145,13 @@ const router = useRouter()
 function onSelectBrowseMode(mode) {
 	if (mode === 'years') {
 		store.setBrowseMode('years')
-		router?.push({ name: 'years' })
+		const currentBucket = store.error ? null : buckets.value[currentBucketIndex.value]
+		const parsed = parseTimeBucket(currentBucket?.timeBucket)
+		if (parsed && /^\d{4}$/.test(String(parsed.year))) {
+			router?.push({ name: 'years-months', params: { year: String(parsed.year) } })
+		} else {
+			router?.push({ name: 'years' })
+		}
 	}
 }
 
@@ -442,6 +457,14 @@ function scrollToTop() {
 .timeline-view__select-bucket:focus-visible {
 	outline: 2px solid var(--color-primary);
 	outline-offset: 2px;
+}
+
+.timeline-view__empty-header {
+	padding: 7px 16px;
+	display: flex;
+	align-items: center;
+	background: var(--color-main-background);
+	border-bottom: 1px solid var(--color-border-dark);
 }
 
 /* ---- Sticky date — slim & elegant ---- */

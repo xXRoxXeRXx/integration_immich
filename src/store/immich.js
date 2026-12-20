@@ -181,7 +181,7 @@ export const useImmichStore = defineStore('immich', {
 			}
 		},
 
-		async fetchTimelineBucket(timeBucket, signal = null) {
+		async fetchTimelineBucket(timeBucket, signal = null, { silent = false } = {}) {
 			if (this.timelineAssets[timeBucket]) {
 				return true
 			}
@@ -191,7 +191,9 @@ export const useImmichStore = defineStore('immich', {
 				return true
 			} catch (e) {
 				if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return false
-				this.error = e.response?.data?.error || e.message
+				if (!silent) {
+					this.error = e.response?.data?.error || e.message
+				}
 				throw e
 			}
 		},

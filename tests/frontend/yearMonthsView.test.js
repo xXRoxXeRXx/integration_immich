@@ -5,10 +5,11 @@
  */
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiMocks = vi.hoisted(() => ({
 	getTimeline: vi.fn(),
+	getThumbnailUrl: vi.fn(id => `/thumb/${id}`),
 }))
 const routerPush = vi.hoisted(() => vi.fn())
 const localeMock = vi.hoisted(() => vi.fn(() => 'en-US'))
@@ -44,6 +45,31 @@ import YearMonthsView from '../../src/components/YearMonthsView.vue'
 import { useImmichStore } from '../../src/store/immich.js'
 
 let store
+const originalIntersectionObserver = globalThis.IntersectionObserver
+
+function installMockIntersectionObserver() {
+	const instances = []
+	class MockIntersectionObserver {
+		constructor(callback) {
+			this.callback = callback
+			this.observed = new Set()
+			this.observe = vi.fn(el => this.observed.add(el))
+			this.unobserve = vi.fn(el => this.observed.delete(el))
+			this.disconnect = vi.fn(() => this.observed.clear())
+			instances.push(this)
+		}
+
+		trigger(entries) {
+			this.callback(entries, this)
+		}
+	}
+	globalThis.IntersectionObserver = MockIntersectionObserver
+	return instances
+}
+
+afterEach(() => {
+	globalThis.IntersectionObserver = originalIntersectionObserver
+})
 
 function mountYearMonthsView(year = 2024) {
 	return mount(YearMonthsView, {
@@ -61,6 +87,7 @@ beforeEach(() => {
 	storageMocks.setItem.mockReset()
 	storageMocks.removeItem.mockReset()
 	apiMocks.getTimeline.mockReset()
+	apiMocks.getThumbnailUrl.mockClear()
 	routerPush.mockReset()
 	localeMock.mockReset().mockReturnValue('en-US')
 	setActivePinia(createPinia())
@@ -218,5 +245,98 @@ describe('YearMonthsView', () => {
 			name: 'years-month',
 			params: { year: '2024', month: '05' },
 		})
+	})
+
+	it('reuses cached month bucket assets to show the newest asset as cover without making a new request', async () => {
+		const observers = installMockIntersectionObserver()
+		store.timelineBuckets = [
+			{ timeBucket: '2024-12-01T00:00:00.000Z', count: 3 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 2 },
+		]
+		store.timelineAssets = {
+			'2024-12-01T00:00:00.000Z': [
+				{ id: 'asset-dec-newest' },
+				{ id: 'asset-dec-older' },
+			],
+		}
+
+		const wrapper = mountYearMonthsView(2024)
+		await flushPromises()
+
+		const tiles = wrapper.findAll('.year-months-view__tile')
+		observers[0].trigger([{ target: tiles[0].element, isIntersecting: true }])
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
+		expect(tiles[0].find('img').attributes('src')).toBe('/thumb/asset-dec-newest')
+		expect(tiles[1].find('img').exists()).toBe(false)
+		expect(tiles[1].find('.year-months-view__tile-placeholder').exists()).toBe(true)
+	})
+
+	it('lazily loads a month cover only when its tile intersects and disconnects the observer on unmount', async () => {
+		const observers = installMockIntersectionObserver()
+		store.timelineBuckets = [
+			{ timeBucket: '2024-12-01T00:00:00.000Z', count: 3 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 2 },
+		]
+		apiMocks.getTimeline.mockResolvedValueOnce({
+			data: [
+				{ id: 'asset-may-newest' },
+				{ id: 'asset-may-older' },
+			],
+		})
+
+		const wrapper = mountYearMonthsView(2024)
+		await flushPromises()
+
+		expect(observers).toHaveLength(1)
+		expect(apiMocks.getTimeline).not.toHaveBeenCalled()
+
+		const tiles = wrapper.findAll('.year-months-view__tile')
+		observers[0].trigger([{ target: tiles[1].element, isIntersecting: true }])
+		await flushPromises()
+
+		expect(apiMocks.getTimeline).toHaveBeenCalledTimes(1)
+		expect(apiMocks.getTimeline).toHaveBeenCalledWith(
+			{ timeBucket: '2024-05-01T00:00:00.000Z', withPartners: true },
+			expect.any(AbortSignal),
+		)
+		expect(tiles[0].find('img').exists()).toBe(false)
+		expect(tiles[0].find('.year-months-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('img').attributes('src')).toBe('/thumb/asset-may-newest')
+
+		wrapper.unmount()
+		expect(observers[0].disconnect).toHaveBeenCalledTimes(1)
+	})
+
+	it('keeps a placeholder on cover bucket failure or image error without breaking the months view', async () => {
+		const observers = installMockIntersectionObserver()
+		store.timelineBuckets = [
+			{ timeBucket: '2024-12-01T00:00:00.000Z', count: 3 },
+			{ timeBucket: '2024-05-01T00:00:00.000Z', count: 2 },
+		]
+		apiMocks.getTimeline
+			.mockRejectedValueOnce(new Error('Network error'))
+			.mockResolvedValueOnce({ data: [{ id: 'asset-may-cover' }] })
+
+		const wrapper = mountYearMonthsView(2024)
+		await flushPromises()
+
+		const tiles = wrapper.findAll('.year-months-view__tile')
+		observers[0].trigger([
+			{ target: tiles[0].element, isIntersecting: true },
+			{ target: tiles[1].element, isIntersecting: true },
+		])
+		await flushPromises()
+
+		expect(wrapper.find('.empty').exists()).toBe(false)
+		expect(wrapper.findAll('.year-months-view__tile')).toHaveLength(2)
+		expect(tiles[0].find('img').exists()).toBe(false)
+		expect(tiles[0].find('.year-months-view__tile-placeholder').exists()).toBe(true)
+		expect(tiles[1].find('img').attributes('src')).toBe('/thumb/asset-may-cover')
+
+		await tiles[1].find('img').trigger('error')
+		expect(tiles[1].find('img').exists()).toBe(false)
+		expect(tiles[1].find('.year-months-view__tile-placeholder').exists()).toBe(true)
 	})
 })
