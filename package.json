@@ -46,7 +46,7 @@
         "vite": "^8.4.2",
         "vitest": "^5.1.2",
         "vue-loader": "^17.4.2",
-        "webpack": "^5.113.0",
+        "webpack": "^5.114.1",
         "webpack-cli": "^7.3.3",
         "webpack-dev-server": "^6.2.1"
     },
