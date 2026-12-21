@@ -28,7 +28,7 @@
         "vue-router": "^5.7.0"
     },
     "devDependencies": {
-        "@babel/core": "^8.1.5",
+        "@babel/core": "^8.1.9",
         "@nextcloud/browserslist-config": "^3.0.1",
         "@nextcloud/eslint-config": "^9.1.0",
         "@nextcloud/webpack-vue-config": "^7.1.0",
