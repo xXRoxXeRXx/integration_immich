@@ -50,7 +50,7 @@ webpack.config.js  extends @nextcloud/webpack-vue-config, publicPath 'auto'
 ## Build & test
 
 ```bash
-npm install --legacy-peer-deps   # required; plain install fails on peer deps
+npm install                      # peer deps are handled by .npmrc (legacy-peer-deps)
 npm run build                    # production build (runs build-l10n.mjs first)
 npm run dev                      # unminified dev build
 npm run test:unit                # Vitest frontend tests

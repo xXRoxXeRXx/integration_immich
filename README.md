@@ -222,7 +222,7 @@ in with the account in the settings, it asks for the PIN alone):
 ## 🛠️ Development
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 npm run test:unit  # frontend unit and lifecycle tests
 npm run dev      # development build (unminified)
 npm run watch    # watch mode with hot rebuild
