@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-24
+
+### Changed
+
+- Updated the bundled frontend libraries, including axios 1.23.0, Vue, Vue Router, Pinia and the Nextcloud packages (#288, #298, #299)
+
 ## [1.13.0] - 2026-12-20
 
 ### Added
