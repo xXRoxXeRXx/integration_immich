@@ -1989,7 +1989,6 @@ class ImmichServiceTest extends TestCase {
 		]);
 		$service->updateAlbumUserRole($albumId, $userId, 'viewer');
 		$service->removeAlbumUser($albumId, $userId);
-		$service->removeAlbumUser($albumId, 'me');
 
 		$this->assertSame([
 			['https://photos.example.com/api/albums/' . $albumId . '/users', ['albumUsers' => [['userId' => $userId, 'role' => 'editor']]]],
@@ -1997,8 +1996,74 @@ class ImmichServiceTest extends TestCase {
 		], $putCalls);
 		$this->assertSame([
 			'https://photos.example.com/api/albums/' . $albumId . '/user/' . $userId,
-			'https://photos.example.com/api/albums/' . $albumId . '/user/me',
 		], $deleteUrls);
+	}
+
+	/** @return array<string, array{0: ?string, 1: bool}> */
+	public static function leaveAlbumProvider(): array {
+		return [
+			'2.7 takes "me"' => ['{"major":2,"minor":7,"patch":5}', false],
+			'3.4 takes "me"' => ['{"major":3,"minor":4,"patch":3}', false],
+			'4.0 takes only the user ID' => ['{"major":4,"minor":0,"patch":1}', true],
+			'version unknown' => [null, true],
+		];
+	}
+
+	/** @dataProvider leaveAlbumProvider */
+	public function testLeavingAnAlbumNamesTheUserAsTheServerVersionWantsIt(?string $version, bool $sendsId): void {
+		$albumId = '11111111-2222-3333-4444-555555555555';
+		$ownId = '22222222-3333-4444-5555-666666666666';
+		$getUrls = [];
+		$client = $this->leaveAlbumClient($version, 200, '{"id":"' . $ownId . '"}', $getUrls);
+		$client->expects($this->once())
+			->method('delete')
+			->with('https://photos.example.com/api/albums/' . $albumId . '/user/' . ($sendsId ? $ownId : 'me'), $this->anything())
+			->willReturn($this->okResponse(''));
+
+		$this->serviceWithClient($client)->removeAlbumUser($albumId, 'me');
+
+		$this->assertSame($sendsId, in_array('https://photos.example.com/api/users/me', $getUrls, true));
+	}
+
+	public function testLeavingAnAlbumOnImmich4NamesTheMissingUserReadPermission(): void {
+		$getUrls = [];
+		$client = $this->leaveAlbumClient('{"major":4,"minor":0,"patch":1}', 403, '{}', $getUrls);
+		$client->expects($this->never())->method('delete');
+
+		try {
+			$this->serviceWithClient($client)->removeAlbumUser('11111111-2222-3333-4444-555555555555', 'me');
+			$this->fail('Expected an ImmichHttpException');
+		} catch (ImmichHttpException $e) {
+			$this->assertSame(403, $e->getStatus());
+			$this->assertSame('user.read', $e->getMissingPermission());
+		}
+	}
+
+	public function testLeavingAnAlbumOnImmich4SendsNothingWithoutAValidOwnId(): void {
+		$getUrls = [];
+		$client = $this->leaveAlbumClient('{"major":4,"minor":0,"patch":1}', 200, '{"id":"../x"}', $getUrls);
+		$client->expects($this->never())->method('delete');
+
+		$this->expectException(\RuntimeException::class);
+		$this->expectExceptionMessage('no valid ID');
+		$this->serviceWithClient($client)->removeAlbumUser('11111111-2222-3333-4444-555555555555', 'me');
+	}
+
+	/** A client that answers GET /server/version (404 without a version) and GET /users/me. */
+	private function leaveAlbumClient(?string $version, int $meStatus, string $meBody, array &$getUrls): \OCP\Http\Client\IClient&\PHPUnit\Framework\MockObject\MockObject {
+		$client = $this->createMock(\OCP\Http\Client\IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url) use ($version, $meStatus, $meBody, &$getUrls): \OCP\Http\Client\IResponse {
+			$getUrls[] = $url;
+			if ($url === 'https://photos.example.com/api/server/version' && $version !== null) {
+				return $this->okResponse($version);
+			}
+			$isMe = $url === 'https://photos.example.com/api/users/me';
+			$response = $this->createMock(\OCP\Http\Client\IResponse::class);
+			$response->method('getStatusCode')->willReturn($isMe ? $meStatus : 404);
+			$response->method('getBody')->willReturn($isMe ? $meBody : '{}');
+			return $response;
+		});
+		return $client;
 	}
 
 	public function testGetCitiesUsesSearchCitiesEndpointAndNormalizesEntries(): void {

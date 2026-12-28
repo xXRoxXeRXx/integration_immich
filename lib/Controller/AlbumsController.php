@@ -264,6 +264,7 @@ class AlbumsController extends Controller {
     private function mapSharingHttpException(string $context, string $permission, ImmichHttpException $e): JSONResponse {
         $status = $e->getStatus();
         if ($status === Http::STATUS_FORBIDDEN) {
+            $permission = $e->getMissingPermission() ?? $permission;
             return new JSONResponse(
                 [
                     'error' => 'The API key lacks the permission ' . $permission,

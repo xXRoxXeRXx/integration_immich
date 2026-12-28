@@ -312,4 +312,16 @@ class AlbumsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $this->controller->removeUser(self::VALID_UUID, $userId)->getStatus());
 		$this->assertEquals(Http::STATUS_OK, $this->controller->removeUser(self::VALID_UUID, 'me')->getStatus());
 	}
+
+	public function testRemoveUserNamesTheMissingPermission(): void {
+		$this->immichService->method('isConfigured')->willReturn(true);
+		$this->immichService->method('removeAlbumUser')
+			->willReturnOnConsecutiveCalls(
+				$this->throwException(new ImmichHttpException(403)),
+				$this->throwException(new ImmichHttpException(403, '', 'user.read')),
+			);
+
+		$this->assertSame('albumUser.delete', $this->controller->removeUser(self::VALID_UUID, 'me')->getData()['missingPermission']);
+		$this->assertSame('user.read', $this->controller->removeUser(self::VALID_UUID, 'me')->getData()['missingPermission']);
+	}
 }

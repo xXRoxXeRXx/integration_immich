@@ -1158,7 +1158,8 @@ class ImmichService {
     /**
      * Removes a user from a shared album, or leaves the album when $userId === 'me'.
      *
-     * @throws ImmichHttpException with status 403 when the API key lacks albumUser.delete
+     * @throws ImmichHttpException with status 403 when the API key lacks albumUser.delete,
+     *                             or user.read to leave an album on Immich v4+
      */
     public function removeAlbumUser(string $albumId, string $userId): void {
         if (!preg_match(self::UUID_PATTERN, $albumId)) {
@@ -1167,9 +1168,37 @@ class ImmichService {
         if ($userId !== 'me' && !preg_match(self::UUID_PATTERN, $userId)) {
             throw new \InvalidArgumentException('Invalid user ID format');
         }
+        if ($userId === 'me') {
+            $userId = $this->ownAlbumUserId();
+        }
         $this->request('DELETE', '/albums/' . $albumId . '/user/' . $userId, [
             'throw_forbidden' => true,
         ]);
+    }
+
+    /**
+     * How the current user is named in DELETE /albums/{id}/user/{userId}. Immich
+     * v4 no longer takes "me" there, only the user ID. v2 and v3 keep getting "me",
+     * which needs no user.read permission. If the version cannot be read, the ID is
+     * sent, which every version takes.
+     */
+    private function ownAlbumUserId(): string {
+        $version = $this->serverVersion();
+        if ($version !== null && $version['major'] < 4) {
+            return 'me';
+        }
+        try {
+            $id = $this->request('GET', '/users/me', ['throw_forbidden' => true])['id'] ?? null;
+        } catch (ImmichHttpException $e) {
+            if ($e->getStatus() === 403) {
+                throw new ImmichHttpException(403, '', 'user.read');
+            }
+            throw $e;
+        }
+        if (!is_string($id) || !preg_match(self::UUID_PATTERN, $id)) {
+            throw new \RuntimeException('Immich returned no valid ID for the current user');
+        }
+        return $id;
     }
 
     public function updateAsset(string $id, array $data): array {
