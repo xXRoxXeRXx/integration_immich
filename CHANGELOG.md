@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.2] - 2026-12-28
+
 ### Changed
 
 - Updated the bundled frontend libraries, including Vue Router 5.7.7 and the WebDAV client used by the file picker, and the build tools (#309, #310)
