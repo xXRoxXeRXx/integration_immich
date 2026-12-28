@@ -25,7 +25,7 @@
         "pinia": "^4.1.1",
         "vue": "^3.5.48",
         "vue-material-design-icons": "^5.4.0",
-        "vue-router": "^5.7.5"
+        "vue-router": "^5.7.7"
     },
     "devDependencies": {
         "@babel/core": "^8.1.8",
@@ -38,17 +38,17 @@
         "css-loader": "^7.1.5",
         "jsdom": "^31.3.0",
         "node-polyfill-webpack-plugin": "4.1.0",
-        "sass": "^2.1.0",
+        "sass": "^2.3.0",
         "sass-loader": "^17.2.0",
         "style-loader": "^4.0.0",
         "terser-webpack-plugin": "^5.6.1",
         "ts-loader": "^9.6.2",
-        "vite": "^8.4.4",
+        "vite": "^8.4.6",
         "vitest": "^5.1.2",
         "vue-loader": "^17.4.2",
-        "webpack": "^5.114.0",
-        "webpack-cli": "^7.3.3",
-        "webpack-dev-server": "^6.2.1"
+        "webpack": "^5.114.4",
+        "webpack-cli": "^8.0.0",
+        "webpack-dev-server": "^6.4.1"
     },
     "browserslist": [
         "extends @nextcloud/browserslist-config"
