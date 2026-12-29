@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Leave album** works on Immich 4, which no longer accepts `me` in place of the user ID. An API key with limited permissions needs `user.read` for it there
+
 ## [1.13.2] - 2026-12-28
 
 ### Changed

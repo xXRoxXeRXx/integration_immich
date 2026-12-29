@@ -15,11 +15,17 @@ class ImmichHttpException extends \RuntimeException {
     public function __construct(
         private int $status,
         string $message = '',
+        private ?string $missingPermission = null,
     ) {
         parent::__construct('Immich API error: HTTP ' . $status . ($message !== '' ? ' (' . $message . ')' : ''));
     }
 
     public function getStatus(): int {
         return $this->status;
+    }
+
+    /** The API key permission a 403 is about, if it is not the one of the action itself. */
+    public function getMissingPermission(): ?string {
+        return $this->missingPermission;
     }
 }
