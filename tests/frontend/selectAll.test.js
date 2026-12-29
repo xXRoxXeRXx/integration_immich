@@ -61,6 +61,7 @@ vi.mock('../../src/services/storage.js', () => ({
 	appStorage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
 }))
 vi.mock('@nextcloud/vue', () => ({
+	useIsSmallMobile: () => ({ value: false }),
 	NcContent: { template: '<div><slot /></div>' },
 	NcAppContent: { template: '<div><slot /></div>' },
 	NcButton: {

@@ -56,6 +56,16 @@ describe('search errors', () => {
 		expect(apiMocks.searchSmart).toHaveBeenLastCalledWith('beach', '2', { personIds: [] })
 	})
 
+	it('says which Immich version a file name or description needs next to a search by content', async () => {
+		const store = useImmichStore()
+		apiMocks.searchSmart.mockRejectedValueOnce({ message: 'Request failed', response: { status: 409, data: { error: 'filters_need_newer_immich' } } })
+
+		await store.fetchSearchAssets('cake', { fileName: 'IMG' })
+
+		expect(store.searchAssets).toEqual([])
+		expect(store.searchError).toContain('on Immich 3.2 or newer')
+	})
+
 	it('does not share its error with the other views', async () => {
 		const store = useImmichStore()
 		store.error = 'error of another view'

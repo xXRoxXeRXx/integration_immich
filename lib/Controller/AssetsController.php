@@ -15,6 +15,7 @@ use OCA\IntegrationImmich\Service\ImmichHttpException;
 use OCA\IntegrationImmich\Service\ImmichService;
 use OCA\IntegrationImmich\Service\LockedSession;
 use OCA\IntegrationImmich\Service\SearchFolderStore;
+use OCA\IntegrationImmich\Service\SearchNotSupportedException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -449,12 +450,6 @@ class AssetsController extends Controller {
             $filters['similarAssetId'] = $similar;
         }
 
-        // Smart search has no file name or description filter: these are searched
-        // on their own (newest first), not combined with a ranking.
-        if (($query !== '' || $similar !== '') && (isset($filters['fileName']) || isset($filters['description']))) {
-            return new JSONResponse(['error' => 'fileName and description cannot be combined with query or similar'], Http::STATUS_BAD_REQUEST);
-        }
-
         if ($query === '' && count(array_filter($filters, static fn($v) => $v !== [] && $v !== null)) === 0) {
             return new JSONResponse(['error' => 'query or a filter is required'], Http::STATUS_BAD_REQUEST);
         }
@@ -466,6 +461,9 @@ class AssetsController extends Controller {
         try {
             $data = $this->immichService->searchSmart($query, $page, ImmichService::SMART_SEARCH_PAGE_SIZE, $filters);
             return new JSONResponse($data);
+        } catch (SearchNotSupportedException $e) {
+            // The frontend tells the user which Immich version this search needs.
+            return new JSONResponse(['error' => 'filters_need_newer_immich'], Http::STATUS_CONFLICT);
         } catch (ImmichHttpException $e) {
             // Immich answers 400 "Asset … has no embedding" for photos it has not indexed yet.
             if ($e->getStatus() === 400 && str_contains($e->getMessage(), 'embedding')) {

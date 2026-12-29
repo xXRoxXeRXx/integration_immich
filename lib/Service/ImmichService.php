@@ -1421,32 +1421,35 @@ class ImmichService {
      * takenBefore (ISO-8601 instants, after inclusive, before exclusive), albumId,
      * tagId (also finds the photos of its sub-tags),
      * folder (part of the file path), ocr (text in the photo), fileName (part of
-     * the file name), description (part of the description; both only without a
-     * text or "find similar", smart search has no such filter), make, model (camera),
+     * the file name), description (part of the description), make, model (camera),
      * type (IMAGE|VIDEO), country, state, city (place), similarAssetId ("find similar": ranks by that photo's
      * embedding instead of a text).
      *
      * Immich v4 and later get the `filter` request shape and are paged by cursor
-     * (see searchPage()). Before v4, a folder filter together with a description
-     * (or "find similar") is not part of the classic smart search request. Immich
-     * 3.2+ takes it in the `filter` shape; older servers would silently drop that
-     * object (and with it every other filter), so there the classic request is sent
-     * and the folder is matched here instead. Neither has paging: up to
+     * (see searchPage()). Before v4, a folder, file name or description filter
+     * together with a text (or "find similar") is not part of the classic smart
+     * search request. Immich 3.2+ takes them in the `filter` shape; older servers
+     * would silently drop that object (and with it every other filter). There the
+     * classic request is sent and the folder is matched here instead, while a file
+     * name or description is refused. Neither has paging: up to
      * SMART_SEARCH_FILTERED_SIZE best matches are returned in one go.
      *
      * @param int|string $page a page number, or the `nextPage` of the page before
      * @return array{items: array, nextPage: ?string} nextPage: what to pass as $page
      *         for the next page (a page number, or a cursor on Immich v4+)
+     * @throws SearchNotSupportedException a file name or description together with a
+     *         text or "find similar" before Immich 3.2 (or if its version is unknown)
      */
     public function searchSmart(string $query, int|string $page = 1, int $size = self::SMART_SEARCH_PAGE_SIZE, array $filters = []): array {
         $similar = (string)($filters['similarAssetId'] ?? '');
         // What the results are ranked by: a photo ("find similar") or the text.
         $ranking = $similar !== '' ? ['queryAssetId' => $similar] : ($query !== '' ? ['query' => $query] : []);
         $folder = (string)($filters['folder'] ?? '');
+        $fileText = (string)($filters['fileName'] ?? '') . (string)($filters['description'] ?? '');
 
         $position = self::searchPosition($page);
 
-        if ($ranking !== [] && $folder !== '' && !str_starts_with((string)$position, self::SEARCH_CURSOR_PREFIX)
+        if ($ranking !== [] && ($folder !== '' || $fileText !== '') && !str_starts_with((string)$position, self::SEARCH_CURSOR_PREFIX)
             && !$this->serverPrefersSearchFilter()) {
             if ($this->serverSupportsSearchFilter()) {
                 $result = $this->request('POST', '/search/smart', ['body' => $ranking + [
@@ -1454,6 +1457,9 @@ class ImmichService {
                     'filter' => $this->buildSearchFilter($filters),
                 ]]);
                 return ['items' => $result['assets']['items'] ?? [], 'nextPage' => null];
+            }
+            if ($fileText !== '') {
+                throw new SearchNotSupportedException('File name and description filters in smart search need Immich 3.2 or newer');
             }
             $flatFilters = $filters;
             unset($flatFilters['folder']);
@@ -2355,8 +2361,8 @@ class ImmichService {
             // only /search/metadata knows this flat field
             $body['originalPath'] = self::escapeLike($f['folder']);
         }
-        // Only /search/metadata knows these flat fields too (callers do not combine
-        // them with smart search); Immich matches them as ILIKE '%…%' as well.
+        // Only /search/metadata knows these flat fields too (searchSmart() never sends
+        // them to smart search in this shape); Immich matches them as ILIKE '%…%' as well.
         if (!empty($f['fileName'])) {
             $body['originalFileName'] = self::escapeLike($f['fileName']);
         }

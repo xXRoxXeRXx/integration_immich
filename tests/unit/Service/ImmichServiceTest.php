@@ -7,6 +7,7 @@ namespace OCA\IntegrationImmich\Tests\Unit\Service;
 use OCA\IntegrationImmich\AppInfo\Application;
 use OCA\IntegrationImmich\Service\ImmichHttpException;
 use OCA\IntegrationImmich\Service\ImmichService;
+use OCA\IntegrationImmich\Service\SearchNotSupportedException;
 use OCP\Http\Client\IClientService;
 use OCP\ICacheFactory;
 use OCP\IConfig;
@@ -1135,6 +1136,93 @@ class ImmichServiceTest extends TestCase {
 			'2.7' => ['{"major":2,"minor":7,"patch":0}'],
 			'version unknown' => [null],
 		];
+	}
+
+	/** @return array<string, array{0: string, 1: array<string, string>, 2: array<string, string>}> */
+	public static function rankedSearchProvider(): array {
+		return [
+			'text' => ['cake', [], ['query' => 'cake']],
+			'find similar' => ['', ['similarAssetId' => 'x1'], ['queryAssetId' => 'x1']],
+		];
+	}
+
+	/**
+	 * @dataProvider rankedSearchProvider
+	 * @param array<string, string> $similar
+	 * @param array<string, string> $ranking
+	 */
+	public function testARankedSearchTakesFileNameDescriptionAndTextInThePhotoTogether(string $query, array $similar, array $ranking): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[{"id":"a"}],"nextPage":"2"}}'], $requests, '{"major":3,"minor":2,"patch":0}'));
+
+		$result = $service->searchSmart($query, 1, 100, $similar + ['fileName' => 'IMG_12', 'description' => 'party', 'ocr' => 'Happy 50', 'folder' => 'Family']);
+
+		$this->assertSame(['items' => [['id' => 'a']], 'nextPage' => null], $result);
+		$this->assertSame('https://photos.example.com/api/search/smart', $requests[0][0]);
+		$this->assertEquals($ranking + [
+			'size' => ImmichService::SMART_SEARCH_FILTERED_SIZE,
+			'filter' => [
+				'visibility' => ['eq' => 'timeline'],
+				'originalPath' => ['like' => 'Family'],
+				'originalFileName' => ['like' => 'IMG\\_12'],
+				'description' => ['like' => 'party'],
+				'ocr' => ['matches' => 'Happy 50'],
+			],
+		], $requests[0][1]);
+	}
+
+	/** @return array<string, array{0: array<string, string>, 1: array<string, mixed>}> */
+	public static function singleTextFilterProvider(): array {
+		return [
+			'file name' => [['fileName' => 'IMG'], ['originalFileName' => ['like' => 'IMG']]],
+			'description' => [['description' => 'party'], ['description' => ['like' => 'party']]],
+		];
+	}
+
+	/**
+	 * @dataProvider singleTextFilterProvider
+	 * @param array<string, string> $filters
+	 * @param array<string, mixed> $expected
+	 */
+	public function testSmartSearchWithAFileNameOrDescriptionIsPagedOnImmich4(array $filters, array $expected): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient([
+			'{"assets":{"items":[],"nextCursor":"abc"}}',
+			'{"assets":{"items":[],"nextCursor":null}}',
+		], $requests, '{"major":4,"minor":0,"patch":1}'));
+
+		$first = $service->searchSmart('cake', 1, 100, $filters);
+		$service->searchSmart('cake', $first['nextPage'], 100, $filters);
+
+		$body = ['query' => 'cake', 'size' => 100, 'filter' => ['visibility' => ['eq' => 'timeline']] + $expected];
+		$this->assertEquals($body, $requests[0][1]);
+		$this->assertEquals($body + ['cursor' => 'abc'], $requests[1][1]);
+	}
+
+	/** @dataProvider serverVersionsWithoutSearchFilterProvider */
+	public function testARankedSearchWithAFileNameOrDescriptionIsRefusedOnOlderServers(?string $version): void {
+		foreach ([['cake', ['fileName' => 'IMG']], ['cake', ['description' => 'party', 'folder' => 'Family']], ['', ['similarAssetId' => 'x1', 'fileName' => 'IMG']]] as [$query, $filters]) {
+			$requests = [];
+			$service = $this->serviceWithClient($this->capturingPostClient([], $requests, $version));
+			try {
+				$service->searchSmart($query, 1, 100, $filters);
+				$this->fail('Expected a SearchNotSupportedException');
+			} catch (SearchNotSupportedException $e) {
+				// never sent without the filter, which would show wrong photos
+				$this->assertSame([], $requests);
+			}
+		}
+	}
+
+	/** @dataProvider serverVersionsWithoutSearchFilterProvider */
+	public function testTextInThePhotoCombinesWithATextOnOlderServersToo(?string $version): void {
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[],"nextPage":"2"}}'], $requests, $version));
+
+		$result = $service->searchSmart('cake', 1, 100, ['ocr' => 'Happy 50']);
+
+		$this->assertSame('2', $result['nextPage']);
+		$this->assertEquals(['query' => 'cake', 'page' => 1, 'size' => 100, 'visibility' => 'timeline', 'ocr' => 'Happy 50'], $requests[0][1]);
 	}
 
 	/** @dataProvider serverVersionsWithoutSearchFilterProvider */

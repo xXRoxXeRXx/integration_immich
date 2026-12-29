@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Search**: the search field always searches by content. **Text in the photo**, **File name** and **Description** are now separate fields under **More filters** instead of a search type, so they can be combined with the search text, "Find similar", the other filters and each other. Combining a file name or description with a search text or "Find similar" needs Immich 3.2 or newer; bookmarked searches with a search type keep working (#312)
+
 ### Fixed
 
 - **Leave album** works on Immich 4, which no longer accepts `me` in place of the user ID. An API key with limited permissions needs `user.read` for it there
