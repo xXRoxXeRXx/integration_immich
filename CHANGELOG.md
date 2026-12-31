@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated `@nextcloud/l10n` to 4.0.0, which also corrects the French photo count ("2 photos" instead of "2 photo(s)"), and the development tools (#301, #314, #316)
+
 ## [1.14.0] - 2026-12-31
 
 ### Changed
