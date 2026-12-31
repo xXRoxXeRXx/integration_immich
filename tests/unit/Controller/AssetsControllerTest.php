@@ -9,6 +9,7 @@ use OCA\IntegrationImmich\Service\ImmichHttpException;
 use OCA\IntegrationImmich\Service\ImmichService;
 use OCA\IntegrationImmich\Service\LockedSession;
 use OCA\IntegrationImmich\Service\SearchFolderStore;
+use OCA\IntegrationImmich\Service\SearchNotSupportedException;
 use OCP\AppFramework\Http;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -978,6 +979,46 @@ class AssetsControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $this->controller->searchSmart()->getStatus());
 	}
 
+	/** @return array<string, array{0: array<string, string>, 1: string, 2: array<string, mixed>}> */
+	public static function combinedTextFiltersProvider(): array {
+		$text = ['fileName' => 'IMG', 'description' => 'party', 'ocr' => 'Happy 50'];
+		return [
+			'with a text' => [['query' => 'cake'] + $text, 'cake', []],
+			'with a similar photo' => [['similar' => self::ASSET] + $text, '', ['similarAssetId' => self::ASSET]],
+			'with each other' => [$text, '', []],
+		];
+	}
+
+	/**
+	 * @dataProvider combinedTextFiltersProvider
+	 * @param array<string, string> $params
+	 * @param array<string, mixed> $extra
+	 */
+	public function testSearchSmartCombinesTheTextFilters(array $params, string $query, array $extra): void {
+		$this->searchParams($params);
+		$this->immichService->expects($this->once())
+			->method('searchSmart')
+			->with($query, 1, ImmichService::SMART_SEARCH_PAGE_SIZE, $this->equalTo([
+				'personIds' => [],
+				'fileName' => 'IMG',
+				'description' => 'party',
+				'ocr' => 'Happy 50',
+			] + $extra))
+			->willReturn(['items' => [], 'nextPage' => null]);
+
+		$this->assertEquals(Http::STATUS_OK, $this->controller->searchSmart()->getStatus());
+	}
+
+	public function testSearchSmartReports409WhenImmichIsTooOldForTheFilters(): void {
+		$this->searchParams(['query' => 'cake', 'fileName' => 'IMG']);
+		$this->immichService->method('searchSmart')->willThrowException(new SearchNotSupportedException());
+
+		$response = $this->controller->searchSmart();
+
+		$this->assertEquals(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame(['error' => 'filters_need_newer_immich'], $response->getData());
+	}
+
 	public static function invalidSearchParamsProvider(): array {
 		return [
 			'person id' => [['personIds' => 'not-a-uuid']],
@@ -994,8 +1035,7 @@ class AssetsControllerTest extends TestCase {
 			'long query' => [['query' => str_repeat('a', 501)]],
 			'long file name' => [['fileName' => str_repeat('a', 256)]],
 			'long description' => [['description' => str_repeat('a', 501)]],
-			'text and file name' => [['query' => 'beach', 'fileName' => 'IMG']],
-			'similar and description' => [['similar' => 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', 'description' => 'party']],
+			'long text in the photo' => [['ocr' => str_repeat('a', 201)]],
 		];
 	}
 

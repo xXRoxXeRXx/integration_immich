@@ -42,6 +42,28 @@ function isValidMonthParam(month) {
 	return typeof month === 'string' && MONTH_PARAM_RE.test(month)
 }
 
+// Search filters in the address: date (this-year, last-year, last-30-days, custom), from, to
+// (YYYY-MM-DD, custom range), album, tag, place, folder, filename, description, ocr (text in the
+// photo), make, model, type; similar = "find similar" asset id.
+const SEARCH_FILTERS = ['date', 'from', 'to', 'album', 'tag', 'country', 'state', 'city', 'folder', 'filename', 'description', 'ocr', 'make', 'model', 'type', 'similar']
+// Up to 1.13 the text (q) was searched in one of these if the address had it as `mode`.
+const LEGACY_SEARCH_MODES = ['filename', 'description', 'ocr']
+
+function searchProps(route) {
+	const query = typeof route.query.q === 'string' ? route.query.q : ''
+	const filters = Object.fromEntries(SEARCH_FILTERS
+		.filter(key => typeof route.query[key] === 'string' && route.query[key] !== '')
+		.map(key => [key, route.query[key]]))
+	const legacy = query.trim() !== '' && LEGACY_SEARCH_MODES.includes(route.query.mode)
+	// The text of such an older address is now the filter of that name.
+	if (legacy) filters[route.query.mode] = query.trim()
+	return {
+		query: legacy ? '' : query,
+		people: typeof route.query.p === 'string' ? route.query.p.split(',').filter(Boolean) : [],
+		filters,
+	}
+}
+
 const routes = [
 	{
 		path: '/',
@@ -86,16 +108,7 @@ const routes = [
 	{ path: '/people/:id', name: 'person-detail', component: PersonDetailView, props: true },
 	{ path: '/map', name: 'map', component: MapView },
 	{ path: '/memories', name: 'memories', component: MemoriesView },
-	{ path: '/search', name: 'search', component: SearchView, props: route => ({
-		query: typeof route.query.q === 'string' ? route.query.q : '',
-		people: typeof route.query.p === 'string' ? route.query.p.split(',').filter(Boolean) : [],
-		// Further filters: date (this-year, last-year, last-30-days, custom), from, to (YYYY-MM-DD, custom range),
-		// album, folder, ocr, make, model, type; similar = "find similar" asset id;
-		// mode = what the text is searched in (filename, description, ocr; none = by content)
-		filters: Object.fromEntries(['date', 'from', 'to', 'album', 'tag', 'country', 'state', 'city', 'folder', 'ocr', 'make', 'model', 'type', 'similar', 'mode']
-			.filter(key => typeof route.query[key] === 'string' && route.query[key] !== '')
-			.map(key => [key, route.query[key]])),
-	}) },
+	{ path: '/search', name: 'search', component: SearchView, props: searchProps },
 	{ path: '/explore', name: 'explore', component: ExploreView },
 	{ path: '/places', name: 'places', component: PlacesView },
 	{ path: '/recently-added', name: 'recently-added', component: RecentlyAddedView },

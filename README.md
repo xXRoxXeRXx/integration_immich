@@ -46,7 +46,7 @@ Timeline, albums, people, map, explore — all seamlessly integrated.
 | 🗺️ **Map** | Interactive map of all geotagged photos with cluster markers |
 | 🕰️ **Memories** | Photos and videos from this day in earlier years, and birthdays of recognized people (Immich 3.3 or newer) |
 | 🔍 **Explore, Places & Recently added** | Discovery hub (**People**, **Places**, **Memories**, **Recently added**) with dedicated **Places** (cities grouped by country) and **Recently added** views |
-| 🔎 **Search** | Search by content (Immich's smart search), file name, description or text in the photo (OCR), by people, or both; narrow by date, place, album, tag, folder, camera and photo/video, with recent searches, or find similar photos from the lightbox |
+| 🔎 **Search** | Search by content (Immich's smart search), by people, or both; narrow by date, place, album, tag, folder, camera, photo/video, file name, description and text in the photo (OCR), all of which can be combined, with recent searches, or find similar photos from the lightbox |
 | 🖼️ **Lightbox** | Full-screen viewer with keyboard navigation, pinch-to-zoom, EXIF metadata panel, editable descriptions and stack navigation |
 | ⭐ **Favorites** | Mark and unmark photos as favorites directly from Nextcloud |
 | 🗄️ **Archive** | Browse archived photos and videos; archive or unarchive a selection |

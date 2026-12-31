@@ -16,13 +16,17 @@ const apiMocks = vi.hoisted(() => ({
 	updateTag: vi.fn(),
 	deleteTag: vi.fn(),
 	getThumbnailUrl: id => `/thumb/${id}`,
+	isLockedAsset: () => false,
 	searchFacets: vi.fn(),
 	searchSmart: vi.fn(),
 }))
 const storage = vi.hoisted(() => new Map())
 const push = vi.hoisted(() => vi.fn())
+const smallMobile = vi.hoisted(() => ({ value: false }))
 
 vi.mock('../../src/services/api.js', () => apiMocks)
+// thumbnails never finish loading in jsdom
+vi.mock('../../src/services/preloadImages.js', () => ({ preloadImages: async () => {} }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push, currentRoute: { value: { query: {} } } }) }))
 vi.mock('@nextcloud/initial-state', () => ({ loadState: () => ({}) }))
 vi.mock('@nextcloud/l10n', () => {
@@ -44,6 +48,7 @@ vi.mock('../../src/services/storage.js', () => ({
 vi.mock('@nextcloud/vue', () => {
 	const Stub = { template: '<div><slot name="icon" /><slot /></div>' }
 	return {
+		useIsSmallMobile: () => smallMobile,
 		NcButton: { template: '<button v-bind="$attrs"><slot name="icon" /><slot /></button>' },
 		NcCheckboxRadioSwitch: {
 			// same prop types as the real component (Vue turns '' into true for a Boolean prop)
@@ -60,8 +65,10 @@ vi.mock('@nextcloud/vue', () => {
 		NcEmptyContent: { props: ['name'], template: '<div class="empty">{{ name }}</div>' },
 		NcLoadingIcon: Stub,
 		// Popovers show their content right away, so it can be found.
-		NcPopover: { template: '<div class="popover"><slot name="trigger" /><slot /></div>' },
+		NcPopover: { name: 'NcPopover', props: ['shown'], emits: ['update:shown'], template: '<div class="popover"><slot name="trigger" /><slot /></div>' },
 		NcSelect: {
+			name: 'NcSelect',
+			emits: ['update:modelValue'],
 			props: ['options', 'inputLabel'],
 			template: '<div class="nc-select" :data-label="inputLabel"><div v-for="opt in (options || [])" :key="opt.id" class="nc-select-option"><slot name="option" v-bind="opt" /></div></div>',
 		},
@@ -85,11 +92,13 @@ async function mountView(props = {}) {
 }
 
 const searchField = () => wrapper.find('input.text-field')
+const textFilter = label => wrapper.find(`.search-view__text-filters input[aria-label="${label}"]`)
 
 beforeEach(() => {
 	setActivePinia(createPinia())
 	storage.clear()
 	push.mockReset()
+	smallMobile.value = false
 	for (const mock of Object.values(apiMocks)) mock.mockReset?.()
 	apiMocks.getPeople.mockResolvedValue({ data: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }] })
 	apiMocks.getAlbums.mockResolvedValue({ data: [{ id: 'album-1', albumName: 'Holidays' }] })
@@ -168,42 +177,93 @@ describe('Search view', () => {
 		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'snow', p: 'ben' } })
 	})
 
-	it('searches the text in file names as a filter, newest first', async () => {
-		await mountView({ query: 'IMG_12', filters: { mode: 'filename' } })
+	it('combines the text filters with the search by content and shows them as chips', async () => {
+		await mountView({ query: 'cake', filters: { ocr: 'Happy 50', filename: 'IMG_12', description: 'party' } })
 
-		expect(apiMocks.searchSmart).toHaveBeenCalledWith('', 1, expect.objectContaining({ fileName: 'IMG_12', description: '' }))
-		expect(wrapper.text()).toContain('File name')
+		expect(apiMocks.searchSmart).toHaveBeenCalledWith('cake', 1, expect.objectContaining({ ocr: 'Happy 50', fileName: 'IMG_12', description: 'party' }))
+		expect(wrapper.findAll('.chip').map(c => c.text())).toEqual(['Text in the photo: “Happy 50”', 'File name: “IMG_12”', 'Description: “party”'])
+		expect(wrapper.text()).toContain('More filters (3)')
 	})
 
-	it('searches the text in the photo instead of an older text-in-the-photo filter', async () => {
-		await mountView({ query: 'Hotel', filters: { mode: 'ocr', ocr: 'Welcome' } })
+	it('searches with only text filters, newest first', async () => {
+		apiMocks.searchSmart.mockResolvedValue({ data: { items: [{ id: 'a1' }], nextPage: null } })
+		await mountView({ filters: { filename: 'IMG_12' } })
 
-		expect(apiMocks.searchSmart).toHaveBeenCalledWith('', 1, expect.objectContaining({ ocr: 'Hotel' }))
+		expect(apiMocks.searchSmart).toHaveBeenCalledWith('', 1, expect.objectContaining({ fileName: 'IMG_12' }))
+		expect(wrapper.find('.search-view__count').text()).toBe('Newest first')
 	})
 
-	it('searches the typed text again when the search type changes, and keeps the choice', async () => {
-		await mountView({ query: 'party' })
-		await searchField().setValue('birthday')
+	it('applies the typed text filters together, with the search text', async () => {
+		await mountView({ query: 'cake', filters: { type: 'IMAGE' } })
+		await textFilter('Text in the photo').setValue(' Happy 50 ')
+		await textFilter('File name').setValue('IMG')
+		await textFilter('Description').setValue('party')
+		expect(push).not.toHaveBeenCalled()
 
-		const description = wrapper.findAll('.popover')[0].findAll('.radio').find(radio => radio.text() === 'Description')
-		await description.trigger('click')
+		await wrapper.find('.search-view__text-filters').trigger('submit')
 
-		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'birthday', mode: 'description' } })
-		expect(storage.get('search_mode')).toBe('description')
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'cake', type: 'IMAGE', ocr: 'Happy 50', filename: 'IMG', description: 'party' } })
+		// only the search text is remembered
+		expect(storage.has('recent_searches')).toBe(false)
 	})
 
-	it('uses the last search type on an empty search page', async () => {
+	const morePopover = () => wrapper.findAllComponents({ name: 'NcPopover' }).find(p => p.text().includes('More filters'))
+
+	it('closes "More filters" when its text fields are searched', async () => {
+		await mountView({ query: 'cake' })
+		await morePopover().vm.$emit('update:shown', true)
+		expect(morePopover().props('shown')).toBe(true)
+
+		await textFilter('File name').setValue('IMG')
+		expect(morePopover().props('shown')).toBe(true)
+		await wrapper.find('.search-view__text-filters').trigger('submit')
+
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'cake', filename: 'IMG' } })
+		expect(morePopover().props('shown')).toBe(false)
+	})
+
+	it.each([[true, false], [false, true]])('picking a folder on a phone (%s) leaves "More filters" open: %s', async (phone, open) => {
+		smallMobile.value = phone
+		await mountView({ query: 'cake' })
+		await morePopover().vm.$emit('update:shown', true)
+		const folder = wrapper.findAllComponents({ name: 'NcSelect' }).find(s => s.props('inputLabel') === 'Folder')
+
+		await folder.vm.$emit('update:modelValue', { id: 'Holidays', label: 'Holidays' })
+
+		expect(push).toHaveBeenCalled()
+		expect(morePopover().props('shown')).toBe(open)
+	})
+
+	it('keeps "find similar" when a text filter is added', async () => {
+		await mountView({ filters: { similar: 'photo-1' } })
+		await textFilter('Description').setValue('party')
+		await wrapper.find('.search-view__text-filters').trigger('submit')
+
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { similar: 'photo-1', description: 'party' } })
+	})
+
+	it('removes one text filter with its chip and keeps the others', async () => {
+		await mountView({ query: 'cake', filters: { ocr: 'Happy 50', filename: 'IMG' } })
+		await wrapper.findAll('.chip').find(c => c.text().startsWith('File name')).find('.chip-close').trigger('click')
+
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'cake', ocr: 'Happy 50' } })
+	})
+
+	it('always searches by content, whatever search type an earlier version remembered', async () => {
 		storage.set('search_mode', 'filename')
 		await mountView()
+		expect(searchField().attributes('aria-label')).toBe('Search by content')
 
-		expect(searchField().attributes('aria-label')).toBe('Search in file names')
+		await searchField().setValue('snow')
+		await wrapper.find('form[role="search"]').trigger('submit')
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'snow' } })
 	})
 
 	it('has "Photos and videos" and "Any date" selected when there is no such filter', async () => {
 		await mountView({ query: 'snow' })
 		const checked = wrapper.findAll('.radio').filter(radio => radio.attributes('data-checked') === 'true').map(radio => radio.text())
 
-		expect(checked).toEqual(['Content', 'Any date', 'Photos and videos'])
+		expect(checked).toEqual(['Any date', 'Photos and videos'])
 	})
 
 	it('removes the media type filter when "Photos and videos" is picked', async () => {

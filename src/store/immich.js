@@ -715,6 +715,10 @@ export const useImmichStore = defineStore('immich', {
 					this.searchError = t('integration_immich', 'This photo is not ready for "Find similar" yet. Try again once Immich has finished processing it.')
 					return
 				}
+				if (e.response?.status === 409 && e.response?.data?.error === 'filters_need_newer_immich') {
+					this.searchError = t('integration_immich', 'A file name or description can only be combined with a search by content or "Find similar" on Immich 3.2 or newer. Remove one of them to search.')
+					return
+				}
 				this.searchError = isTimeout
 					? t('integration_immich', 'Request timed out — Immich may be slow or unreachable. Check your server connection.')
 					: (e.response?.data?.error || e.message)
