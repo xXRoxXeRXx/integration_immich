@@ -1157,7 +1157,7 @@ class ImmichServiceTest extends TestCase {
 
 		$result = $service->searchSmart($query, 1, 100, $similar + ['fileName' => 'IMG_12', 'description' => 'party', 'ocr' => 'Happy 50', 'folder' => 'Family']);
 
-		$this->assertSame(['items' => [['id' => 'a']], 'nextPage' => null], $result);
+		$this->assertSame(['items' => [['id' => 'a']], 'nextPage' => null, 'limited' => true], $result);
 		$this->assertSame('https://photos.example.com/api/search/smart', $requests[0][0]);
 		$this->assertEquals($ranking + [
 			'size' => ImmichService::SMART_SEARCH_FILTERED_SIZE,
@@ -1169,6 +1169,26 @@ class ImmichServiceTest extends TestCase {
 				'ocr' => ['matches' => 'Happy 50'],
 			],
 		], $requests[0][1]);
+	}
+
+	public function testATextFilterOfZeroIsNotDropped(): void {
+		$text = ['folder' => '0', 'fileName' => '0', 'description' => '0', 'ocr' => '0', 'model' => '0'];
+		$requests = [];
+		$service = $this->serviceWithClient($this->capturingPostClient(['{"assets":{"items":[]}}', '{"assets":{"items":[]}}'], $requests, '{"major":3,"minor":2,"patch":0}'));
+
+		$service->searchSmart('cake', 1, 100, $text);
+		$service->searchSmart('', 1, 100, $text);
+
+		$this->assertEquals([
+			'visibility' => ['eq' => 'timeline'],
+			'originalPath' => ['like' => '0'],
+			'originalFileName' => ['like' => '0'],
+			'description' => ['like' => '0'],
+			'ocr' => ['matches' => '0'],
+			'model' => ['eq' => '0'],
+		], $requests[0][1]['filter']);
+		$flat = ['originalPath' => '0', 'originalFileName' => '0', 'description' => '0', 'ocr' => '0', 'model' => '0'];
+		$this->assertEquals($flat, array_intersect_key($requests[1][1], $flat));
 	}
 
 	/** @return array<string, array{0: array<string, string>, 1: array<string, mixed>}> */
@@ -1194,6 +1214,7 @@ class ImmichServiceTest extends TestCase {
 		$first = $service->searchSmart('cake', 1, 100, $filters);
 		$service->searchSmart('cake', $first['nextPage'], 100, $filters);
 
+		$this->assertArrayNotHasKey('limited', $first);
 		$body = ['query' => 'cake', 'size' => 100, 'filter' => ['visibility' => ['eq' => 'timeline']] + $expected];
 		$this->assertEquals($body, $requests[0][1]);
 		$this->assertEquals($body + ['cursor' => 'abc'], $requests[1][1]);

@@ -234,6 +234,24 @@ describe('Search view', () => {
 		expect(morePopover().props('shown')).toBe(open)
 	})
 
+	it('drops text that was typed but not searched when "More filters" closes', async () => {
+		await mountView({ query: 'cake', filters: { ocr: 'Happy 50' } })
+		await morePopover().vm.$emit('update:shown', true)
+		await textFilter('Text in the photo').setValue('Other')
+		await textFilter('File name').setValue('IMG')
+		await morePopover().vm.$emit('update:shown', false)
+
+		expect(textFilter('Text in the photo').element.value).toBe('Happy 50')
+		expect(textFilter('File name').element.value).toBe('')
+	})
+
+	it.each([[true, 'Best matches first (up to 500)'], [undefined, 'Best matches first']])('with limited=%s from the backend says "%s"', async (limited, text) => {
+		apiMocks.searchSmart.mockResolvedValue({ data: { items: [{ id: 'a1' }], nextPage: null, limited } })
+		await mountView({ query: 'cake', filters: { filename: 'IMG' } })
+
+		expect(wrapper.find('.search-view__count').text()).toBe(text)
+	})
+
 	it('keeps "find similar" when a text filter is added', async () => {
 		await mountView({ filters: { similar: 'photo-1' } })
 		await textFilter('Description').setValue('party')

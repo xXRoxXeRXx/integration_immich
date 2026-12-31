@@ -109,6 +109,7 @@ export const useImmichStore = defineStore('immich', {
 		searchQuery: '',
 		searchFilters: {},
 		searchNextPage: null,
+		searchLimited: false, // only the best matches came, in one go (filtered search before Immich 4)
 		searchLoading: false,
 		searchLoadingMore: false,
 		searchRequestGeneration: 0,
@@ -707,6 +708,7 @@ export const useImmichStore = defineStore('immich', {
 				if (generation !== this.searchRequestGeneration) return
 				this.searchAssets = items
 				this.searchNextPage = response.data?.nextPage ?? null
+				this.searchLimited = response.data?.limited === true
 			} catch (e) {
 				if (generation !== this.searchRequestGeneration) return
 				this.searchAssets = []

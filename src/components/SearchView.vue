@@ -328,7 +328,7 @@
 				<NcPopover v-model:shown="moreFiltersShown"
 					popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
-					@update:shown="shown => shown && onFilterShown('more')">
+					@update:shown="onMoreFiltersShown">
 					<template #trigger>
 						<NcButton :variant="moreFilterCount > 0 ? 'secondary' : 'tertiary'">
 							<template #icon>
@@ -422,10 +422,10 @@
 			<div v-if="hasSearch && store.searchAssets.length > 0" class="search-view__meta-row">
 				<span class="search-view__count">
 					{{ props.filters.similar
-						? (isLimited ? t('integration_immich', 'Most similar first (up to 500)') : t('integration_immich', 'Most similar first'))
+						? (store.searchLimited ? t('integration_immich', 'Most similar first (up to 500)') : t('integration_immich', 'Most similar first'))
 						: !props.query.trim()
 						? t('integration_immich', 'Newest first')
-						: (isLimited ? t('integration_immich', 'Best matches first (up to 500)') : t('integration_immich', 'Best matches first')) }}
+						: (store.searchLimited ? t('integration_immich', 'Best matches first (up to 500)') : t('integration_immich', 'Best matches first')) }}
 				</span>
 				<NcLoadingIcon v-if="store.searchLoading" :size="16" />
 				<div class="search-view__layout-toggle">
@@ -787,6 +787,17 @@ const textFiltersChanged = computed(() => textFilters.some(({ key }) => draft[ke
 const moreFiltersShown = ref(false)
 const isSmallMobile = useIsSmallMobile()
 
+// The text fields show what was searched.
+function syncTextFilters() {
+	for (const { key } of textFilters) draft[key] = props.filters[key] ?? ''
+}
+
+function onMoreFiltersShown(shown) {
+	if (shown) onFilterShown('more')
+	// Text typed but not searched is dropped, so the next search does not apply it unseen.
+	else syncTextFilters()
+}
+
 function submitTextFilters() {
 	moreFiltersShown.value = false
 	submit()
@@ -996,8 +1007,6 @@ const moreFilterCount = computed(() => {
 	const f = props.filters
 	return ['folder', 'filename', 'description', 'ocr'].filter(k => f[k]).length + (f.make || f.model ? 1 : 0)
 })
-// Before Immich 4, a ranked search with one of these filters comes in one go.
-const isLimited = computed(() => ['folder', 'filename', 'description'].some(k => props.filters[k]))
 const hasPlaceFilter = computed(() => Boolean(props.filters.country || props.filters.state || props.filters.city))
 const activeExtraFilterCount = computed(() => {
 	const f = props.filters
@@ -1105,7 +1114,7 @@ function syncDraft() {
 	draft.from = parseDay(f.from)
 	draft.to = parseDay(f.to)
 	draft.folder = f.folder ? folderFromText(f.folder) : null
-	for (const { key } of textFilters) draft[key] = f[key] ?? ''
+	syncTextFilters()
 	draft.album = f.album ? { id: f.album, label: '?' } : null
 	draft.tag = f.tag ? { id: f.tag, label: '?' } : null
 	draft.place = hasPlaceFilter.value ? placeOption(f.country ?? '', f.state ?? '', f.city ?? '') : null

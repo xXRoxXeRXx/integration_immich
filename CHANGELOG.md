@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Leave album** works on Immich 4, which no longer accepts `me` in place of the user ID. An API key with limited permissions needs `user.read` for it there
+- **Search**: a text filter of just `0` (e.g. as folder) is no longer ignored, and "up to 500" is no longer shown on Immich 4, where all matches can be loaded
 
 ## [1.13.2] - 2026-12-28
 

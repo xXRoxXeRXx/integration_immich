@@ -1435,8 +1435,9 @@ class ImmichService {
      * SMART_SEARCH_FILTERED_SIZE best matches are returned in one go.
      *
      * @param int|string $page a page number, or the `nextPage` of the page before
-     * @return array{items: array, nextPage: ?string} nextPage: what to pass as $page
-     *         for the next page (a page number, or a cursor on Immich v4+)
+     * @return array{items: array, nextPage: ?string, limited?: true} nextPage: what to pass as $page
+     *         for the next page (a page number, or a cursor on Immich v4+); limited: only the
+     *         best SMART_SEARCH_FILTERED_SIZE matches were asked for, there is no paging
      * @throws SearchNotSupportedException a file name or description together with a
      *         text or "find similar" before Immich 3.2 (or if its version is unknown)
      */
@@ -1456,7 +1457,7 @@ class ImmichService {
                     'size'   => self::SMART_SEARCH_FILTERED_SIZE,
                     'filter' => $this->buildSearchFilter($filters),
                 ]]);
-                return ['items' => $result['assets']['items'] ?? [], 'nextPage' => null];
+                return ['items' => $result['assets']['items'] ?? [], 'nextPage' => null, 'limited' => true];
             }
             if ($fileText !== '') {
                 throw new SearchNotSupportedException('File name and description filters in smart search need Immich 3.2 or newer');
@@ -1472,7 +1473,7 @@ class ImmichService {
                 (array)($result['assets']['items'] ?? []),
                 static fn($asset): bool => is_array($asset) && self::pathContains((string)($asset['originalPath'] ?? ''), $folder)
             ));
-            return ['items' => $items, 'nextPage' => null];
+            return ['items' => $items, 'nextPage' => null, 'limited' => true];
         }
 
         $result = $ranking !== []
@@ -2337,6 +2338,11 @@ class ImmichService {
         return $version !== null && $version['major'] >= 4;
     }
 
+    /** Whether a text filter is set. Not empty(): that would silently drop a search for "0". */
+    private static function hasText(array $f, string $key): bool {
+        return (string)($f[$key] ?? '') !== '';
+    }
+
     /** Filters in the classic (flat) request shape, understood by Immich v2 to v4. */
     private function buildFlatSearchFilters(array $f): array {
         $body = [];
@@ -2357,20 +2363,20 @@ class ImmichService {
         if (!empty($f['tagId'])) {
             $body['tagIds'] = [$f['tagId']];
         }
-        if (!empty($f['folder'])) {
+        if (self::hasText($f, 'folder')) {
             // only /search/metadata knows this flat field
             $body['originalPath'] = self::escapeLike($f['folder']);
         }
         // Only /search/metadata knows these flat fields too (searchSmart() never sends
         // them to smart search in this shape); Immich matches them as ILIKE '%…%' as well.
-        if (!empty($f['fileName'])) {
+        if (self::hasText($f, 'fileName')) {
             $body['originalFileName'] = self::escapeLike($f['fileName']);
         }
-        if (!empty($f['description'])) {
+        if (self::hasText($f, 'description')) {
             $body['description'] = self::escapeLike($f['description']);
         }
         foreach (['ocr', 'make', 'model', 'type', 'country', 'state', 'city'] as $key) {
-            if (!empty($f[$key])) {
+            if (self::hasText($f, $key)) {
                 $body[$key] = $f[$key];
             }
         }
@@ -2412,20 +2418,20 @@ class ImmichService {
         if (!empty($f['tagId'])) {
             $filter['tagIds'] = ['any' => [$f['tagId']]];
         }
-        if (!empty($f['folder'])) {
+        if (self::hasText($f, 'folder')) {
             $filter['originalPath'] = ['like' => self::escapeLike($f['folder'])];
         }
-        if (!empty($f['fileName'])) {
+        if (self::hasText($f, 'fileName')) {
             $filter['originalFileName'] = ['like' => self::escapeLike($f['fileName'])];
         }
-        if (!empty($f['description'])) {
+        if (self::hasText($f, 'description')) {
             $filter['description'] = ['like' => self::escapeLike($f['description'])];
         }
-        if (!empty($f['ocr'])) {
+        if (self::hasText($f, 'ocr')) {
             $filter['ocr'] = ['matches' => $f['ocr']];
         }
         foreach (['make', 'model', 'type', 'country', 'state', 'city'] as $key) {
-            if (!empty($f[$key])) {
+            if (self::hasText($f, $key)) {
                 $filter[$key] = ['eq' => $f[$key]];
             }
         }
