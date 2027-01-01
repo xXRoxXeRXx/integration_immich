@@ -274,6 +274,7 @@ OC.L10N.register(
     "Describe what is in the photo, in your own words. Immich finds matching photos by their content.": "Opisz własnymi słowami, co jest na zdjęciu. Immich znajdzie pasujące zdjęcia na podstawie ich zawartości.",
     "No photos found for this search.": "Nie znaleziono zdjęć dla tego wyszukiwania.",
     "Show more": "Pokaż więcej",
+    "Show results": "Pokaż wyniki",
     "Any date": "Dowolna data",
     "Date range": "Zakres dat",
     "Pick the first and the last day": "Wybierz pierwszy i ostatni dzień",
