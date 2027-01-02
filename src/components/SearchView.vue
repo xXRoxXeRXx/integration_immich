@@ -93,8 +93,10 @@
 
 			<!-- Filter by: one button per filter, showing its value; each opens its own popover -->
 			<div class="search-view__filter-bar" role="group" :aria-label="t('integration_immich', 'Filter by')">
+				<!-- Limited to the free space (a floating-vue option): the faces shrink, "Show results" stays in view -->
 				<NcPopover v-model:shown="filterShown.people"
-					popover-base-class="search-view__filter-popover"
+					auto-boundary-max-size
+					popover-base-class="search-view__people-popover"
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('people')">
 					<template #trigger>
@@ -105,7 +107,7 @@
 							{{ peopleTitle }}
 						</NcButton>
 					</template>
-					<div class="search-view__popover search-view__popover--wide">
+					<div class="search-view__popover search-view__popover--wide search-view__popover--people">
 						<p class="search-view__popover-hint">
 							{{ t('integration_immich', 'Only photos that show all selected people.') }}
 						</p>
@@ -175,7 +177,10 @@
 					</template>
 					<div class="search-view__popover"
 						role="radiogroup"
-						:aria-labelledby="`${recentListId}-date-title`">
+						:aria-labelledby="`${recentListId}-date-title`"
+						@keydown="onRadioKeydown('date', $event)"
+						@keyup="arrowKeyDown = false"
+						@pointerdown="arrowKeyDown = false">
 						<p :id="`${recentListId}-date-title`" class="search-view__popover-hint">
 							{{ t('integration_immich', 'When the photo was taken') }}
 						</p>
@@ -325,7 +330,10 @@
 					</template>
 					<div class="search-view__popover"
 						role="radiogroup"
-						:aria-labelledby="`${recentListId}-type-title`">
+						:aria-labelledby="`${recentListId}-type-title`"
+						@keydown="onRadioKeydown('media', $event)"
+						@keyup="arrowKeyDown = false"
+						@pointerdown="arrowKeyDown = false">
 						<p :id="`${recentListId}-type-title`" class="search-view__popover-hint">
 							{{ t('integration_immich', 'Photos, videos or both') }}
 						</p>
@@ -825,8 +833,20 @@ function submitTextFilters() {
 
 // A picked value searches right away; only on a phone the popover covers the results, so it closes.
 function submitPick(name) {
-	if (isSmallMobile.value) filterShown[name] = false
+	if (isSmallMobile.value && !arrowKeyDown) filterShown[name] = false
 	submit()
+}
+
+// Arrow keys pick every radio button they pass, so these picks leave the popover open;
+// Enter or Space on the picked one then closes it.
+let arrowKeyDown = false
+function onRadioKeydown(name, event) {
+	arrowKeyDown = event.key.startsWith('Arrow')
+	if (!isSmallMobile.value || !['Enter', ' '].includes(event.key)) return
+	// a custom range still needs its days
+	if (event.target.type !== 'radio' || !event.target.checked || event.target.value === 'custom') return
+	event.preventDefault()
+	filterShown[name] = false
 }
 
 function clearTextFilter(key) {
@@ -1455,6 +1475,20 @@ function onScroll() {
 	width: min(480px, calc(100vw - 32px));
 }
 
+/* As high as the popover may be: only the faces give way, and scroll */
+.search-view__popover--people {
+	max-height: inherit;
+}
+
+.search-view__popover--people > * {
+	flex-shrink: 0;
+}
+
+.search-view__popover--people > .search-view__faces {
+	flex-shrink: 1;
+	min-height: 120px;
+}
+
 .search-view__popover :deep(.v-select) {
 	width: 100%;
 }
@@ -1747,5 +1781,15 @@ function onScroll() {
  */
 .search-view__filter-popover .v-popper__inner {
 	overflow: visible !important;
+}
+
+/* Has no such list: scrolls if even the shortest list of faces does not fit. */
+.search-view__people-popover .v-popper__inner {
+	overflow-y: auto !important;
+}
+
+/* Passes the height limit on to the content */
+.search-view__people-popover .v-popper__inner > div {
+	max-height: inherit;
 }
 </style>

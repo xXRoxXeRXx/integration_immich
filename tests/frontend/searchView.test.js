@@ -273,6 +273,43 @@ describe('Search view', () => {
 		})
 	})
 
+	it.each([
+		['Date', 'This year', { date: 'this-year' }],
+		['Media type', 'Only videos', { type: 'VIDEO' }],
+	])('keeps the "%s" filter open on a phone while arrow keys pass its choices', async (name, choice, query) => {
+		smallMobile.value = true
+		await mountView({ query: 'cake' })
+		await popover(name).vm.$emit('update:shown', true)
+		const radio = popover(name).findAll('.radio').find(r => r.text() === choice)
+
+		// the browser picks the next radio button between keydown and keyup
+		await radio.trigger('keydown', { key: 'ArrowDown' })
+		await radio.trigger('click')
+		await radio.trigger('keyup', { key: 'ArrowDown' })
+		expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'cake', ...query } })
+		expect(popover(name).props('shown')).toBe(true)
+
+		await radio.trigger('click')
+		expect(popover(name).props('shown')).toBe(false)
+	})
+
+	it.each([
+		['Enter', 'this-year', false],
+		[' ', 'this-year', false],
+		['Enter', 'custom', true],
+	])('"%s" on the picked date "%s" leaves the filter open on a phone: %s', async (key, value, open) => {
+		smallMobile.value = true
+		await mountView({ query: 'cake' })
+		await popover('Date').vm.$emit('update:shown', true)
+		const input = document.createElement('input')
+		Object.assign(input, { type: 'radio', value, checked: true })
+		popover('Date').find('[role="radiogroup"]').element.append(input)
+
+		input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+		await flushPromises()
+		expect(popover('Date').props('shown')).toBe(open)
+	})
+
 	it('keeps the people filter open on a phone until "Show results" is pressed', async () => {
 		smallMobile.value = true
 		await mountView({ query: 'cake' })

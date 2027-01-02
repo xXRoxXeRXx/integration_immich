@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Search on phones**: the date, place, album, tag and media type filters close once a value is picked, like the folder and camera already did, so the results can be seen. The people filter and a custom date range stay open and have a **Show results** button
+- **Search on phones**: the date, place, album, tag and media type filters close once a value is picked, like the folder and camera already did, so the results can be seen. The people filter and a custom date range stay open and have a **Show results** button, which stays in view on small screens. With the arrow keys, the date and media type can be changed step by step; Enter or Space then closes the filter
 - Updated `@nextcloud/l10n` to 4.0.0, which also corrects the French photo count ("2 photos" instead of "2 photo(s)"), and the development tools (#301, #314, #316)
 
 ## [1.14.0] - 2026-12-31
