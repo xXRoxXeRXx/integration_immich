@@ -22,7 +22,8 @@ const apiMocks = vi.hoisted(() => ({
 }))
 const storage = vi.hoisted(() => new Map())
 const push = vi.hoisted(() => vi.fn())
-const smallMobile = vi.hoisted(() => ({ value: false }))
+// a real ref, as the template unwraps it
+const smallMobile = await vi.hoisted(async () => (await import('vue')).ref(false))
 
 vi.mock('../../src/services/api.js', () => apiMocks)
 // thumbnails never finish loading in jsdom
@@ -232,6 +233,80 @@ describe('Search view', () => {
 
 		expect(push).toHaveBeenCalled()
 		expect(morePopover().props('shown')).toBe(open)
+	})
+
+	const popover = name => wrapper.findAllComponents({ name: 'NcPopover' }).find(p => p.find('button').text() === name)
+	const showResults = name => popover(name).findAll('button').find(b => b.text() === 'Show results')
+
+	describe.each([[true, false], [false, true]])('after a pick on a phone (%s)', (phone, open) => {
+		beforeEach(() => {
+			smallMobile.value = phone
+			apiMocks.getTags.mockResolvedValue({ data: { tags: [{ id: 't1', name: 'Travel', value: 'Travel' }], capabilities: {} } })
+		})
+
+		it.each([
+			['Place', { id: 'p1', label: 'Berlin', city: 'Berlin' }, { city: 'Berlin' }],
+			['Album', { id: 'album-1', label: 'Holidays' }, { album: 'album-1' }],
+			['Tag', { id: 't1', label: 'Travel' }, { tag: 't1' }],
+		])(`leaves the "%s" filter open: ${open}`, async (name, option, query) => {
+			await mountView({ query: 'cake' })
+			await popover(name).vm.$emit('update:shown', true)
+			expect(popover(name).props('shown')).toBe(true)
+
+			await popover(name).findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', option)
+
+			expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'cake', ...query } })
+			expect(popover(name).props('shown')).toBe(open)
+		})
+
+		it.each([
+			['Date', 'This year', { date: 'this-year' }],
+			['Media type', 'Only videos', { type: 'VIDEO' }],
+		])(`leaves the "%s" filter open: ${open}`, async (name, choice, query) => {
+			await mountView({ query: 'cake' })
+			await popover(name).vm.$emit('update:shown', true)
+
+			await popover(name).findAll('.radio').find(r => r.text() === choice).trigger('click')
+
+			expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'cake', ...query } })
+			expect(popover(name).props('shown')).toBe(open)
+		})
+	})
+
+	it('keeps the people filter open on a phone until "Show results" is pressed', async () => {
+		smallMobile.value = true
+		await mountView({ query: 'cake' })
+		await popover('People').vm.$emit('update:shown', true)
+		await wrapper.findAll('.search-view__face')[0].trigger('click')
+		expect(popover('People').props('shown')).toBe(true)
+
+		await showResults('People').trigger('click')
+		expect(popover('People').props('shown')).toBe(false)
+	})
+
+	it('has no "Show results" without a search or on a larger screen', async () => {
+		smallMobile.value = true
+		await mountView()
+		expect(showResults('People')).toBeUndefined()
+		wrapper.unmount()
+
+		smallMobile.value = false
+		await mountView({ query: 'cake' })
+		expect(showResults('People')).toBeUndefined()
+	})
+
+	it('keeps the date filter open on a phone for a custom range, with "Show results" once it is searched', async () => {
+		smallMobile.value = true
+		await mountView({ query: 'cake' })
+		await popover('Date').vm.$emit('update:shown', true)
+		await popover('Date').findAll('.radio').find(r => r.text() === 'Custom').trigger('click')
+		expect(popover('Date').props('shown')).toBe(true)
+		expect(showResults('Date')).toBeUndefined()
+
+		await wrapper.setProps({ filters: { date: 'custom', from: '2026-01-01', to: '2026-01-31' } })
+		const datePopover = wrapper.findAllComponents({ name: 'NcPopover' })[1]
+		await datePopover.findAll('button').find(b => b.text() === 'Show results').trigger('click')
+		expect(datePopover.props('shown')).toBe(false)
 	})
 
 	it('drops text that was typed but not searched when "More filters" closes', async () => {

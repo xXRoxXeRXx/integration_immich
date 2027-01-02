@@ -93,7 +93,8 @@
 
 			<!-- Filter by: one button per filter, showing its value; each opens its own popover -->
 			<div class="search-view__filter-bar" role="group" :aria-label="t('integration_immich', 'Filter by')">
-				<NcPopover popover-base-class="search-view__filter-popover"
+				<NcPopover v-model:shown="filterShown.people"
+					popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('people')">
 					<template #trigger>
@@ -150,10 +151,18 @@
 						<p v-if="facets.people && !facets.people.complete" class="search-view__note">
 							{{ n('integration_immich', 'People sorted by the newest matching photo', 'People sorted by the {count} newest matching photos', facets.people.photos, { count: facets.people.photos }) }}
 						</p>
+						<!-- Several people can be picked, so this popover stays open; on a phone it covers the results. -->
+						<NcButton v-if="isSmallMobile && hasSearch"
+							variant="primary"
+							wide
+							@click="filterShown.people = false">
+							{{ t('integration_immich', 'Show results') }}
+						</NcButton>
 					</div>
 				</NcPopover>
 
-				<NcPopover popover-base-class="search-view__filter-popover"
+				<NcPopover v-model:shown="filterShown.date"
+					popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('date')">
 					<template #trigger>
@@ -189,10 +198,17 @@
 								:label="t('integration_immich', 'To')"
 								@update:model-value="onDateRangeChanged" />
 						</div>
+						<NcButton v-if="isSmallMobile && props.filters.date === 'custom' && draft.date?.id === 'custom'"
+							variant="primary"
+							wide
+							@click="filterShown.date = false">
+							{{ t('integration_immich', 'Show results') }}
+						</NcButton>
 					</div>
 				</NcPopover>
 
-				<NcPopover popover-base-class="search-view__filter-popover"
+				<NcPopover v-model:shown="filterShown.places"
+					popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('places')">
 					<template #trigger>
@@ -211,7 +227,7 @@
 							label="label"
 							:input-label="t('integration_immich', 'Place')"
 							:placeholder="t('integration_immich', 'Any place')"
-							@update:model-value="submit">
+							@update:model-value="submitPick('places')">
 							<template #option="option">
 								<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
 									<span class="search-view__option-label">{{ option.label }}</span>
@@ -226,7 +242,8 @@
 					</div>
 				</NcPopover>
 
-				<NcPopover popover-base-class="search-view__filter-popover"
+				<NcPopover v-model:shown="filterShown.albums"
+					popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('albums')">
 					<template #trigger>
@@ -245,7 +262,7 @@
 							label="label"
 							:input-label="t('integration_immich', 'Album')"
 							:placeholder="t('integration_immich', 'Any album')"
-							@update:model-value="submit">
+							@update:model-value="submitPick('albums')">
 							<template #option="option">
 								<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
 									<span class="search-view__option-label">{{ option.label }}</span>
@@ -258,6 +275,7 @@
 				</NcPopover>
 
 				<NcPopover v-if="tags.length > 0 || props.filters.tag"
+					v-model:shown="filterShown.tags"
 					popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('tags')">
@@ -277,7 +295,7 @@
 							label="label"
 							:input-label="t('integration_immich', 'Tag')"
 							:placeholder="t('integration_immich', 'Any tag')"
-							@update:model-value="submit">
+							@update:model-value="submitPick('tags')">
 							<template #option="option">
 								<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
 									<span class="search-view__tag-dot"
@@ -293,7 +311,8 @@
 					</div>
 				</NcPopover>
 
-				<NcPopover popover-base-class="search-view__filter-popover"
+				<NcPopover v-model:shown="filterShown.media"
+					popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
 					@update:shown="shown => shown && onFilterShown('media')">
 					<template #trigger>
@@ -325,7 +344,7 @@
 					</div>
 				</NcPopover>
 
-				<NcPopover v-model:shown="moreFiltersShown"
+				<NcPopover v-model:shown="filterShown.more"
 					popover-base-class="search-view__filter-popover"
 					popup-role="dialog"
 					@update:shown="onMoreFiltersShown">
@@ -350,7 +369,7 @@
 							label="label"
 							:input-label="t('integration_immich', 'Folder')"
 							:placeholder="t('integration_immich', 'Pick a folder or type part of its name, e.g. Holidays 2018')"
-							@update:model-value="submitMorePick">
+							@update:model-value="submitPick('more')">
 							<template #option="option">
 								<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
 									<span class="search-view__option-label">{{ option.label }}</span>
@@ -366,7 +385,7 @@
 							label="label"
 							:input-label="t('integration_immich', 'Camera')"
 							:placeholder="t('integration_immich', 'Any camera')"
-							@update:model-value="submitMorePick">
+							@update:model-value="submitPick('more')">
 							<template #option="option">
 								<span class="search-view__option" :class="{ 'search-view__option--absent': option.absent }">
 									<span class="search-view__option-label">{{ option.label }}</span>
@@ -783,8 +802,8 @@ const textFilters = [
 ]
 const textFiltersChanged = computed(() => textFilters.some(({ key }) => draft[key].trim() !== (props.filters[key] ?? '').trim()))
 
-// "More filters" closes once its fields are searched, so the results can be seen.
-const moreFiltersShown = ref(false)
+// Which filter popovers are open.
+const filterShown = reactive({ people: false, date: false, places: false, albums: false, tags: false, media: false, more: false })
 const isSmallMobile = useIsSmallMobile()
 
 // The text fields show what was searched.
@@ -798,14 +817,15 @@ function onMoreFiltersShown(shown) {
 	else syncTextFilters()
 }
 
+// "More filters" closes once its text fields are searched, so the results can be seen.
 function submitTextFilters() {
-	moreFiltersShown.value = false
+	filterShown.more = false
 	submit()
 }
 
-// A picked folder or camera searches right away; only on a phone the popover covers the results.
-function submitMorePick() {
-	if (isSmallMobile.value) moreFiltersShown.value = false
+// A picked value searches right away; only on a phone the popover covers the results, so it closes.
+function submitPick(name) {
+	if (isSmallMobile.value) filterShown[name] = false
 	submit()
 }
 
@@ -1273,7 +1293,7 @@ function onDatePresetChanged(id) {
 	if (id !== 'custom') {
 		draft.from = null
 		draft.to = null
-		submit()
+		submitPick('date')
 	} else if (draft.from && draft.to) {
 		// A custom range searches once both days are picked.
 		submit()
@@ -1286,7 +1306,7 @@ function onDateRangeChanged() {
 
 function onTypeChanged(id) {
 	draft.type = typeOptions.find(o => o.id === id) ?? null
-	submit()
+	submitPick('media')
 }
 
 function clearFilters() {
